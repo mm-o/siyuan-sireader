@@ -4,6 +4,7 @@ import PluginInfoString from '@/../plugin.json'
 import { destroy, init, usePlugin } from '@/main'
 import { PDF_SHORTCUT_COMMANDS } from '@/utils/keyboard'
 import { diagnosticLog } from '@/core/diagnostics'
+import { registerEcoBridge } from '@/integrations/ecoBridge'
 
 const { version } = PluginInfoString
 
@@ -16,6 +17,7 @@ export default class PluginSample extends Plugin {
   public platform: ReturnType<typeof getFrontend>
   public readonly version = version
   private storageChangeTask: Promise<void> | null = null
+  private disposeEcoBridge?: () => void
   private readonly handleStorageChanged = () => {
     if (this.storageChangeTask) return this.storageChangeTask
     this.storageChangeTask = (async () => {
@@ -47,6 +49,8 @@ export default class PluginSample extends Plugin {
     this.eventBus.on('sync-end', this.handleStorageChanged)
     this.eventBus.on('ws-main', this.handleWsMain)
     this.addHotkeys()
+    /* 只读书架 / 开书 的事件桥，给思页「书架」卡等外部插件用 */
+    this.disposeEcoBridge = registerEcoBridge()
   }
 
   // SiYuan may emit this once per file while a sync is still in progress.
@@ -87,6 +91,8 @@ export default class PluginSample extends Plugin {
   async onunload() {
     this.eventBus.off('sync-end', this.handleStorageChanged)
     this.eventBus.off('ws-main', this.handleWsMain)
+    this.disposeEcoBridge?.()
+    this.disposeEcoBridge = undefined
     await destroy()
   }
 
