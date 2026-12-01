@@ -1,6 +1,7 @@
 import { computed, onScopeDispose, ref } from 'vue'
 import { showMessage } from 'siyuan'
 import { storageEngine, type StorageKey } from './storage'
+import { diagnosticLog } from './diagnostics'
 import { forwardProxy } from '@/api'
 
 export interface LicenseInfo {
@@ -110,14 +111,21 @@ export class LicenseManager {
   private static readonly licenseKey: StorageKey<LicenseInfo | null> = { name: LicenseManager.KEY, defaultValue: () => null }
   private static operationId(label: string) { return `${label}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}` }
   private static async requestJson(url: string, init: RequestInit = {}) {
+    const send = () => forwardProxy(url, init.method || 'GET', typeof init.body === 'string' ? init.body : {}, [], 15000, String((init.headers as Record<string, string> | undefined)?.['Content-Type'] || 'application/json'))
+    let result: any
+    const startedAt = Date.now()
     try {
-      const result = await forwardProxy(url, init.method || 'GET', typeof init.body === 'string' ? init.body : {}, [], 15000, String((init.headers as Record<string, string> | undefined)?.['Content-Type'] || 'application/json'))
-      let body: any = {}
-      try { body = typeof result?.body === 'string' ? JSON.parse(result.body || '{}') : result?.body || {} } catch {}
-      return { ok: Number(result?.status) >= 200 && Number(result?.status) < 300, status: Number(result?.status || 0), data: body }
-    } catch (error) {
-      throw error
+      result = await send()
     }
+    catch (error) {
+      // 内核直连被重置（RST）等瞬时故障换一条连接重试一次，新连接常能命中另一条边缘线路；超时类失败不重试，避免启动多等一个 15s
+      diagnosticLog('warn', 'license.request.retry', { url: url.replace(/\?.*$/, ''), error: String(error instanceof Error ? error.message : error).slice(0, 300) })
+      if (Date.now() - startedAt > 3000) throw error
+      result = await send()
+    }
+    let body: any = {}
+    try { body = typeof result?.body === 'string' ? JSON.parse(result.body || '{}') : result?.body || {} } catch {}
+    return { ok: Number(result?.status) >= 200 && Number(result?.status) < 300, status: Number(result?.status || 0), data: body }
   }
 
   static can(feature: string, license: LicenseInfo | null): boolean {
@@ -161,7 +169,7 @@ export class LicenseManager {
     if (!user) return { success: false, error: '未检测到当前思源账号' }
     try {
       const license = await this.verifyFromServer(user)
-      if (!license) return { success: false, error: '未检测到有效会员权益' }
+      if (!license || license.type === 'free') return { success: false, error: '未检测到有效会员权益' }
       await this.save(license)
       return { success: true, license, message: '会员权益已同步' }
     }
@@ -344,9 +352,13 @@ export class LicenseManager {
 
   private static async loadStored(): Promise<LicenseInfo | null> {
     const state = await storageEngine.readState(this.licenseKey)
-    const raw: any = state.found ? state.value : null
+    const stored: any = state.found ? state.value : null
+    // v1.3.9~v2.2.x 把授权包在 { version: 2, license, lastReport } 里，升级后旧文件仍在磁盘上
+    const raw: any = stored?.version === 2 && stored.license && typeof stored.license === 'object' && !stored.userId ? stored.license : stored
     if (!raw || typeof raw !== 'object' || raw.encrypted || !raw.userId || !raw.type) return null
-    return this.normalizeLicense(raw)
+    const license = this.normalizeLicense(raw)
+    if (raw !== stored) void this.save(license).catch(() => undefined)
+    return license
   }
 
   private static fromMemberships(data: any, account: { userId: string; userName: string }): LicenseInfo | null {

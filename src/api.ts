@@ -501,6 +501,12 @@ export async function forwardProxy(
       ? envelope.data.data
       : null
   if (!response.ok || !result) throw new Error(envelope?.msg || envelope?.data?.msg || `Network request failed: ${url}`)
+  // 内核失败时返回的是 { code, msg }，不能当成功结果继续用，否则调用方读不到 status/body，错误原因也会丢
+  if (typeof result.code === 'number' && result.code !== 0) {
+    const error: any = new Error(result.msg || `Network request failed: ${url}`)
+    error.kernelCode = result.code
+    throw error
+  }
   return result
 }
 

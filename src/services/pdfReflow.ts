@@ -89,34 +89,20 @@ async function recognizeOnce(blob: Blob, signal: AbortSignal) {
   }
 }
 
-/**
- * 按需重排的窗口：以当前页为中心取 6 页，夹在文档首尾之内。
- * 窗口越小首屏越快、续排时每一步要排的页也越少；代价是合并次数变多，
- * 所以 worker 侧改成把累积文档留住、只增量插页（见 pdfReflow.worker 的 merge）。
- */
+/** 按需重排的窗口：以当前页为中心取 6 页。窗口小则首屏快、每步要排的页也少。 */
 export const REFLOW_WINDOW = 6
 /** 距窗口边缘还剩几页就开始续排。 */
-export const REFLOW_TRIGGER = 2
+const REFLOW_TRIGGER = 2
 export const reflowWindowRange = (center: number, total: number, window = REFLOW_WINDOW) => {
   const last = Math.max(0, total - 1)
   const from = Math.max(0, Math.min(center - Math.floor(window / 2), Math.max(0, last - window + 1)))
   return { from, to: Math.min(last, from + window - 1) }
 }
 
-/**
- * 续排窗口：从已有区间外面接一窗，**不与已有页重叠**。
- * 以前续排也用「以中心取窗」，向前续排会盖住已有 6 页，合并后同一页出现两次。
- * 已经在文档首/尾时返回 to < from，调用方据此放弃。
- */
-export const reflowExtendRange = (start: number, end: number, total: number, at: 'start' | 'end', window = REFLOW_WINDOW) => {
-  const last = Math.max(0, total - 1)
-  if (at === 'end') {
-    if (end >= last) return { from: last + 1, to: last } // 到底了：空区间
-    return { from: end + 1, to: Math.min(last, end + window) }
-  }
-  if (start <= 0) return { from: 0, to: -1 } // 到顶了：空区间
-  return { from: Math.max(0, start - window), to: start - 1 }
-}
+/** 续排窗口：接在已有区间外面，不与已有页重叠（以前以中心取窗，向前续排会重复 6 页）。 */
+export const reflowExtendRange = (start: number, end: number, total: number, at: 'start' | 'end', window = REFLOW_WINDOW) => at === 'end'
+  ? { from: end + 1, to: Math.min(total - 1, end + window) }
+  : { from: Math.max(0, start - window), to: start - 1 }
 
 /** 重排版式：宽度/高度/字号都夹到安全区间，供 render 与测试共用。 */
 export const reflowLayoutFor = (width: number, height: number, fontSize: number): ReflowLayout => ({
@@ -129,25 +115,17 @@ export function createPdfReflowSession(document: any, pages: readonly any[], can
   if (!canCopy) throw new Error(messages.pdfReflowNoExtractPermission || 'This PDF does not allow text extraction')
   const lifetime = new AbortController()
   const worker = createReflowWorker(lifetime.signal)
-  // worker 是否已经持有一份可继续追加的累积文档
-  let mergeSeeded = false
-  // worker 里当前打开的是哪一份源 PDF：同一个 key 的后续窗口不必再搬字节
-  let openedKey = ''
+  // worker 里留着累积文档（mergeSeeded）和已打开的源 PDF（openedKey），两者都对时省掉重搬重解
+  let mergeSeeded = false, openedKey = ''
   return {
-    /**
-     * 把一个新窗口的 PDF 拼到已有结果的前面（start）或后面（end）。
-     * expect = 拼之前应有多少页：worker 用它校验留着的累积文档有没有跑偏。
-     */
+    /** 把新窗口拼到累积结果前面（start）或后面（end）；expect = 拼之前应有几页，用来校验 worker 侧状态。 */
     async merge(base: ArrayBuffer | undefined, addition: ArrayBuffer, at: 'start' | 'end', expect?: number) {
-      // 累积文档还在（页数对得上）就不必把整本 base 再搬过去重解析
       if (mergeSeeded) {
         try {
-          const result = await worker.request<{ buffer: ArrayBuffer }>('merge', { addition, at, expect })
-          return result.buffer
+          return (await worker.request<{ buffer: ArrayBuffer }>('merge', { addition, at, expect })).buffer
         } catch (error) {
           if ((error as { fatal?: boolean })?.fatal) throw error
-          // 状态对不上（上一次合并中途失败等）：退回带 base 重建
-          mergeSeeded = false
+          mergeSeeded = false // 状态对不上：退回带 base 重建
         }
       }
       const result = await worker.request<{ buffer: ArrayBuffer }>('merge', { base, addition, at, expect })
@@ -308,17 +286,6 @@ export function createReflowController(ctx: ReflowControllerContext) {
     return { generated, from, to }
   }
 
-  /**
-   * merge 的 base：就是内存里那份累积结果。
-   * 重排产物是临时的、不落盘，所以这份 buffer 必须始终活着；
-   * 一旦它被 detach（谁把它 transfer 走了），只能明确报错，不能拿死 buffer 去 postMessage。
-   */
-  const mergeBase = (buffer: ArrayBuffer | undefined) => {
-    if (buffer?.byteLength) return buffer
-    diagnosticLog('error', 'pdf.reflow.merge.base.detached')
-    throw new Error('重排缓冲已被释放，请退出重排后重新进入')
-  }
-
   const showWindow = async (buffer: ArrayBuffer, pageMap: number[], annotationMap: any[], targetSource: number, signal: AbortSignal) => {
     const documents = ctx.documents()
     if (!documents) return
@@ -327,15 +294,12 @@ export function createReflowController(ctx: ReflowControllerContext) {
     const stage = ctx.scoped('stage')
     const mode = stage?.getZoomMode() || 'fit-width'
     const level = stage?.getZoomLevel()
-    // 重排 PDF 是临时产物：只在内存里，不写 data 目录（否则每续一窗就多一份、越滚越大）。
-    // 内容哈希只用来当标注/进度的稳定 key 和导出时的文件名。
+    // 重排 PDF 只在内存里（写 data 目录会越滚越大），内容哈希只当标注/进度的 key 和导出文件名。
     const digest = await digestOf(buffer)
     const name = `reflow-${digest}.pdf`
     const url = `reflow:${digest}`
-    // documents.open() 会把 bytes 转移给 pdfium 的 worker（toArrayBuffer→postMessage transfer），
-    // 交进去的 ArrayBuffer 立刻 detached。续排还要拿累积结果当 merge 的 base，所以自己留一份，
-    // 交给引擎的是拷贝 —— 否则续排第二次就报 "merge: ... ArrayBuffer is detached"。
-    // attachDocument 会用 current() 作为标注/进度的 key，所以这里必须先挂上再 attach。
+    // open() 会把 bytes 转移给 pdfium 线程，自己得留一份活的当 merge base，所以交出去的是拷贝。
+    // attachDocument 用 current() 当标注/进度的 key，必须先挂上再 attach。
     current = { url, name, buffer, pageMap, annotationMap, sourcePageCount: frame?.pages.length || 0 }
     const nextId = crypto.randomUUID()
     const { document } = await documents.open({ kind: 'bytes', bytes: buffer.slice(0), id: nextId }, { name: active ? undefined : name, activate: false, signal })
@@ -362,29 +326,26 @@ export function createReflowController(ctx: ReflowControllerContext) {
     const signal = ctx.signal()
     const stage = ctx.scoped('stage')
     const previous = current
-    if (!signal || !stage || !previous) return
+    if (!signal || !stage || !previous?.pageMap.length) return
     const output = stage.getCurrentPageIndex()
     const size = previous.pageMap.length
-    if (!size) return
     // 提前几页就开始续排，翻到边界时已经接上了
     const forward = output >= size - REFLOW_TRIGGER && frame.end < frame.pages.length - 1
     const backward = output <= REFLOW_TRIGGER - 1 && frame.start > 0
     if (!forward && !backward) return
     busy = true
     try {
-      const range = reflowExtendRange(frame.start, frame.end, frame.pages.length, forward ? 'end' : 'start')
-      if (range.to < range.from) return
-      const window = await buildWindow(signal, range)
+      // merge 的 base 就是内存里那份累积结果，它必须始终活着（重排产物不落盘，没有文件可回退）
+      if (!previous.buffer.byteLength) throw new Error('重排缓冲已被释放，请退出重排后重新进入')
+      const window = await buildWindow(signal, reflowExtendRange(frame.start, frame.end, frame.pages.length, forward ? 'end' : 'start'))
       const addition = window.generated
-      const merged = await frame.generator.merge(mergeBase(previous.buffer), addition.buffer, forward ? 'end' : 'start', previous.pageMap.length)
+      const merged = await frame.generator.merge(previous.buffer, addition.buffer, forward ? 'end' : 'start', previous.pageMap.length)
       const pageMap = forward ? [...previous.pageMap, ...addition.pageMap] : [...addition.pageMap, ...previous.pageMap]
       const annotationMap = forward ? [...previous.annotationMap, ...addition.annotationMap] : [...addition.annotationMap, ...previous.annotationMap]
-      if (pageMap.length !== annotationMap.length) diagnosticLog('warn', 'pdf.reflow.merge.map.mismatch', { pages: pageMap.length, maps: annotationMap.length })
       if (forward) frame.end = window.to
       else frame.start = window.from
-      // 累积后仍是同一处正文：把当前页索引换算过去，续排后不要跳页
-      const shift = forward ? 0 : addition.pageMap.length
-      const target = pageMap[Math.min(pageMap.length - 1, output + shift)] ?? 0
+      // 累积后仍是同一处正文：按累积前的位置换算页码，续排完不跳页
+      const target = pageMap[Math.min(pageMap.length - 1, output + (forward ? 0 : addition.pageMap.length))] ?? 0
       await showWindow(merged, pageMap, annotationMap, target, signal)
     } catch (error) {
       if (!signal.aborted) ctx.onFailure(error)
@@ -428,8 +389,8 @@ export function createReflowController(ctx: ReflowControllerContext) {
       ctx.setStatus(ctx.label('pdfReflow', 'Text reflow'))
       await ctx.ensureEngine()
       const downloaded = await documents.download(previousId, { signal })
-      // download() 返回 Uint8Array；open() 会转移它的 buffer，所以「引擎用」和「回滚用」各留独立副本
-      const bytes = downloaded instanceof Uint8Array ? downloaded.slice() : new Uint8Array(downloaded as ArrayBuffer).slice()
+      // download() 是 Uint8Array，open() 会转移它的 buffer：引擎用、回滚用的副本各留一份
+      const bytes = (downloaded instanceof Uint8Array ? downloaded : new Uint8Array(downloaded as ArrayBuffer)).slice()
       const original = bytes.slice()
       const source = await ctx.openPdf(bytes)
       try {

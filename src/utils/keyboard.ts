@@ -133,7 +133,7 @@ const PDF_VIEWER_COMMANDS: Record<string, string> = {
   'rotate:counter-clockwise': 'view:rotate-counterclockwise',
   'scroll:previous-page': 'page:previous',
   'scroll:next-page': 'page:next',
-  'panel:toggle-sidebar': 'panel:outline',
+  'panel:toggle-sidebar': 'panel:thumbnails',
   'panel:toggle-search': 'panel:search',
   'panel:toggle-comment': 'panel:comments',
   'panel:toggle-annotation-style': 'panel:style',

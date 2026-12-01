@@ -24,7 +24,7 @@ import { buildEmbedPdfLook } from '@/utils/embedPdfTheme'
 import { copyMark } from '@/utils/copy'
 import { embedPdfLocale } from '@/utils/embedPdfLocale'
 import { isMobile } from '@/utils/mobile'
-import { capturePdfAnnotationImage, initEmbedPdfViewer, legacyPdfDraft, makePdfSelectionMark, openPdf, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationToolOptions, pdfAnnotationTransfer, pdfMarkFromAnnotation, pdfBox, sendPdfMarkToDoc } from '@/utils/embedPdfActions'
+import { capturePdfAnnotationImage, initEmbedPdfViewer, legacyPdfDraft, makePdfSelectionMark, openPdf, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationToolOptions, pdfAnnotationTransfer, pdfMarkForSource, pdfMarkFromAnnotation, pdfBox, sendPdfMarkToDoc } from '@/utils/embedPdfActions'
 import { settingsManager, type ReaderSettings, type ReadTheme } from '@/composables/useSetting'
 import { readerIconPaths } from '@/utils/icon'
 import { createReflowController, reflowLayoutFor, synchronizeReflowAnnotation } from '@/services/pdfReflow'
@@ -561,19 +561,6 @@ const ensureReflow = () => reflowController ||= createReflowController({
   flush: () => flushAnnotations(),
 })
 const reflowResult = () => ensureReflow().current()
-// 重排只是临时视图、不落盘，所以写进笔记/复制的链接必须指向原始 PDF：
-// 页码按 pageMap 换算回源页，bookUrl 用源书链接（否则笔记里会留下打不开的重排地址）。
-const reflowPageMap = () => (reflowController?.isActive() ? reflowController.current()?.pageMap : undefined)
-const sourceBookUrl = () => props.bookUrl || ''
-const toSourceMark = (mark: any) => {
-  const pageMap = reflowPageMap()
-  const index = (Number(mark?.page) || 0) - 1
-  const source = pageMap && index >= 0 ? pageMap[index] : undefined
-  if (source == null || source === index) return mark
-  const page = source + 1
-  // chapter 清空，交给下游按映射后的页码重新生成「第 N 页」
-  return { ...mark, page, cfi: `#page-${page}`, chapter: '' }
-}
 // 重排 PDF 不落盘（临时产物，写盘只会越滚越大）；只有用户点「导出重排 PDF」时才真正保存一份。
 const exportReflow = async () => {
   const current = reflowResult()
@@ -614,8 +601,8 @@ function configuration() {
   }
   const send = async (mark: any, id: string) => {
     if (!mark) return
-    await sendPdfMarkToDoc(toSourceMark(mark), id, {
-      bookUrl: sourceBookUrl() || reflowResult()?.url || '',
+    await sendPdfMarkToDoc(pdfMarkForSource(mark, reflowController?.current()?.pageMap), id, {
+      bookUrl: props.bookUrl || '',
       settings: props.settings, i18n: props.i18n,
       marks: { updateMark: (item: any, updates: any) => {
         const target = annotationById(item.id)
@@ -679,7 +666,7 @@ function configuration() {
     command('copy-annotation-link', props.i18n?.copyBacklink || 'Copy annotation link', 'copy', async () => {
       const mark = await annotationImageMark()
       if (mark) {
-        await copyMark(toSourceMark(mark), { bookUrl: sourceBookUrl() || reflowResult()?.url, isPdf: true, settings: { ...props.settings, noteInsertTarget: 'clipboard' }, showMsg: (text: string) => showMessage(text) } as any)
+        await copyMark(pdfMarkForSource(mark, reflowController?.current()?.pageMap), { bookUrl: props.bookUrl, isPdf: true, settings: { ...props.settings, noteInsertTarget: 'clipboard' }, showMsg: (text: string) => showMessage(text) } as any)
       }
     }),
     {
@@ -862,10 +849,27 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
       }
       const shadow = next.shadowRoot ?? next
       shadow.addEventListener('keydown', guardIme, true)
+      // embedpdf 自带侧栏：按钮固定开缩略图，侧栏从「关」变「开」的那一刻按设置换成目标面板。
+      // 栏内切标签时侧栏已经是开着的，不会被打回。
+      let sidebarOpen = false, sidebarScan = 0
+      const syncSidebar = () => {
+        if (sidebarScan) return
+        sidebarScan = requestAnimationFrame(() => {
+          sidebarScan = 0
+          const want = props.settings?.pdfSidebarPanel || 'outline'
+          const open = [...shadow.querySelectorAll('[data-epdf-panel]')].map(node => node.getAttribute('data-epdf-panel'))
+          if (open.length && !sidebarOpen && !open.includes(want)) void viewer?.commands?.execute('panel:' + want)
+          sidebarOpen = open.length > 0
+        })
+      }
+      const sidebarWatcher = new MutationObserver(syncSidebar)
+      sidebarWatcher.observe(shadow, { childList: true, subtree: true })
       // 键盘选择（shift+方向键）不触发选区事件，靠这两个原生监听兜底。
       document.addEventListener('pointerup', rememberSelection, true)
       document.addEventListener('keyup', rememberSelection, true)
       onCleanup(() => {
+        sidebarWatcher.disconnect()
+        cancelAnimationFrame(sidebarScan)
         document.removeEventListener('pointerup', rememberSelection, true)
         document.removeEventListener('keyup', rememberSelection, true)
         shadow.removeEventListener('keydown', guardIme, true)

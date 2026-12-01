@@ -72,6 +72,15 @@ export const pdfMarkFromAnnotation = (annotation: any, annotations: any[] = []) 
   return { id: annotation.id, type: 'note', format: 'pdf', page, cfi: `#page-${page}`, chapter: `Page ${page}`, text: inlineLinkText(annotation.custom?.text || ''), note }
 }
 
+// 重排是临时视图、不落盘：写进笔记的链接要落到原书，页码按 pageMap 换算回源页。
+// 列表里的 mark 仍用重排页码（面板定位、书签比较都靠它），所以只在导出链接时映射。
+export const pdfMarkForSource = (mark: any, pageMap?: number[]) => {
+  const index = (Number(mark?.page) || 0) - 1, source = pageMap && index >= 0 ? pageMap[index] : undefined
+  if (source == null || source === index) return mark
+  const page = source + 1
+  return { ...mark, page, cfi: `#page-${page}`, chapter: '' }
+}
+
 // 4/5/6/7/8/15：直线、方框、圆、多边形、折线、墨迹
 export const isPdfImageAnnotation = (annotation: any) => annotation?.rect && [4, 5, 6, 7, 8, 15].includes(Number(annotation.type))
 export async function capturePdfAnnotationImage(render: any, annotation: any, includeAnnotations = false) {

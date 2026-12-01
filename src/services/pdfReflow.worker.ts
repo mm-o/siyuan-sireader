@@ -3,9 +3,8 @@ import { analyzeScribePages, readMuPdfPage, readSiyuanOcrPage, plainOcrBlocks } 
 
 let engine: any, output: ReturnType<typeof createReflowDocument> | undefined
 let document: any
-let documentKey = ''
-/** 分窗合并的累积文档：留着它才能只增量插页，不用每窗重解析整本 */
-let merged: any
+/** 已打开的源 PDF；merged 是分窗合并的累积文档（留着才能只增量插页） */
+let documentKey = '', merged: any
 let sizes: { width: number; height: number }[] = []
 const pages = new Map<number, any>()
 const getPage = (index: number) => {
@@ -20,7 +19,7 @@ self.onmessage = ({ data }) => {
     try {
       let result: any
       if (command === 'open') {
-        // 同一个重排会话的后续窗口：源文档没换，就不必再搬一次、再解一次整本 PDF
+        // 同一会话的后续窗口：源文档没换，不再搬字节也不重解析
         if (payload.key && payload.key === documentKey && document) {
           sizes = payload.sizes
         } else {
@@ -40,8 +39,7 @@ self.onmessage = ({ data }) => {
         if (!output) throw new Error('Reflow output is not initialized')
         output.append(payload)
       } else if (command === 'merge') {
-        // 分窗合并：worker 自己留着一份累积文档，只增量插页；只有在首次合并、
-        // 或页数对不上（上一次中途失败）时才按 base 重建。
+        // 增量合并：累积文档还在就直接插页；首次或页数对不上才按 base 重建
         if (payload.base && !payload.base.byteLength) throw new Error('merge base is detached (already transferred)')
         const expected = Number(payload.expect)
         const addition = engine.PDFDocument.openDocument(payload.addition, 'application/pdf')
@@ -49,17 +47,14 @@ self.onmessage = ({ data }) => {
           const added = addition.countPages()
           if (!merged || (Number.isFinite(expected) && merged.countPages() !== expected)) {
             merged?.destroy?.()
-            merged = payload.base
-              ? engine.PDFDocument.openDocument(payload.base, 'application/pdf')
-              : new engine.PDFDocument()
+            merged = payload.base ? engine.PDFDocument.openDocument(payload.base, 'application/pdf') : new engine.PDFDocument()
           }
           const basePages = merged.countPages()
           if (Number.isFinite(expected) && basePages !== expected) throw new Error(`merge base has ${basePages} pages, expected ${expected}`)
-          const at = payload.at === 'start' ? 0 : basePages
-          // 跨文档搬页只有 graftPage（insertPage 要的是 PDFObject，塞文档进去会拼出坏 page tree）
-          for (let n = 0; n < added; n++) merged.graftPage(at + n, addition, n)
+          // 跨文档搬页只能用 graftPage（insertPage 要 PDFObject，塞文档进去会拼出坏 page tree）
+          for (let n = 0; n < added; n++) merged.graftPage((payload.at === 'start' ? 0 : basePages) + n, addition, n)
           if (merged.countPages() !== basePages + added) throw new Error('merge produced an unexpected page count')
-          // 这份字节只喂给 viewer（不落盘），压缩整本纯属浪费
+          // 这份字节只喂 viewer、不落盘，压缩纯属浪费
           result = { buffer: merged.saveToBuffer('').asUint8Array().slice().buffer, pages: basePages + added }
         } finally {
           addition.destroy?.()

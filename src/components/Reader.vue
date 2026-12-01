@@ -75,7 +75,7 @@ import ReaderSplash from './ui/ReaderSplash.vue'
 import DockShell from './ui/DockShell.vue'
 import { gotoEPUB, pdfPageFromCfi, requestLinkJump, takeLinkJump } from '@/utils/jump'
 import { copyMark as copyMarkUtil } from '@/utils/copy'
-import { capturePdfAnnotationImage, isPdfImageAnnotation, openPdf } from '@/utils/embedPdfActions'
+import { capturePdfAnnotationImage, isPdfImageAnnotation, openPdf, pdfMarkForSource } from '@/utils/embedPdfActions'
 import { cloneStorageValue } from '@/core/storage'
 import { diagnosticLog } from '@/core/diagnostics'
 import { trackPending } from '@/core/storage'
@@ -215,16 +215,8 @@ const embedPdfMark=(item:any)=>{
   return Object.assign(item,{id:a.id,inReplyToId:a.inReplyToId,type:bookmark?'bookmark':redaction?'redaction':a.type===1||a.type===3?'note':'highlight',format:'pdf',readOnly:a.flags?.includes('readOnly'),page,cfi:`#page-${page}`,title:bookmark?text:a.custom?.title,text:bookmark?text:a.custom?.text||a.contents||text,note:bookmark||redaction?'':a.custom?.note||a.contents||'',tags:a.custom?.tags||[],blockId:a.custom?.blockId||a.custom?.blockIds?.[0],blockIds:a.custom?.blockIds,insertedAt:a.custom?.insertedAt,color,style:embedPdfStyle(a.type,a.custom),timestamp:new Date(a.created||a.modified||Date.now()).getTime(),chapter:bookmark?'':a.custom?.chapter||`${i18n.value.page||'Page '}${page}${i18n.value.pageSuffix||''}`,customOrder:a.custom?.customOrder,quote:a.custom?.text||''})
 }
 const compact=(value:Record<string,any>)=>Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined))
-// 重排是临时视图（不落盘）：只在写进笔记/复制链接时把重排页换算回源页，
-// 列表里的 mark 仍用重排页码，面板定位和书签比较不受影响。
-const pdfMarkForLink=(item:any)=>{
-  const map=embedPdfDocumentContext.value?.pageMap
-  const index=(Number(item?.page)||0)-1
-  const source=map&&index>=0?map[index]:undefined
-  if(source==null||source===index)return item
-  const page=source+1
-  return {...item,page,cfi:`#page-${page}`,chapter:''}
-}
+// 重排是临时视图：只在写进笔记/复制链接时把重排页换算回源页（列表里的 mark 仍用重排页码）
+const pdfMarkForLink=(item:any)=>pdfMarkForSource(item,embedPdfDocumentContext.value?.pageMap)
 const refreshEmbedPdfMarks=()=>{
   if(isEmbedPdfMode.value)embedPdfMarks.value=(embedPdfReaderRef.value?.annotationActions.list() || []).filter(isUserEmbedPdfAnnotation).map((annotation:any)=>embedPdfMark({annotation}))
 }
