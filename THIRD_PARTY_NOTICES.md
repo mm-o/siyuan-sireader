@@ -26,3 +26,33 @@ MIT-only bundle.
 
 SiReader project and build source: https://github.com/mm-o/siyuan-sireader.
 Retain the corresponding project sources when distributing modified builds.
+
+## MsEdgeTTS authentication
+
+- Repository: https://github.com/Migushthe2nd/MsEdgeTTS
+- File: src/SecMsGec.ts (Git blob 1424d2663018e865e2a009872ec2659aab3fb80e).
+- Adapted in src/services/edgeTTSAuth.ts to accept a synchronous SHA-256 callback
+  from the existing Electron Node runtime instead of depending on Web Crypto.
+- License:
+
+MIT License
+
+Copyright (c) 2023 Migushthe2nd
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
