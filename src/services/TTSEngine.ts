@@ -1,4 +1,5 @@
 // TTS 引擎：WebSocket 通信 + 语音管理 + Edge TTS 核心
+import { hashSecMsGecV2 } from './edgeTTSAuth'
 declare const window: any
 const req = (id: string) => {
   try { return typeof window?.require === 'function' ? window.require(id) : null } catch { return null }
@@ -29,11 +30,11 @@ const ensureNodeEnv = () => {
 const generateToken = () => {
   ensureNodeEnv()
   const ticks = BigInt(Math.floor(Date.now() / 1000 + Number(WINDOWS_EPOCH))) * 10000000n
-  return createHash('sha256').update(`${ticks - (ticks % 3000000000n)}${TRUSTED_TOKEN}`, 'ascii').digest('hex').toUpperCase()
+  return hashSecMsGecV2(`${ticks - (ticks % 3000000000n)}${TRUSTED_TOKEN}`, message => createHash('sha256').update(message).digest())
 }
 
 // 组合 URL
-const combineUrl = (url: string, connectionId = randomBytes(16).toString('hex')) => `${url}?TrustedClientToken=${TRUSTED_TOKEN}&ConnectionId=${connectionId}&Sec-MS-GEC=${generateToken()}&Sec-MS-GEC-Version=1-${CHROMIUM_VERSION}`
+const combineUrl = (url: string, connectionId = randomBytes(16).toString('hex')) => `${url}?TrustedClientToken=${TRUSTED_TOKEN}&ConnectionId=${connectionId}&Sec-MS-GEC=${generateToken()}&Sec-MS-GEC-Version=2-${CHROMIUM_VERSION}`
 const generateMuid = () => randomBytes(16).toString('hex').toUpperCase()
 
 // Buffer 转 ArrayBuffer
