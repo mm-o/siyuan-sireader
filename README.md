@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-2.8.8-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-2.8.9-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,20 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v2.8.9 (2026-12-06)
+
+### Improved
+
+- Upgraded the EmbedPDF runtime 3.2.0 → 3.6.0: the engine worker is roughly half the download, text geometry is read in batches (page text hit-testing and selection are about twice as fast), forms gained field purposes, date/time formats, placeholders, image fields and "repeat a field across pages", signatures take PNG/JPEG marks and a reserved size, and pointer drags no longer leave ghosts.
+
+### Fixed
+
+- The PDF comment reply box is multi-line again (patch re-applied to the 3.6.0 chunks): Enter no longer submits — Ctrl/Cmd+Enter does — so an IME candidate confirmation is not sent as a comment.
+
+### Known issue
+
+- Chinese text in text-box / free-text annotations shows as boxes after closing and reopening the book (clicking it renders correctly). Reported upstream as [issue #1214](https://github.com/embedpdf/embed-pdf-viewer/issues/1214) and will be picked up once fixed.
 
 ## v2.8.8 (2026-12-06)
 

@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-2.8.8-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-2.8.9-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,20 @@
 ---
 
 ## 📝 最新更新
+
+## v2.8.9 (2026-12-06)
+
+### 优化
+
+- 升级 EmbedPDF 运行时 3.2.0 → 3.6.0：引擎 worker 体积约减半，文本定位/选区约快一倍，表单支持字段用途与日期时间格式、占位符、图片字段、一页字段铺多页；签名支持 PNG/JPEG 印记与预留空间；指针拖动不再留残影。
+
+### 修复
+
+- PDF 评论回复框恢复多行输入，回车不再误提交（改为 Ctrl/Cmd+Enter），中文输入法确认候选词不会被当成发送。
+
+### 已知问题
+
+- 中文文本框 / 自由文本注释关闭重开后显示为方框（点一下可恢复），已提交上游 [issue #1214](https://github.com/embedpdf/embed-pdf-viewer/issues/1214)，修复后跟进。
 
 ## v2.8.8 (2026-12-06)
 

@@ -1,13 +1,27 @@
 ---
 title: 思阅更新日志
 description: 思阅各版本的公开变化，随 CHANGELOG.md 自动生成。
-appliesTo: ">=2.8.8"
+appliesTo: ">=2.8.9"
 generated: true
 ---
 
 > 本页由脚本自动生成，请勿手改。修改来源：`src/composables/useSetting.ts`、`src/core/license.ts`、`src/utils/keyboard.ts` 或 `CHANGELOG.md`；改完运行 `pnpm docs:gen`。
 
 按版本倒序记录思阅的公开变化。安装步骤见 [安装思阅](/docs/getting-started/sireader-installation/)，升级注意事项见 [第一次阅读](/docs/sireader/usage/)。
+
+## v2.8.9 (2026-12-06)
+
+### 优化
+
+- 升级 EmbedPDF 运行时 **3.2.0 → 3.6.0**：PDF 引擎 worker 体积约减半（523KB → 243KB gzip），文本几何改为批量读取（整页文本定位与选区约快一倍），表单补齐字段用途（purpose）、日期时间格式、占位符、图片字段与「一页字段铺多页」，签名支持 PNG/JPEG 印记与预留空间，指针悬停/拖动不再留下残影；上游对「页面正文用中文回退字体渲染」的修复也一并跟进。
+
+### 修复
+
+- PDF 评论回复框恢复多行输入（按 3.6.0 的新 chunk 重新打了补丁）：回车不再误提交，改为 Ctrl/Cmd+Enter 提交，中文输入法确认候选词不会被当成发送。
+
+### 已知问题
+
+- 中文「文本框 / 自由文本」注释关闭再打开后显示为方框（点一下可恢复正常）：提交后的文字由 pdfium 生成外观流，默认字体没有汉字字形，注册 CJK 字体后又会塌成同一字形，且引擎不允许自由文本使用图片外观。已提交上游 [embedpdf/embed-pdf-viewer#1214](https://github.com/embedpdf/embed-pdf-viewer/issues/1214)，修复后跟进。
 
 ## v2.8.8 (2026-12-06)
 
@@ -108,12 +122,6 @@ generated: true
 - 书架搜索改为全库检索：在任意分组里搜索都不再只搜组内，分组名、书内书名、作者、标签、文件名与路径、状态、格式、元数据（出版社 / ISBN / 简介等）全部纳入匹配；空格分词、全部命中即显示，命中的分组本身也会作为结果出现，紧凑视图里分组内的命中书不再被折叠隐藏。
 - 书架网格封面状态改为“压边水印”样式：在读 / 读完 / 未读 压在右下角并随封面自适应，倾斜 + 模糊光晕做出毛绒质感，不再像贴片徽标那样错位。
 
-## v2.8.1 (2026-11-19)
-
-### 修复
-
-- 修复阅读器目录按钮点不动，以及页面跳转、设置同步等功能同时失效的问题：阅读器初始化顺序有误，导致后续功能没有加载完成。
-
 ## 更早版本
 
-更早的 45 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
+更早的 46 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
