@@ -1,7 +1,7 @@
 ---
 title: 集成 API
-description: 给其他插件用的阅读生命周期接口与最近阅读组件。
-appliesTo: ">=2.7.0"
+description: 给其他插件用的阅读生命周期接口、书架事件桥与最近阅读组件。
+appliesTo: ">=2.8.7"
 ---
 
 ## 接口形状
@@ -34,6 +34,30 @@ if (api?.protocol === 'sireader-integration' && api.version === 1
 | `reader:close` | 阅读器已关闭 |
 
 思阅卸载时移除 `integration` 属性；接入方停用时应自行移除监听并处理接口暂时不存在的情况。
+
+## 只读书架事件桥
+
+外部插件要列书架、开书，不用去读思阅的存储，走三个 window 事件即可（2.8.7 起）：
+
+| 事件 | 方向 | detail |
+| --- | --- | --- |
+| `sireader:request-books` | 调用方 → 思阅 | `{ requestId, group? }`，`group` 省略表示全部书籍 |
+| `sireader:books` | 思阅 → 调用方 | `{ requestId, group, books, groups, error }` |
+| `sireader:open-book` | 调用方 → 思阅 | `{ id }`，`id` 取 `books[].id` |
+
+```ts
+const requestId = crypto.randomUUID()
+const onBooks = (e: Event) => {
+  const detail = (e as CustomEvent).detail
+  if (detail.requestId !== requestId) return
+  window.removeEventListener('sireader:books', onBooks)
+  render(detail.books, detail.groups)
+}
+window.addEventListener('sireader:books', onBooks)
+window.dispatchEvent(new CustomEvent('sireader:request-books', { detail: { requestId, group: '' } }))
+```
+
+`books[]` 只给 `id`、`title`、`author`、`format`、`cover`、`progress`、`status`、`readAt`；`groups[]` 给 `id`、`name`、`count`。接口只读：不外传文件路径与标注正文，`requestId` 原样回传，失败只写在 `error` 里、不影响阅读器；超时与降级由调用方处理。
 
 ## 最近阅读组件
 

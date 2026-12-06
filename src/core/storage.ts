@@ -473,7 +473,6 @@ export const hash = (str: string) => {
 }
 
 const publicToDataPath = (path = '') => path.startsWith('/public/') ? path.replace('/public/', '/data/public/') : path
-const isRemotePath = (path = '') => /^(https?:\/\/|file:\/\/)|^\/plugin\/private\//i.test(path)
 const isPublicPath = (path = '') => path.startsWith('/public/') || path.startsWith('/data/public/')
 const getRecordKey = (url: string) => `${RECORDS_DIR}/${hash(url)}.json`
 const getLegacyEmbedPdfRecordKey = (url: string) => `${RECORDS_DIR}/embedpdf/${hash(url)}.bin`
@@ -659,6 +658,22 @@ export const toFileUrl = (value: string | File) => {
   if (!path) return ''
   return path.startsWith('/') ? `file://${encodeURI(path)}` : `file:///${path.replace(/\\/g, '/').replace(/^\/+/, '')}`
 }
+
+const workspaceDir = () => typeof window === 'undefined' ? '' : String((window as any)?.siyuan?.config?.system?.workspaceDir || '').replace(/\\/g, '/').replace(/\/$/, '').toLowerCase()
+// 工作空间里的文件统一记成 /data/… 相对路径：换盘符、搬工作空间都不用改记录，读取也走异步的文件接口，
+// 不会把整本书同步读进主线程。托管文件被记成老工作空间的绝对路径时，按 siyuan-sireader 的尾巴认回来。
+export const toWorkspacePath = (value: string | File = '') => {
+  const path = normalizeNativePath(typeof value === 'string' ? value : ((value as any)?.path || (value as any)?._path || '')).replace(/\\/g, '/')
+  if (!path) return ''
+  if (path.startsWith('/data/')) return path
+  const dir = workspaceDir()
+  const lower = path.toLowerCase()
+  if (dir && lower.startsWith(`${dir}/data/`)) return path.slice(dir.length)
+  const managed = lower.indexOf('/data/storage/petal/siyuan-sireader/')
+  return managed > 0 ? path.slice(managed) : ''
+}
+// 书籍地址：工作空间内用相对路径，外部文件才退化成 file://
+export const toBookUrl = (value: string | File) => toWorkspacePath(value) || toFileUrl(value)
 
 export const getBookFileName = (url: string, ext: string) => `${hash(url)}.${ext}`
 export const getBookFileDataPath = (url: string, ext: string) => `${PUBLIC_ROOT}/${BOOKS_DIR}/${getBookFileName(url, ext)}`
@@ -854,8 +869,10 @@ export const readEmbedPdfProgress = async (url: string, aliases: string[] = []):
 }
 export const writeEmbedPdfProgress = (url: string, progress: EmbedPdfProgress) => writeEmbedPdfRecord(url, { progress })
 export const removeManagedFile = async (path = '') => {
-  if (!path || path.startsWith('asset://') || isRemotePath(path)) return
-  try { await removeManagedFileTransactionally(isPublicPath(path) ? publicToDataPath(path) : path) } catch {}
+  // 只动插件自己托管的目录：工作空间里的原始书籍（/data/…）、外部本地文件都不删
+  const target = isPublicPath(path) ? publicToDataPath(path) : path
+  if (!target.startsWith(`${PUBLIC_ROOT}/`) && !target.startsWith(`/data${PUBLIC_ROOT}/`)) return
+  try { await removeManagedFileTransactionally(target) } catch {}
 }
 
 export const saveBookFile = async (file: File, url: string) => {
@@ -894,6 +911,9 @@ export const loadBookFile = async (path: string): Promise<File> => {
   }
   if (path.startsWith('file://')) {
     const filePath = decodeURI(path.substring(7)).replace(/^\/([a-zA-Z]:[\\/])/, '$1')
+    // 工作空间里的文件先折算成相对路径，交给下面的统一读取，不再依赖绝对路径
+    const managed = toWorkspacePath(filePath)
+    if (managed) return loadBookFile(managed)
     const fs = req('fs')
     if (fs) return new File([fs.readFileSync(filePath)], filePath.split(/[/\\]/).pop() || 'book')
     throw new Error('本地文件仅支持桌面端')

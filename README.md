@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-2.8.6-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-2.8.7-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,18 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v2.8.7 (2026-12-06)
+
+### Added
+
+- A read-only bookshelf event bridge for outside plugins such as the SiYe "Bookshelf" card: `sireader:request-books` returns a shelf snapshot (optionally filtered by group, with `books` plus `groups`/`counts`), and `sireader:open-book` opens or activates a book by its URL. Read-only, and it never exposes file paths or annotation text.
+
+### Fixed
+
+- Chinese text in PDF text boxes rendered as boxes again: the upstream font variables reference each other (`--epdf-font` ↔ `--embedpdf-host-font`), so both fall back to a Latin-only stack. Text inputs inside the viewer's shadow now get the CJK stack directly, and the font variables are re-applied whenever the theme stylesheet is replaced.
+- Fixed "open the PDF first, then in-text links work": the root cause was absolute `file://` paths in book records, which stop resolving once the workspace is moved or renamed (an already-open tab is only activated and paged, which is why opening first worked). Files inside the workspace are now stored and read through relative `/data/…` paths, so moving the workspace or changing a drive letter needs no record fixes and no longer reads a whole book synchronously on the main thread; older `file://` records are mapped on read.
+- "Remove / Delete permanently" now only clears files inside the plugin's managed folder, so original books inside the workspace are never deleted along with them.
 
 ## v2.8.6 (2026-11-30)
 

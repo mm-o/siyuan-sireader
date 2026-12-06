@@ -33,9 +33,11 @@ import type { ReflowDocument } from '@/core/pdfReflow'
 import { pdfQuickSendCommandId, pdfViewerCommand } from '@/utils/keyboard'
 import Translate from './Translate.vue'
 
-// 上游字体链是 --epdf-font: var(--embedpdf-host-font, 西文字体…)；CSS 变量能穿透 shadow 边界，
-// 在宿主元素上换成中文字体栈，文本框里的中文才不会渲染成方框。
+// 上游字体链是 --epdf-font: var(--embedpdf-host-font, 西文栈…) + --embedpdf-host-font: var(--epdf-font)，
+// 两边互相引用成环，变量失效后字体落回纯西文栈（文本框里的中文变方框）。所以别依赖变量链：
+// 变量照钉（旧版本靠它），输入控件再补一条直接写在 shadow 里的字体规则兜底。
 const PDF_FONT_STACK = 'ui-sans-serif, system-ui, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif'
+const PDF_FONT_CSS = `input,textarea,select,[contenteditable="true"]{font-family:${PDF_FONT_STACK} !important}`
 const insidePdfViewer = (node: any) => {
   let current = node
   for (let i = 0; current && i < 40; i++) {
@@ -94,13 +96,18 @@ const look = () => buildEmbedPdfLook(props.theme, props.customTheme)
 // 页面纸和图案是位图，EmbedPDF 只换自己的界面：往阅读器的 shadow 里挂一张样式表，
 // 用上游同一个 var() 钩子 + !important 压过它渲染时写的内联背景，换页/缩放自动生效。
 const pageSheet = typeof CSSStyleSheet === 'undefined' ? null : new CSSStyleSheet()
+// 字体变量在阅读器里可能被重置，每次上样式表时顺手补回去。
+const applyFont = () => {
+  for (const name of ['--epdf-font', '--embedpdf-host-font']) element?.style.setProperty(name, PDF_FONT_STACK)
+}
 const paintPages = (retry = 3) => {
   const root = (element as any)?.shadowRoot as ShadowRoot | undefined
   // 自定义元素挂载后 shadow 树可能还没建好，稍等重试几次。
   if (!root) { if (retry > 0) setTimeout(() => paintPages(retry - 1), 80); return }
   if (!pageSheet) return
-  pageSheet.replaceSync(look().pageCss)
+  pageSheet.replaceSync(look().pageCss + PDF_FONT_CSS)
   if (!root.adoptedStyleSheets.includes(pageSheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, pageSheet]
+  applyFont()
 }
 
 let element: any
@@ -839,8 +846,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
     if (signal.aborted) next.remove()
     else {
       element = next
-      // 中文字体必须落在宿主上（变量会继承进 shadow），否则文本框里的中文是方框。
-      next.style.setProperty('--embedpdf-host-font', PDF_FONT_STACK)
+      applyFont()
       paintPages()
       if (documentId) element.features = pdfFeatures
       // 上游评论/笔记输入框不判断输入法组合态，回车确认候选词会被当成提交；组合期间拦在本层，不进上游。
