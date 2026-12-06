@@ -26,7 +26,8 @@ const {confirming:resetConfirm,handleClick:handleReset} = useConfirm(() => {rese
 const ttsModelArchiveInput = ref<HTMLInputElement>()
 const {
   voices: ttsVoices, loading: loadingTTS,
-  voiceSections, offlineRows: offlineTTSRows, load: loadTTS, loadOffline: loadOfflineTTS,
+  voiceSections, offlineRows: offlineTTSRows, load: loadTTS, loadOffline: loadOfflineTTS, androidQuery,
+  loadAndroid: loadAndroidTTS,
   importPiper, importArchive
 } = useTTSSettings(settings, {
   i18n: props.i18n, save: () => save(), can: feature => can.value(feature), showUpgrade: feature => showUpgrade(feature),
@@ -141,6 +142,7 @@ const toggleAccordion = (key:string) => openGroups.value[key] = !openGroups.valu
 const toggleSub = async (key:string) => {
   openSubs.value[key] = !openSubs.value[key]
   if (key === 'customFont' && openSubs.value[key]) return await loadCustomFonts(true)
+  if (key === 'ttsAndroid' && openSubs.value[key]) void loadAndroidTTS()
   if (['ttsFavorites','ttsVoices'].includes(key) && openSubs.value[key] && !ttsVoices.value.length) await loadTTS()
   if (key === 'ttsOffline' && openSubs.value[key]) await loadOfflineTTS()
 }
@@ -609,7 +611,10 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
               <template v-for="section in voiceSections" :key="section.key">
                 <SectionTitle :title="section.title" :icon="settingSectionIcon('voice', section.key)" :open="isSubOpen(section.key)" :aria-label="section.hint || ''" @toggle="toggleSub(section.key)" />
                 <template v-if="isSubOpen(section.key)">
-                  <SettingRows :rows="section.rows" :empty="section.empty" :load-label="section.loadLabel" :loading="loadingTTS" :i18n="i18n" @load="!loadingTTS && loadTTS()" />
+                  <li v-if="section.key === 'ttsAndroid'" class="b3-list-item b3-list-item--hide-action">
+                    <input :value="androidQuery" class="b3-text-field fn__flex-1 sr-note-control" :placeholder="i18n.ttsAndroidSearch || '搜索人名、风格或服务商'" @input="androidQuery = ($event.target as HTMLInputElement).value">
+                  </li>
+                  <SettingRows :rows="section.rows" :empty="section.empty" :load-label="section.loadLabel" :loading="section.loading ?? loadingTTS" :i18n="i18n" @load="section.load ? section.load() : (!loadingTTS && loadTTS())" />
                 </template>
               </template>
             </template>

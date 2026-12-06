@@ -4,12 +4,40 @@ import { TTS } from 'foliate-js/tts.js'
 import { textWalker } from 'foliate-js/text-walker.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
 import { EdgeTTSCore, loadLocalVoices, toArrayBuffer } from './TTSEngine'
+import { isAndroidVoice, synthesizeAndroid } from './AndroidTTS'
+import { getAndroidVoicePref } from '@/core/androidVoicePref'
+import { isMobile } from '@/utils/mobile'
 import { ttsNodeFilter } from './TTSExtractor'
 import { initializeOfflineTTS, OfflineTTSManager, synthesizeOfflineTTS, type OfflineAudio } from './OfflineTTS'
 import { offlineVoiceModel, type OfflineTTSModelManifest } from './offlineTTSModels'
 
 declare const window: any
 const BLOCK_SELECTOR = 'article,aside,blockquote,div,dl,dt,dd,figure,footer,form,h1,h2,h3,h4,h5,h6,header,li,main,ol,p,pre,section,tr'
+
+/** 手机端优先读本机系统 TTS 声音（只存本机，不随设置同步）；桌面上忽略，继续用 voice */
+const withMobileVoice = (config: any) => {
+  const local = isMobile() ? getAndroidVoicePref() : ''
+  return config && local ? { ...config, voice: local } : config
+}
+
+let sharedAudioCtx: AudioContext | null = null
+
+/** 全局复用一个 AudioContext；移动 WebView 只认点击手势创建的上下文 */
+export const getSharedAudioContext = () => sharedAudioCtx || (sharedAudioCtx = new AudioContext())
+
+/** 必须在点击处理里同步调用：先解锁音频输出，之后再 await 也不会被静音 */
+export const unlockAudio = () => {
+  try {
+    const ctx = getSharedAudioContext()
+    if (ctx.state !== 'running') void ctx.resume()
+  } catch {}
+}
+
+/** resume 不阻塞播放：移动端 resume 可能一直挂起 */
+const resumeAudio = async (ctx: AudioContext) => {
+  if (ctx.state === 'running') return
+  try { await Promise.race([ctx.resume(), new Promise(resolve => setTimeout(resolve, 500))]) } catch {}
+}
 
 export class EdgeTTSPlayer {
   private edge = new EdgeTTSCore()
@@ -19,14 +47,14 @@ export class EdgeTTSPlayer {
   private renderer: any
   private startRange?: Range
   private config: any
-  private audioCtx = new AudioContext()
+  private audioCtx = getSharedAudioContext()
   private stopped = false
   private paused = false
   private isLocal = false
   private currentSource: any = null
   private readonly highlightKey = 'sireader-tts-current'
   private highlightedOverlayer: any = null
-  private prefetched: Promise<{ ssml: string; audio?: Buffer | OfflineAudio; text?: string; range?: Range } | null> | null = null
+  private prefetched: Promise<{ ssml: string; audio?: Buffer | ArrayBuffer | OfflineAudio; text?: string; range?: Range } | null> | null = null
   private offlineManifest: OfflineTTSModelManifest | null = null
   private suppressHighlight = false
   private voiceTask: Promise<void>
@@ -36,10 +64,10 @@ export class EdgeTTSPlayer {
     this.view = source?.initTTS ? source : null
     this.doc = this.view ? undefined : source
     this.renderer = this.view?.renderer
-    this.config = config
+    this.config = withMobileVoice(config)
     this.startRange = startRange
-    this.edge.setVoice(config.voice)
-    this.voiceTask = this.checkLocalVoice(config.voice)
+    this.edge.setVoice(this.config.voice)
+    this.voiceTask = this.checkLocalVoice(this.config.voice)
   }
 
   private async checkLocalVoice(voiceName: string) {
@@ -49,13 +77,14 @@ export class EdgeTTSPlayer {
   }
 
   async updateConfig(config: any) {
-    const voiceChanged = config.voice && config.voice !== this.config.voice
-    this.config = { ...this.config, ...config }
+    const resolved = withMobileVoice(config)
+    const voiceChanged = resolved.voice && resolved.voice !== this.config.voice
+    this.config = { ...this.config, ...resolved }
     if (!this.config.highlightText) this.clearHighlight()
     if (!voiceChanged) return
     this.offlineManifest = null
-    this.edge.setVoice(config.voice)
-    await this.checkLocalVoice(config.voice)
+    this.edge.setVoice(resolved.voice)
+    await this.checkLocalVoice(resolved.voice)
     this.prefetched = null
     !this.isLocal && this.stopCurrent()
   }
@@ -81,7 +110,8 @@ export class EdgeTTSPlayer {
   }
 
   private stopCurrent() {
-    try { this.isLocal ? window.speechSynthesis.cancel() : this.currentSource?.stop?.() } catch {}
+    const local = this.isLocal && !isAndroidVoice(this.config?.voice)
+    try { local ? window.speechSynthesis.cancel() : this.currentSource?.stop?.() } catch {}
     this.currentSource = null
   }
 
@@ -140,13 +170,13 @@ export class EdgeTTSPlayer {
     return this.markSSML(this.foliateTTS?.nextMark(false) || this.foliateTTS?.resume(), false)
   }
 
-  private async playSSML(ssml: string, ticket: number, audio?: Buffer) {
+  private async playSSML(ssml: string, ticket: number, audio?: Buffer | ArrayBuffer) {
     if (this.stopped || this.paused || ticket !== this.ticket || !ssml) return
     if (offlineVoiceModel(this.config.voice)) return this.playOffline(ssml, ticket)
     this.config.onBlock?.(this.textOf(ssml))
     const range = this.foliateTTS?.getLastRange?.()
     range && this.highlighter(range)
-    return this.isLocal ? this.playLocal(ssml, ticket) : this.playOnline(ssml, ticket, audio)
+    return this.isLocal && !isAndroidVoice(this.config.voice) ? this.playLocal(ssml, ticket) : this.playOnline(ssml, ticket, audio)
   }
 
   private playLocal(ssml: string, ticket: number) {
@@ -163,8 +193,15 @@ export class EdgeTTSPlayer {
     })
   }
 
-  private async synthesizeOnline(ssml: string) {
+  private async synthesizeOnline(ssml: string): Promise<Buffer | ArrayBuffer> {
     const rate = this.config.rate || 1
+    if (isAndroidVoice(this.config.voice)) {
+      return synthesizeAndroid(this.textOf(ssml), this.config.voice, {
+        rate,
+        pitch: this.config.pitch,
+        base: this.config.androidServiceUrl
+      })
+    }
     try {
       return await this.edge.toSSMLStream(ssml, rate)
     } catch (error) {
@@ -187,11 +224,11 @@ export class EdgeTTSPlayer {
     })()
   }
 
-  private async playOnline(ssml: string, ticket: number, prepared?: Buffer) {
+  private async playOnline(ssml: string, ticket: number, prepared?: Buffer | ArrayBuffer) {
     const buf = prepared || await this.synthesizeOnline(ssml)
-    const audio = toArrayBuffer(buf)
+    const audio = buf instanceof ArrayBuffer ? buf : toArrayBuffer(buf)
     if (this.stopped || this.paused || ticket !== this.ticket) return
-    if (this.audioCtx.state !== 'running') await this.audioCtx.resume()
+    await resumeAudio(this.audioCtx)
     const source = this.audioCtx.createBufferSource()
     source.buffer = await this.audioCtx.decodeAudioData(audio.slice(0))
     source.connect(this.audioCtx.destination)
@@ -227,7 +264,7 @@ export class EdgeTTSPlayer {
 
   private async playOfflineAudio(text: string, range: Range | undefined, audio: OfflineAudio, ticket: number) {
     if (this.stopped || this.paused || ticket !== this.ticket) return
-    if (this.audioCtx.state !== 'running') await this.audioCtx.resume()
+    await resumeAudio(this.audioCtx)
     const buffer = this.audioCtx.createBuffer(1, audio.samples.length, audio.sampleRate)
     buffer.copyToChannel(new Float32Array(audio.samples), 0)
     const source = this.audioCtx.createBufferSource()
@@ -262,7 +299,7 @@ export class EdgeTTSPlayer {
   }
 
   private async playFrom(ssml: string, ticket: number) {
-    let prepared: Buffer | undefined
+    let prepared: Buffer | ArrayBuffer | undefined
     let preparedOffline: { audio?: OfflineAudio; text?: string; range?: Range } | undefined
     while (!this.stopped && !this.paused && ticket === this.ticket && ssml) {
       const prev = this.foliateTTS?.getLastRange?.()?.cloneRange?.()
@@ -279,7 +316,7 @@ export class EdgeTTSPlayer {
         const next = await prefetched
         ssml = next?.ssml || ''
         if (next && offlineVoiceModel(this.config.voice)) preparedOffline = { audio: next.audio as OfflineAudio | undefined, text: next.text, range: next.range }
-        else prepared = next?.audio as Buffer | undefined
+        else prepared = next?.audio as Buffer | ArrayBuffer | undefined
       } else ssml = await this.nextSSML()
       if (ssml) await this.delay(this.gapOf(prev, this.foliateTTS?.getLastRange?.()))
     }
@@ -320,12 +357,14 @@ export class EdgeTTSPlayer {
     return Promise.resolve(seek).then(ssml => this.playFrom(ssml, ticket)).then(() => undefined)
   }
 
-  pause() { this.paused = true; this.config.onStatus?.('paused'); this.isLocal ? window.speechSynthesis.pause() : this.currentSource?.context?.suspend() }
+  private get usesWebSpeech() { return this.isLocal && !isAndroidVoice(this.config?.voice) }
+
+  pause() { this.paused = true; this.config.onStatus?.('paused'); this.usesWebSpeech ? window.speechSynthesis.pause() : this.currentSource?.context?.suspend() }
   resume() {
     if (!this.paused) return
     this.paused = false
     this.config.onStatus?.('playing')
-    this.isLocal ? window.speechSynthesis.resume() : this.currentSource?.context?.resume()
+    this.usesWebSpeech ? window.speechSynthesis.resume() : this.currentSource?.context?.resume()
     !this.currentSource && this.play(true)
   }
 
@@ -352,6 +391,7 @@ export class TTSController {
   public status = ref('ready')
 
   async speak(text: string, config: any, title = '选中文本') {
+    unlockAudio()
     if (!config?.enabled || !text?.trim()) return
     this.stop()
     this.loopText = text.trim()
@@ -374,6 +414,7 @@ export class TTSController {
   }
 
   async toggle(getReader: () => any, config: any, selection?: { text: string; range?: Range }, title = '朗读中') {
+    unlockAudio()
     if (!config?.enabled) return
     if (this.isActive.value) return this.togglePause()
     this.stop()

@@ -223,6 +223,12 @@ export interface TTSVoice {
   locale: string
   gender: 'Male' | 'Female'
   isLocal?: boolean
+  /** 手机端本机系统 TTS（朗读桥）提供的发音人 */
+  isAndroid?: boolean
+  /** 本机系统 TTS 的服务商分组（BDeTTS / 讯飞配音 / 火山翻译 …） */
+  provider?: string
+  /** 发音人风格说明，例如「小说」「有声旁白」 */
+  desc?: string
 }
 
 let voiceCache: { at: number; voices: TTSVoice[] } | null = null

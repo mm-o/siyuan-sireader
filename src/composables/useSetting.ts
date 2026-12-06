@@ -5,9 +5,13 @@ import type { Plugin } from 'siyuan'
 import { createDocInfo, readDir, searchDocs as apiSearchDocs } from '@/api'
 export { createDocInfo } from '@/api'
 import { bookshelfManager } from '@/core/bookshelf'
+import { getAndroidVoicePref, migrateAndroidVoicePref, setAndroidVoicePref } from '@/core/androidVoicePref'
 import { normalizeSiyuanCloudUrl, removeManagedFileTransactionally, writeManagedFile, diffLeaves } from '@/core/storage'
 import { OFFICIAL_TTS_MODELS_URL, OfflineTTSManager } from '@/services/OfflineTTS'
 import type { OfflineTTSModelManifest } from '@/services/offlineTTSModels'
+import { flattenAndroidVoices, loadAndroidVoices, probeAndroidTTS, type AndroidBridgeStatus } from '@/services/AndroidTTS'
+import { androidProviderRank } from '@/services/androidVoiceCatalog'
+import { isMobile } from '@/utils/mobile'
 
 export type PageTurnStyle = 'push' | 'slide' | 'curl'
 export type ViewMode = 'single' | 'double' | 'scroll'
@@ -23,8 +27,8 @@ export interface TextSettings { fontFamily: string; fontSize: number; fontWeight
 export interface ParagraphSettings { overrideLineHeight?: boolean; overrideParagraphSpacing?: boolean; overrideIndent?: boolean; lineHeight: number; paragraphSpacing: number; textIndent: number }
 export interface LayoutSettings { gap?: number; headerFooterMargin?: number; marginTopPx: number; marginBottomPx: number; marginLeftPx: number; marginRightPx: number; gapPercent: number; showHeader: boolean; showFooter: boolean; showRemainingTime: boolean; showProgressInfo: boolean; progressStyle: 'fraction' | 'percentage' | 'reference'; referencePageCount: number; showCurrentTime: boolean; showCurrentBatteryStatus: boolean; use24HourClock: boolean }
 export interface VisualSettings { brightness: number; contrast: number; sepia: number; saturate: number; invert: boolean }
-export interface TTSVoice { name: string; displayName: string; locale: string; isLocal?: boolean }
-export interface TTSSettings { enabled: boolean; voice: string; rate: number; pitch: number; sentenceGap: number; paragraphGap: number; autoTurnPage: boolean; highlightText: boolean; favoriteVoices?: TTSVoice[] }
+export interface TTSVoice { name: string; displayName: string; locale: string; isLocal?: boolean; isOffline?: boolean; isAndroid?: boolean; provider?: string; desc?: string }
+export interface TTSSettings { enabled: boolean; voice: string; rate: number; pitch: number; sentenceGap: number; paragraphGap: number; autoTurnPage: boolean; highlightText: boolean; favoriteVoices?: TTSVoice[]; mobileVoice?: string; androidServiceUrl?: string }
 export interface TranslationSettings { autoOnSelection: boolean; engine: 'google' | 'azure' | 'transmart' | 'youdao' | 'volcengine' | 'wechat' | 'mymemory' | 'ai' }
 export interface ReaderSettings { enabled: boolean; openMode: 'newTab' | 'rightTab' | 'bottomTab' | 'newWindow'; navPosition: NavPosition; pageAnimation: PageTurnStyle; viewMode: ViewMode; theme: string; customTheme: ReadTheme; backgroundImage?: string; notebookId?: string; parentDoc?: DocInfo; noteInsertTarget: NoteInsertTarget; noteInsertMode: NoteInsertMode; linkFormat: string; wereadExportTemplate?: string; annotationTagPresets: string; annotationSyncOnAdd: boolean; annotationSyncOnDelete: boolean; bookshelfCoverSize: number; bookshelfHiddenItems: string[]; openDocAssets: boolean; docAssetExcludeKeywords: string; docAssetExcludePaths: string; docAssetExcludeRegex: string; showWereadTopBar: boolean; epubOpeningSplash: boolean; toolbarOpacity: number; pdfZoomLevel?: 'automatic' | 'fit-page' | 'fit-width' | number; pdfAnnotationToolDefaults?: Record<string, Record<string, any>>; pdfAnnotationKeepTool?: boolean; pdfMarkImageWithAnnotations?: boolean; pdfSidebarPanel?: 'thumbnails' | 'outline' | 'attachments'; pdfRenderMaxWidth?: number;  quickSendDocs?: DocInfo[]; navItems?: NavItem[]; textSettings: TextSettings; paragraphSettings: ParagraphSettings; layoutSettings: LayoutSettings; visualSettings: VisualSettings; translation: TranslationSettings; tts?: TTSSettings }
 
@@ -33,6 +37,20 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
   const offlineTTS = new OfflineTTSManager(), voices = ref<any[]>([]), loading = ref(false), progress = ref(0), models = ref<OfflineTTSModelManifest[]>([]), operation = ref(''), confirmingRemoval = ref<string|null>(null)
   const myVoices = computed(() => [...voices.value.filter(v => v.isLocal), ...models.value.filter(m => m.installed).flatMap(m => offlineTTS.voices(m)), ...(settings.value.tts?.favoriteVoices || []).filter(v => !v.isLocal && !(v as any).isOffline)])
   const onlineVoices = computed(() => voices.value.filter(v => !v.isLocal))
+  const androidVoices = ref<TTSVoice[]>([]), androidStatus = ref<AndroidBridgeStatus | null>(null), loadingAndroid = ref(false)
+  const androidQuery = ref(''), androidShowAll = ref(false)
+  const currentVoice = computed(() => {
+    const tts = settings.value.tts
+    if (!tts) return ''
+    return (isMobile() && getAndroidVoicePref()) || tts.voice || ''
+  })
+  const androidHint = computed(() => {
+    const status = androidStatus.value
+    if (!status) return i18n.ttsAndroidNotDetected || '未检测'
+    if (!status.ok) return `${i18n.ttsAndroidDown || '未连接'}：${status.error || ''}`
+    const engines = [...new Set(androidVoices.value.map(v => v.provider).filter(Boolean))]
+    return `${i18n.ttsAndroidConnected || '已连接'}${status.version ? ` v${status.version}` : ''}${engines.length ? ` · ${engines.join(' / ')}` : ''}`
+  })
   const loadOffline = async () => { models.value = await offlineTTS.list() }
   const runOffline = async (task: string, action: () => Promise<unknown>, message: string) => {
     if (operation.value) return false
@@ -66,14 +84,45 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     } catch (e: any) { showMessage(e.message || i18n.loadVoicesFailed || '加载失败', 3000, 'error') }
     finally { loading.value = false }
   }
+  const loadAndroid = async () => {
+    if (loadingAndroid.value) return
+    if (!isMobile()) return showMessage(i18n.ttsAndroidMobileOnly || '手机系统语音仅在手机端可用', 2500, 'info')
+    loadingAndroid.value = true
+    try {
+      const base = settings.value.tts?.androidServiceUrl
+      const status = await probeAndroidTTS(base)
+      androidStatus.value = status
+      if (!status.ok) return androidVoices.value = []
+      androidVoices.value = flattenAndroidVoices(await loadAndroidVoices(base, { refresh: true }))
+      if (migrateAndroidVoicePref(settings.value.tts?.mobileVoice)) {
+        settings.value.tts.mobileVoice = ''
+        void save()
+      }
+      if (!androidVoices.value.length) showMessage(i18n.ttsAndroidNoVoices || '朗读桥已连接，但没有取到发音人', 3000, 'error')
+    } catch (e: any) {
+      androidStatus.value = { ok: false, error: e?.message || String(e) }
+      androidVoices.value = []
+    } finally { loadingAndroid.value = false }
+  }
   const selectVoice = (voice: any) => {
+    if (voice.isAndroid) {
+      if (!isMobile()) return showMessage(i18n.ttsAndroidMobileOnly || '手机系统语音仅在手机端可用', 2500, 'info')
+      setAndroidVoicePref(voice.name)
+      if (settings.value.tts?.mobileVoice) { settings.value.tts.mobileVoice = ''; void save() }
+      return showMessage(`${i18n.ttsCurrentVoice || '当前'}: ${voice.displayName}`, 1500, 'info')
+    }
     if (!voice.isLocal && !voice.isOffline && !can('tts-online')) return showUpgrade('在线语音')
-    if (settings.value.tts) { settings.value.tts.voice = voice.name; void save() }
+    setAndroidVoicePref('')
+    if (settings.value.tts) {
+      settings.value.tts.voice = voice.name
+      if (settings.value.tts.mobileVoice) settings.value.tts.mobileVoice = ''
+      void save()
+    }
   }
   const toggleFavorite = (voice: any) => {
     if (!settings.value.tts) return
     const favorites = settings.value.tts.favoriteVoices || [], index = favorites.findIndex(v => v.name === voice.name)
-    index >= 0 ? favorites.splice(index, 1) : favorites.push({ name: voice.name, displayName: voice.displayName, locale: voice.locale, isLocal: voice.isLocal })
+    index >= 0 ? favorites.splice(index, 1) : favorites.push({ name: voice.name, displayName: voice.displayName, locale: voice.locale, isLocal: voice.isLocal, isAndroid: voice.isAndroid })
     settings.value.tts.favoriteVoices = favorites
     showMessage(index >= 0 ? (i18n.deleted || '已删除') : (i18n.ttsVoiceFavorited || '已收藏'), 1500, 'info'); void save()
   }
@@ -82,8 +131,52 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     { title: openTitle, icon: '#iconLink', disabled: !!operation.value, onClick: () => window.open(url, '_blank', 'noopener') },
     { title: copyTitle, icon: '#iconCopy', disabled: !!operation.value, onClick: async () => { try { await navigator.clipboard.writeText(url); showMessage(`${copyTitle.replace(/^复制/, '')}已复制`, 1800, 'info') } catch { showMessage('复制失败，请右键链接并复制地址', 2500, 'error') } } }
   ]
+  const toggleAndroidShowAll = () => { androidShowAll.value = !androidShowAll.value }
+  const androidVisible = computed(() => {
+    const query = androidQuery.value.trim().toLowerCase()
+    const matched = androidVoices.value.filter(v => !query || [v.displayName, v.desc, v.provider, v.locale].filter(Boolean).some(text => String(text).toLowerCase().includes(query)))
+    const list = query || androidShowAll.value ? matched : matched.filter(v => (v.locale || '').toLowerCase().startsWith('zh'))
+    const effective = list.length ? list : matched
+    return [...effective].sort((a, b) => androidProviderRank(a.provider || '') - androidProviderRank(b.provider || '')
+      || (a.provider || '').localeCompare(b.provider || '')
+      || a.displayName.localeCompare(b.displayName, 'zh-Hans-CN'))
+  })
+  const androidRows = computed(() => {
+    if (!androidStatus.value?.ok) return [
+      { key: 'android-hint', text: i18n.ttsAndroidHint || '安装并启动「思阅朗读桥」后，即可用手机自带语音朗读', meta: androidStatus.value?.error || androidHint.value, alwaysShowActions: true, actionTitle: i18n.ttsAndroidDetect || '检测', actionIcon: '#iconRefresh', actionDisabled: loadingAndroid.value, action: () => loadAndroid() }
+    ]
+    const rows: any[] = [{
+      key: 'android-filter',
+      text: `${androidVisible.value.length} / ${androidVoices.value.length} ${i18n.ttsAndroidVoicesShort || '个发音人'}`,
+      meta: androidShowAll.value ? (i18n.ttsAndroidAllLocales || '全部语种') : (i18n.ttsAndroidZhOnly || '仅中文'),
+      alwaysShowActions: true,
+      actionTitle: androidShowAll.value ? (i18n.ttsAndroidZhOnlyAction || '只显示中文音色') : (i18n.ttsAndroidAllLocalesAction || '显示全部语种'),
+      actionIcon: '#iconFilter',
+      action: toggleAndroidShowAll
+    }]
+    let provider = ''
+    for (const voice of androidVisible.value) {
+      if (voice.provider !== provider) {
+        provider = voice.provider || ''
+        rows.push({ key: `grp:${provider}`, text: provider, textStyle: 'font-weight:600;opacity:.72', alwaysShowActions: true })
+      }
+      rows.push({
+        key: voice.name,
+        text: voice.displayName,
+        meta: [voice.desc, voice.locale].filter(Boolean).join(' · '),
+        active: currentVoice.value === voice.name,
+        pick: () => selectVoice(voice),
+        action: () => toggleFavorite(voice),
+        actionTitle: isFavorite(voice.name) ? (i18n.ttsUnfavorite || '取消收藏') : (i18n.ttsFavorite || '收藏'),
+        actionIcon: '#iconBookmark'
+      })
+    }
+    rows.push({ key: 'android-refresh', text: i18n.ttsAndroidRedetect || '重新检测', meta: androidHint.value, alwaysShowActions: true, actionTitle: i18n.ttsAndroidDetect || '检测', actionIcon: '#iconRefresh', actionDisabled: loadingAndroid.value, action: () => loadAndroid() })
+    return rows
+  })
   const voiceSections = computed(() => [
-    { key: 'ttsFavorites', title: i18n.ttsFavoriteVoices || '我的语音', hint: `${i18n.ttsCurrentVoice || '当前'}: ${settings.value.tts?.voice || ''}`, rows: myVoices.value.map((v: any) => ({ key: v.name, text: v.displayName, meta: v.isOffline ? '离线包' : (v.isLocal ? (i18n.localVoice || '本地') : v.locale), active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: v.isLocal || v.isOffline ? undefined : () => toggleFavorite(v), actionTitle: i18n.delete || '删除' })), empty: i18n.ttsNoFavorites || '暂无，请点击下方加载' },
+    { key: 'ttsAndroid', title: i18n.ttsAndroidVoices || '手机系统语音', hint: androidHint.value, rows: androidRows.value, empty: i18n.ttsAndroidEmpty || '未检测到手机语音，点击下方按钮检测', loadLabel: i18n.ttsAndroidDetect || '检测朗读桥', loading: loadingAndroid.value, load: loadAndroid },
+    { key: 'ttsFavorites', title: i18n.ttsFavoriteVoices || '我的语音', hint: `${i18n.ttsCurrentVoice || '当前'}: ${currentVoice.value || ''}`, rows: myVoices.value.map((v: any) => ({ key: v.name, text: v.displayName, meta: v.isOffline ? '离线包' : (v.isAndroid ? (i18n.ttsAndroidVoices || '手机系统') : (v.isLocal ? (i18n.localVoice || '本地') : v.locale)), active: currentVoice.value === v.name, pick: () => selectVoice(v), action: v.isLocal || v.isOffline ? undefined : () => toggleFavorite(v), actionTitle: i18n.delete || '删除' })), empty: i18n.ttsNoFavorites || '暂无，请点击下方加载' },
     { key: 'ttsVoices', title: i18n.ttsVoiceList || '在线语音', hint: i18n.ttsOnlineHint || '点击语音名称选择，点击星号收藏', rows: onlineVoices.value.map(v => ({ key: v.name, text: v.displayName, meta: v.locale, active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: () => toggleFavorite(v), actionTitle: isFavorite(v.name) ? '取消收藏' : '收藏' })), empty: i18n.ttsNoVoices || '暂无语音', loadLabel: i18n.ttsLoadVoices || '加载语音' }
   ])
   const offlineRows = computed(() => [
@@ -93,7 +186,7 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     ...models.value.filter(model => model.installed).map(model => ({ key: model.id, text: model.name, meta: operation.value === `remove:${model.id}` ? '正在删除…' : '已安装', alwaysShowActions: true, actionTitle: confirmingRemoval.value === model.id ? '确认删除' : '删除模型', actionIcon: '#lucide-trash-2', actionDisabled: !!operation.value, action: () => remove(model) })),
     { key: 'official-models', text: '官方 TTS 模型列表', actions: externalActions(OFFICIAL_TTS_MODELS_URL, '打开官网模型列表', '复制官网模型列表链接') },
   ])
-  return { voices, loading, progress, models, operation, confirmingRemoval, voiceSections, offlineRows, load, loadOffline, selectVoice, toggleFavorite, importPiper, importArchive }
+  return { voices, loading, progress, models, operation, confirmingRemoval, voiceSections, offlineRows, load, loadOffline, selectVoice, toggleFavorite, importPiper, importArchive, androidVoices, androidStatus, androidHint, loadingAndroid, loadAndroid, androidQuery, androidShowAll, toggleAndroidShowAll }
 }
 
 // ===== 预设主题 =====
@@ -165,7 +258,7 @@ export const SETTING_SECTION_ICONS = {
   sub: { navItems: '#lucide-list-tree', customFont: '#lucide-book-text', docAssetExclude: '#lucide-eye-off' },
   appearance: { textSettings: '#lucide-book-open-text', paragraphSettings: '#lucide-scroll-text', layoutSettings: '#lucide-layout-template', visualSettings: '#lucide-sliders-horizontal' },
   dictionary: { offlineDict: '#lucide-hard-drive', onlineDict: '#lucide-wifi' },
-  voice: { ttsFavorites: '#lucide-star', ttsVoices: '#lucide-radio' }
+  voice: { ttsAndroid: '#lucide-smartphone', ttsFavorites: '#lucide-star', ttsVoices: '#lucide-radio' }
 } as const
 export const settingSectionIcon = (group: keyof typeof SETTING_SECTION_ICONS, key: string) => (SETTING_SECTION_ICONS[group] as Record<string, string>)[key] || '#lucide-settings-2'
 export const SectionTitle = defineComponent({

@@ -22,3 +22,9 @@ src\components\backup
 server
 website
 siyuan-sireader.code-workspace
+
+# 朗读桥（Android 伴生 APK）只提交源码，不提交构建产物与签名文件
+tools/ttsbridge/android/*.apk
+tools/ttsbridge/android/*.apk.idsig
+tools/ttsbridge/android/*.keystore
+tools/ttsbridge/android/build/
