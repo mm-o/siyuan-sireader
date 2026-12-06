@@ -32,8 +32,29 @@ export const openPdf = async (source: Blob | string | Uint8Array) => {
   return pdfEngine.open({ kind: 'bytes', bytes: await response.arrayBuffer() })
 }
 
-export const initEmbedPdfViewer = async (target: HTMLElement, config: Omit<InitOptions, 'target'>) =>
-  (await ensureEmbedPdfRuntime()).default.init({ target, ...config })
+// 文本框/自由文本提交后由 pdfium 画外观流，注释默认字体 Helvetica 没有中文字形 → 方框。
+// 把系统里的中文字体挂成引擎的 glyph 回退，渲染和外观生成就都能拿到汉字（找不到就退化成空）。
+const CJK_FONTS = [
+  'C:/Windows/Fonts/simhei.ttf', 'C:/Windows/Fonts/Deng.ttf', 'C:/Windows/Fonts/simkai.ttf',
+  '/System/Library/Fonts/Supplemental/Arial Unicode.ttf', '/Library/Fonts/Arial Unicode.ttf',
+  '/usr/share/fonts/truetype/noto/NotoSansCJKsc-Regular.otf', '/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf',
+]
+let cjkFonts: Promise<any[]> | undefined
+export const cjkFallbackFonts = () => cjkFonts ||= (async () => {
+  const fs = (() => { try { return (window as any).require?.('fs') } catch { return null } })()
+  if (!fs?.promises) return []
+  for (const path of CJK_FONTS) {
+    try { return [{ key: 'sireader-cjk', data: new Uint8Array(await fs.promises.readFile(path)) }] } catch { /* 换下一个候选 */ }
+  }
+  return []
+})()
+
+export const initEmbedPdfViewer = async (target: HTMLElement, config: Omit<InitOptions, 'target'>) => {
+  const runtime = await ensureEmbedPdfRuntime()
+  const engine = (config as any).engine
+  const fallbackFonts = [...engine?.fallbackFonts || [], ...await cjkFallbackFonts()]
+  return runtime.default.init({ ...config, target, ...(fallbackFonts.length ? { engine: { ...engine, fallbackFonts } } : {}) } as InitOptions)
+}
 
 export const renderPdfFirstPage = async (source: File | Blob | string): Promise<Blob | undefined> => {
   try {
