@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-2.8.7-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-2.8.8-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,12 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v2.8.8 (2026-12-06)
+
+### Fixed
+
+- Chinese text in PDF text boxes / free-text annotations turned into boxes after commit: the committed text is painted by pdfium from an appearance stream, and the default annotation font Helvetica has no CJK glyphs. The plugin now registers a system CJK font (SimHei on Windows, with macOS/Linux candidates) as the engine's glyph fallback, so both rendering and appearance generation get real glyphs; when no system font is found it falls back to the old behaviour. The previous font-variable and input-CSS workarounds were removed — they only reached the DOM, never the appearance stream.
 
 ## v2.8.7 (2026-12-06)
 

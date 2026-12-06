@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-2.8.7-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-2.8.8-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,12 @@
 ---
 
 ## 📝 最新更新
+
+## v2.8.8 (2026-12-06)
+
+### 修复
+
+- PDF 文本框 / 自由文本提交后中文变方框：提交后的文字由 pdfium 画外观流，注释默认字体 Helvetica 没有汉字字形。现在把系统里的中文字体作为引擎的 glyph 回退注册进去（Windows 优先 SimHei，另有 macOS / Linux 候选），渲染与外观生成都能拿到汉字；找不到系统字体时自动退回原行为。此前那套字体变量与输入框 CSS 兜底一并删除——它们只作用于 DOM，管不到外观流。
 
 ## v2.8.7 (2026-12-06)
 
