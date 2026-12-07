@@ -33,9 +33,6 @@ import type { ReflowDocument } from '@/core/pdfReflow'
 import { pdfQuickSendCommandId, pdfViewerCommand } from '@/utils/keyboard'
 import Translate from './Translate.vue'
 
-// 上游字体链是 --epdf-font: var(--embedpdf-host-font, 西文字体…)；CSS 变量能穿透 shadow 边界，
-// 在宿主元素上换成中文字体栈，文本框里的中文才不会渲染成方框。
-const PDF_FONT_STACK = 'ui-sans-serif, system-ui, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Source Han Sans SC", sans-serif'
 const insidePdfViewer = (node: any) => {
   let current = node
   for (let i = 0; current && i < 40; i++) {
@@ -839,8 +836,6 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
     if (signal.aborted) next.remove()
     else {
       element = next
-      // 中文字体必须落在宿主上（变量会继承进 shadow），否则文本框里的中文是方框。
-      next.style.setProperty('--embedpdf-host-font', PDF_FONT_STACK)
       paintPages()
       if (documentId) element.features = pdfFeatures
       // 上游评论/笔记输入框不判断输入法组合态，回车确认候选词会被当成提交；组合期间拦在本层，不进上游。

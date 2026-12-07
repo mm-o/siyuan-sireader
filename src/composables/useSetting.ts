@@ -143,13 +143,14 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
   })
   const androidRows = computed(() => {
     if (!androidStatus.value?.ok) return [
-      { key: 'android-hint', text: i18n.ttsAndroidHint || '安装并启动「思阅朗读桥」后，即可用手机自带语音朗读', meta: androidStatus.value?.error || androidHint.value, alwaysShowActions: true, actionTitle: i18n.ttsAndroidDetect || '检测', actionIcon: '#iconRefresh', actionDisabled: loadingAndroid.value, action: () => loadAndroid() }
+      { key: 'android-hint', text: i18n.ttsAndroidHint || '安装并启动「思阅朗读桥」后，即可用手机自带语音朗读', meta: androidStatus.value?.error || androidHint.value, alwaysShowActions: true, toggle: false, actionTitle: i18n.ttsAndroidDetect || '检测', actionIcon: '#iconRefresh', actionDisabled: loadingAndroid.value, action: () => loadAndroid() }
     ]
     const rows: any[] = [{
       key: 'android-filter',
       text: `${androidVisible.value.length} / ${androidVoices.value.length} ${i18n.ttsAndroidVoicesShort || '个发音人'}`,
       meta: androidShowAll.value ? (i18n.ttsAndroidAllLocales || '全部语种') : (i18n.ttsAndroidZhOnly || '仅中文'),
       alwaysShowActions: true,
+      toggle: false,
       actionTitle: androidShowAll.value ? (i18n.ttsAndroidZhOnlyAction || '只显示中文音色') : (i18n.ttsAndroidAllLocalesAction || '显示全部语种'),
       actionIcon: '#iconFilter',
       action: toggleAndroidShowAll
@@ -158,20 +159,21 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     for (const voice of androidVisible.value) {
       if (voice.provider !== provider) {
         provider = voice.provider || ''
-        rows.push({ key: `grp:${provider}`, text: provider, textStyle: 'font-weight:600;opacity:.72', alwaysShowActions: true })
+        rows.push({ key: `grp:${provider}`, text: provider, textStyle: 'font-weight:600;opacity:.72', alwaysShowActions: true, toggle: false })
       }
       rows.push({
         key: voice.name,
         text: voice.displayName,
         meta: [voice.desc, voice.locale].filter(Boolean).join(' · '),
         active: currentVoice.value === voice.name,
+        toggle: false,
         pick: () => selectVoice(voice),
         action: () => toggleFavorite(voice),
         actionTitle: isFavorite(voice.name) ? (i18n.ttsUnfavorite || '取消收藏') : (i18n.ttsFavorite || '收藏'),
         actionIcon: '#iconBookmark'
       })
     }
-    rows.push({ key: 'android-refresh', text: i18n.ttsAndroidRedetect || '重新检测', meta: androidHint.value, alwaysShowActions: true, actionTitle: i18n.ttsAndroidDetect || '检测', actionIcon: '#iconRefresh', actionDisabled: loadingAndroid.value, action: () => loadAndroid() })
+    rows.push({ key: 'android-refresh', text: i18n.ttsAndroidRedetect || '重新检测', meta: androidHint.value, alwaysShowActions: true, toggle: false, actionTitle: i18n.ttsAndroidDetect || '检测', actionIcon: '#iconRefresh', actionDisabled: loadingAndroid.value, action: () => loadAndroid() })
     return rows
   })
   const voiceSections = computed(() => [
@@ -319,7 +321,7 @@ export const SettingRows = defineComponent({
         h('span', { class: 'sr-resource-actions' }, (row.actions || []).map(actionButton))
       ])))
       return rows.map((row: any) => h('li', { key: row.key, class: ['b3-list-item', { 'b3-list-item--hide-action': !row.alwaysShowActions, 'b3-list-item--focus': row.active }], draggable: row.draggable, onClick: (e: MouseEvent) => stop(e, row.pick), onDragstart: row.dragstart, onDragend: row.dragend, onDragover: row.dragover, onDrop: row.drop }, [
-        h('span', { class: 'b3-list-item__toggle fn__hidden' }),
+        row.toggle === false ? null : h('span', { class: 'b3-list-item__toggle fn__hidden' }),
         row.graphic ? h('span', { class: 'b3-list-item__graphic' }, row.graphic) : null,
         h('span', { class: ['b3-list-item__text', { ariaLabel: !!row.hint }], 'aria-label': row.hint || undefined, style: row.textStyle }, row.text),
         h('span', { class: 'fn__space' }),

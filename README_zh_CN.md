@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-2.8.6-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-2.8.9-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,38 @@
 ---
 
 ## 📝 最新更新
+
+## v2.8.9 (2026-12-06)
+
+### 优化
+
+- 升级 EmbedPDF 运行时 3.2.0 → 3.6.0：引擎 worker 体积约减半，文本定位/选区约快一倍，表单支持字段用途与日期时间格式、占位符、图片字段、一页字段铺多页；签名支持 PNG/JPEG 印记与预留空间；指针拖动不再留残影。
+
+### 修复
+
+- PDF 评论回复框恢复多行输入，回车不再误提交（改为 Ctrl/Cmd+Enter），中文输入法确认候选词不会被当成发送。
+
+### 已知问题
+
+- 中文文本框 / 自由文本注释关闭重开后显示为方框（点一下可恢复），已提交上游 [issue #1214](https://github.com/embedpdf/embed-pdf-viewer/issues/1214)，修复后跟进。
+
+## v2.8.8 (2026-12-06)
+
+### 修复
+
+- PDF 文本框 / 自由文本提交后中文变方框：提交后的文字由 pdfium 画外观流，注释默认字体 Helvetica 没有汉字字形。现在把系统里的中文字体作为引擎的 glyph 回退注册进去（Windows 优先 SimHei，另有 macOS / Linux 候选），渲染与外观生成都能拿到汉字；找不到系统字体时自动退回原行为。此前那套字体变量与输入框 CSS 兜底一并删除——它们只作用于 DOM，管不到外观流。
+
+## v2.8.7 (2026-12-06)
+
+### 新增
+
+- 只读书架事件桥，给思页「书架」卡这类外部插件用：`sireader:request-books` 取书架快照（可按分组过滤，回 `books` 与 `groups`/`counts`），`sireader:open-book` 按书的 url 打开或激活阅读器。只读不写，不外传文件路径与标注正文。
+
+### 修复
+
+- PDF 文本框输入中文又变方框：上游的字体变量互相引用成环（`--epdf-font` 与 `--embedpdf-host-font`），失效后字体回落成纯西文栈。现在直接给阅读器 shadow 里的输入控件钉中文字体规则，并在切主题时补回字体变量。
+- 修复「必须先把 PDF 打开，点文中链接才能跳转」：根因是记录里的 `file://` 绝对路径在搬过家后失效（已打开的标签页只做激活+翻页，所以先打开再点能跳）。现在工作空间内的文件统一按 `/data/…` 相对路径存取，换盘符、搬工作空间都不用改记录，读取也不再同步读进主线程；老的 `file://` 记录由同一处折算兜住。
+- 「移除 / 彻底删除」只清理插件托管目录里的文件，工作空间里的原始书籍不会被连带删除。
 
 ## v2.8.6 (2026-11-30)
 

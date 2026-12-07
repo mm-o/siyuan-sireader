@@ -1,0 +1,44 @@
+diff --git a/dist/chunks/comments-panel-BJ1GRhZ0-MnxRXHtZ.js b/dist/chunks/comments-panel-BJ1GRhZ0-MnxRXHtZ.js
+index 3199d06714a4d5c4083edb388ca5e0cd60c0a3c5..454815a52b682c9649a5891eab42bf730950f625 100644
+--- a/dist/chunks/comments-panel-BJ1GRhZ0-MnxRXHtZ.js
++++ b/dist/chunks/comments-panel-BJ1GRhZ0-MnxRXHtZ.js
+@@ -351,13 +351,13 @@ function de({ view: e, writing: n, selected: a, onSelect: l, onPick: i, cardRef:
+         o.canWrite && (a || s) && /* @__PURE__ */ t("div", {
+           className: `flex items-center gap-1.5 ${C ? "border-border-subtle border-t pt-2" : ""}`,
+           onClick: (c) => c.stopPropagation(),
+-          children: [/* @__PURE__ */ t("input", {
+-            type: "text",
++          children: [/* @__PURE__ */ t("textarea", {
++            rows: 2,
+             value: s,
+             placeholder: d(C ? "comments.replyPlaceholder" : "comments.addPlaceholder"),
+             onChange: (c) => x(c.target.value),
+-            onKeyDown: (c) => c.key === "Enter" && k(),
+-            className: "border-border bg-surface text-fg focus:border-accent h-8 w-full min-w-0 flex-1 rounded-md border px-2.5 text-sm outline-none"
++            onKeyDown: (c) => c.key === "Enter" && (c.metaKey || c.ctrlKey) && k(),
++            className: "border-border bg-surface text-fg focus:border-accent w-full min-w-0 flex-1 rounded-md border px-2.5 py-1.5 text-sm outline-none"
+           }), /* @__PURE__ */ t(K, {
+             label: d(C ? "comments.reply" : "commands.comment"),
+             onClick: k,
+diff --git a/dist/chunks/comments-panel-BJ1GRhZ0-zy16IExe.js b/dist/chunks/comments-panel-BJ1GRhZ0-zy16IExe.js
+index 0fde6703f463edc65a2fa1550bb921d56fc5f6c8..b39edbaabb942f9c2eb9023353d5e48c60075252 100644
+--- a/dist/chunks/comments-panel-BJ1GRhZ0-zy16IExe.js
++++ b/dist/chunks/comments-panel-BJ1GRhZ0-zy16IExe.js
+@@ -353,13 +353,13 @@ function de({ view: e, writing: n, selected: a, onSelect: l, onPick: i, cardRef:
+         o.canWrite && (a || c) && /* @__PURE__ */ t("div", {
+           className: `flex items-center gap-1.5 ${C ? "border-border-subtle border-t pt-2" : ""}`,
+           onClick: (s) => s.stopPropagation(),
+-          children: [/* @__PURE__ */ t("input", {
+-            type: "text",
++          children: [/* @__PURE__ */ t("textarea", {
++            rows: 2,
+             value: c,
+             placeholder: d(C ? "comments.replyPlaceholder" : "comments.addPlaceholder"),
+             onChange: (s) => x(s.target.value),
+-            onKeyDown: (s) => s.key === "Enter" && N(),
+-            className: "border-border bg-surface text-fg focus:border-accent h-8 w-full min-w-0 flex-1 rounded-md border px-2.5 text-sm outline-none"
++            onKeyDown: (s) => s.key === "Enter" && (s.metaKey || s.ctrlKey) && N(),
++            className: "border-border bg-surface text-fg focus:border-accent w-full min-w-0 flex-1 rounded-md border px-2.5 py-1.5 text-sm outline-none"
+           }), /* @__PURE__ */ t(v, {
+             label: d(C ? "comments.reply" : "commands.comment"),
+             onClick: N,

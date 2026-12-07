@@ -3,7 +3,7 @@
  */
 import { getDatabase, type Book } from './database';
 export { bookshelfSortValue, compareSortValues as compareBookshelfValues } from './database';
-import { loadBookFile, materializeNativeFile, normalizeBookTitle, normalizeNativePath, normalizeSiyuanCloudUrl, readDirEntries, removeManagedFile, saveBookFile, saveCoverFile, saveOptionalCover, touchBookRecordFiles, SIYUAN_CLOUD_BASE, toFileUrl } from './storage';
+import { loadBookFile, materializeNativeFile, normalizeBookTitle, normalizeNativePath, normalizeSiyuanCloudUrl, readDirEntries, removeManagedFile, saveBookFile, saveCoverFile, saveOptionalCover, toBookUrl, touchBookRecordFiles, SIYUAN_CLOUD_BASE } from './storage';
 import { diagnosticLog } from './diagnostics';
 import { renderPdfFirstPage } from '@/utils/embedPdfActions';
 
@@ -538,7 +538,7 @@ export class BookshelfManager {
     if (!localPath) throw new Error('本地文件链接不可用')
     const { file: source, format, meta, title } = await this.prepareLocalBook(file, parsedMeta)
     const fingerprint = await fileFingerprint(source), dataId = await dataIdFromFingerprint(fingerprint)
-    const url=toFileUrl(localPath)
+    const url=toBookUrl(localPath)
     const cover = await this.saveCover(meta.coverBlob, url)
     return this.savePreparedBook({ url, path: url, format, size: source.size, meta, name: title, cover, dataId, fingerprint })
   }
@@ -584,7 +584,9 @@ export class BookshelfManager {
     if (!isHttp && !isAbsolute && !url.includes('/') && !url.includes('\\')) throw new Error('请输入有效的链接或文件路径')
 
     url = normalizeSiyuanCloudUrl(url)
-    const filePath = url.startsWith(SIYUAN_CLOUD_BASE) ? url : isAbsolute && !url.startsWith('file://') ? toFileUrl(url) : url
+    // 原生路径/文件地址才折算：工作空间内的记成 /data/…，外部文件仍是 file://；/data、/public、/assets 原样用。
+    const native = url.startsWith('file://') || /^[a-zA-Z]:[\\/]/.test(url)
+    const filePath = url.startsWith(SIYUAN_CLOUD_BASE) ? url : native ? toBookUrl(url) : url
     const name = this.fileBaseName(url), format = this.getFormat(url)
     const file = await loadBookFile(filePath)
     const meta = await this.extractMeta(file, format, name)
