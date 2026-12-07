@@ -1,4 +1,5 @@
 {
+  "overview": "Library",
   "sourcePage": "Book page",
   "exportReflow": "Export reflowed PDF",
   "pdfReflow": "Text reflow",
@@ -73,15 +74,13 @@
   "notebook": "Create under notebook",
   "notebookId": "Notebook for notes",
   "notebookDesc": "Notebook for \"Under notebook\"; daily notes use that notebook's daily note",
-  "notebookId": "Notebook for notes",
-  "notebookDesc": "Notebook for \"Under notebook\"; daily notes use that notebook's daily note",
   "document": "Create under document",
   "targetNotebook": "Target Notebook",
   "targetNotebookDesc": "Create annotation documents for each book under this notebook",
   "notSelected": "Not selected",
   "searchDoc": "Search documents",
   "searchDocDesc": "Enter keywords to find documents",
-  "searchDocPlaceholder": "Press Enter to search",
+  "searchDocPlaceholder": "Search documents...",
   "selectDoc": "Select Document",
   "usageTitle": "How it works",
   "pageAnimation": "Page-turn style",
@@ -147,7 +146,7 @@
   "loadingNext": "Loading next chapter...",
   "tocBtn": "Contents",
   "prevBtn": "Previous",
-  "nextBtn": "Next", 
+  "nextBtn": "Next",
   "settingsBtn": "Settings",
   "highlight": "Highlight",
   "underline": "Underline",
@@ -191,7 +190,7 @@
   "inputNote": "Add a note (optional)",
   "inputTags": "Tags",
   "pdfMigrated": "Migrated {count} PDF annotations",
-  "page": "Page ",
+  "page": "Page",
   "pageSuffix": "",
   "searchChapter": "Search chapters...",
   "loadingToc": "Loading table of contents...",
@@ -344,9 +343,8 @@
   "prevChapter": "Previous Chapter",
   "nextChapter": "Next Chapter",
   "note": "Note",
-  "mark": "Mark",
+  "mark": "Annotation",
   "sendTo": "Send to",
-  "searchDocPlaceholder": "Search documents...",
   "copy": "Copy",
   "copied": "Copied",
   "dict": "Dictionary",
@@ -360,15 +358,12 @@
   "parentDocDesc": "Creates a sub-document under it when target is \"Under document\"",
   "tabInterface": "Interface",
   "tabAppearance": "Appearance",
-  "viewDetail": "View Details",
   "copySettings": "Copy Settings",
   "noteInsert": "Note Insert",
   "markSync": "Annotations & Sync",
   "noteInsertTarget": "Insert Target",
   "noteInsertTargetDesc": "Where annotations and notes go",
-  "noteInsertTargetDesc": "Where annotations and notes go",
   "noteInsertMode": "Insert Mode",
-  "noteInsertModeDesc": "With \"Open document\": at the cursor, or at the document head/tail",
   "noteInsertModeDesc": "With \"Open document\": at the cursor, or at the document head/tail",
   "noteInsertTargetClipboard": "Clipboard",
   "noteInsertTargetCurrent": "Open Document",
@@ -390,7 +385,6 @@
   "noteInsertEmptyContent": "There is no content to insert.",
   "linkFormatPreset": "Template Preset",
   "linkFormatPresetDesc": "Pick a preset, then tweak it below",
-  "linkFormatPresetDesc": "Pick a preset, then tweak it below",
   "linkFormatPresetSimple": "Simple",
   "linkFormatPresetHeading": "Heading",
   "linkFormatPresetList": "List",
@@ -409,7 +403,6 @@
   "import": "Import",
   "bindDoc": "Bind Document",
   "imported": "Imported",
-  "importFailed": "Import failed",
   "noBindDoc": "No bound document",
   "openBlock": "Open Block",
   "bound": "Bound",
@@ -577,7 +570,7 @@
   "unread": "Unread",
   "reading": "Reading",
   "finished": "Finished",
-  "group": "Group",
+  "group": "Groups",
   "groups": "Groups",
   "recentRead": "Recently Read",
   "toolbarBack": "Back",
@@ -669,235 +662,399 @@
   "copyText": "Copy Text",
   "copyChapter": "Copy Chapter",
   "pdfKeepTool": "Keep the tool active after drawing",
-  "copyBacklink": "Copy Backlink",
+  "copyBacklink": "Copy backlink",
   "redaction": "Redaction",
-  "copyScreenshot": "Copy Screenshot",
-  "copyImage": "Copy Image",
-  "exportImage": "Export Image",
-  "markImage": "Annotate Image",
-  "copyTable": "Copy Table",
-  "locateTable": "Locate Table"
-  ,"ttsOfflinePack": "Offline Voice Pack"
-  ,"ttsOfflinePackDesc": "Download for offline TTS"
-  ,"intro": "Introduction"
-  ,"addToShelf": "Add to Shelf"
-  ,"downloadAddToShelf": "Download to Shelf"
-  ,"pdfThumbnailsOnly": "Thumbnails are available for PDF only"
-  ,"unnamedChapter": "Unnamed chapter"
-  ,"copyFailed": "Copy failed"
-  ,"exportFailed": "Export failed"
-  ,"copiedText": "Text copied"
-  ,"pdfCopyChapterUnsupported": "PDF does not support copying chapter text from the table of contents"
-  ,"copiedChapter": "Chapter text copied"
-  ,"copyChapterFailed": "Failed to copy chapter text"
-  ,"bookmarkUnavailable": "Bookmark feature is not initialized"
-  ,"bookmarkAdded": "Bookmark added"
-  ,"bookmarkRemoved": "Bookmark removed"
-  ,"operationFailed": "Operation failed"
-  ,"filterAnnotations": "Filter annotations"
-  ,"reverseSort": "Reverse sort"
-  ,"resetFilter": "Reset filters"
-  ,"done": "Done"
-  ,"marksSearchPlaceholder": "Search annotations, notes, bookmarks, ink, and shapes"
-  ,"filtering": "Filtering"
-  ,"allAnnotations": "All annotations"
-  ,"showPdfAnnotations": "Show PDF annotations"
-  ,"hidePdfAnnotations": "Hide PDF annotations"
-  ,"type": "Type"
-  ,"textStyle": "Text Style"
-  ,"additionalCondition": "Additional condition"
-  ,"withNote": "With notes"
-  ,"noBooks": "No books"
-  ,"noContent": "No content"
-  ,"updated": "Updated"
-  ,"marksUnavailable": "Annotation system is not initialized"
-  ,"deleteFailed": "Delete failed"
-  ,"bookNotFound": "Book not found"
-  ,"sortTime": "Time"
-  ,"sortDate": "Date"
-  ,"sortChapter": "Chapter"
-  ,"sortPage": "Page"
-  ,"sortName": "Name"
-  ,"sortCustom": "Custom"
-  ,"invalidBookLink": "Invalid book link"
-  ,"fileNotFound": "File not found"
-  ,"addFailed": "Failed to add"
-  ,"ttsReading": "Reading aloud"
-  ,"onlineUrlEmpty": "Online reading URL is empty"
-  ,"prevPage": "Previous page"
-  ,"nextPage": "Next page"
-  ,"toggleBookmark": "Toggle bookmark"
-  ,"quickNote": "Quick note"
-  ,"unknownAuthor": "Unknown Author"
-  ,"unnamedBook": "Unnamed book"
-  ,"readingCompleteMotto": "Reading complete"
-  ,"openingMotto": "A good book awaits"
-  ,"readingComplete": "Reading complete"
-  ,"readyToRead": "Ready to read"
-  ,"booksUnit": "books"
-  ,"failed": "Failed"
-  ,"parsing": "Parsing..."
-  ,"pendingImport": "Pending import"
-  ,"noContentFound": "No content found"
-  ,"emptyBookshelfHint": "No books yet. Click Add Content in the top right."
-  ,"confirmDelete": "Delete"
-  ,"deletePermanently": "Delete permanently"
-  ,"confirmDeletePermanently": "Confirm permanent deletion"
-  ,"enterLinks": "Enter Links"
-  ,"importLinksPlaceholder": "One local path, file link, web URL, or cloud link per line"
-  ,"parseLinks": "Parse Links"
-  ,"cloudPathPlaceholder": "Enter cloud path"
-  ,"keywordPlaceholder": "Enter keywords to search"
-  ,"input": "Input"
-  ,"browseAll": "Browse All"
-  ,"selectAllImport": "Select All"
-  ,"deselectAll": "Deselect All"
-  ,"importSettings": "Import Settings"
-  ,"tagsCommaPlaceholder": "Add tags, separated by commas"
-  ,"searchGroups": "Search groups..."
-  ,"groupSort": "Group Order"
-  ,"existingGroups": "Existing Groups"
-  ,"resetOrganize": "Reset"
-  ,"noGroups": "No groups"
-  ,"sourceText": "Source text"
-  ,"translatedText": "Translation"
-  ,"targetLanguage": "Target language"
-  ,"translating": "Translating..."
-  ,"translationFailed": "Translation failed"
-  ,"annotationAdded": "Annotation added"
-  ,"adding": "Adding..."
-  ,"addAsAnnotation": "Add as annotation"
-  ,"ttsControl": "Reading controls"
-  ,"expandTts": "Expand reading controls"
-  ,"cover": "Cover"
-  ,"ttsReadingTitle": "Reading aloud"
-  ,"ttsPaused": "Paused"
-  ,"previousSentence": "Previous sentence"
-  ,"nextSentence": "Next sentence"
-  ,"pause": "Pause"
-  ,"play": "Play"
-  ,"voice": "Voice"
-  ,"showTopToolbar": "Show top toolbar"
-  ,"hideTopToolbar": "Hide top toolbar"
-  ,"pdfOperationFailed": "PDF operation failed"
-  ,"annotationMigrationDone": "Annotation migration complete"
-  ,"annotationMigrating": "Migrating annotations"
-  ,"pdfAnnotationCommitFailed": "Failed to commit PDF annotations. Export diagnostic logs for details."
-  ,"pdfAnnotationReadFailed": "Failed to read PDF annotations. Existing records were preserved. Export diagnostic logs for details."
-  ,"pdfAnnotationSaveFailed": "Failed to save PDF annotations. Export diagnostic logs for details."
-  ,"loadingQr": "Loading QR code..."
-  ,"membershipQr": "Membership QR code"
-  ,"downloading": "Downloading"
-  ,"downloaded": "Downloaded"
-  ,"downloadVoicePack": "Download Voice Pack"
-  ,"previousResult": "Previous result"
-  ,"nextResult": "Next result"
-  ,"jumpToProgress": "Jump to reading progress"
-  ,"quickMark": "Quick annotation"
-  ,"exitQuickMark": "Exit quick annotation"
-  ,"sidebarToc": "Table of Contents"
-  ,"sidebarAnnotation": "Annotations"
-  ,"sidebarSettings": "Settings"
-  ,"permanent": "Permanent"
-  ,"validUntil": "Valid until"
-  ,"copy": "Copy"
-  ,"copied": "Copied"
-  ,"copyFailed": "Copy failed"
-  ,"noContent": "No content"
-  ,"translate": "Translate"
-  ,"dict": "Dictionary"
-  ,"capture": "Drag to select a screenshot area"
-  ,"close": "Close"
-  ,"copyScreenshot": "Copy screenshot"
-  ,"copyBacklink": "Copy backlink"
-  ,"sendTo": "Send to"
-  ,"redaction": "Redaction"
-  ,"pdfKeepTool": "Keep the tool active after drawing"
-  ,"copyImage": "Copy image"
-  ,"exportImage": "Export image"
-  ,"markImage": "Annotate image"
-  ,"copyTable": "Copy table"
-  ,"locateTable": "Locate table"
-  ,"pdfCopyAnnotationLink": "Copy annotation backlink"
-  ,"pdfDictAnnotation": "Annotation dictionary"
-  ,"pdfTranslateAnnotation": "Translate annotation"
-  ,"pdfCreateHole": "Redact selection"
-  ,"pdfDictSelection": "Selection dictionary"
-  ,"pdfTranslateSelection": "Translate selection"
-  ,"pdfSendSelection": "Send selection"
-  ,"pdfSendAnnotation": "Send annotation"
-  ,"pdfCaptureCopy": "Copy screenshot"
-  ,"pdfZoomIn": "Zoom in"
-  ,"pdfZoomOut": "Zoom out"
-  ,"pdfFitPage": "Fit page"
-  ,"pdfFitWidth": "Fit width"
-  ,"pdfMarqueeZoom": "Marquee zoom"
-  ,"pdfRotateClockwise": "Rotate clockwise"
-  ,"pdfRotateCounterClockwise": "Rotate counter-clockwise"
-  ,"pdfPreviousPage": "Previous page"
-  ,"pdfNextPage": "Next page"
-  ,"annotation": "Annotation"
-  ,"mark": "Annotation"
-  ,"operationFailed": "Operation failed"
-  ,"copyImageFailed": "Copy image failed"
-  ,"jumpFailed": "Jump failed"
-  ,"bookMissing": "No book provided"
-  ,"pdfFileMissing": "PDF file is missing"
-  ,"page": "Page"
-  ,"pageSuffix": ""
-  ,"addContent": "Add Content"
-  ,"organizeBookshelf": "Organize Bookshelf"
-  ,"bookDetails": "Book Details"
-  ,"editBook": "Edit Book"
-  ,"editGroup": "Edit Group"
-  ,"bookshelf": "Bookshelf"
-  ,"selectedCount": "Selected"
-  ,"selectAll": "Select all"
-  ,"invertSelection": "Invert selection"
-  ,"exit": "Exit"
-  ,"rating": "Rating"
-  ,"status": "Status"
-  ,"tags": "Tags"
-  ,"group": "Groups"
-  ,"completingData": "Completing data"
-  ,"completeData": "Complete data"
-  ,"remove": "Remove"
-  ,"tagsPlaceholder": "Tags, separated by commas"
-  ,"clearTags": "Clear tags"
-  ,"tagsCleared": "Tags cleared"
-  ,"add": "Add"
-  ,"replace": "Replace"
-  ,"addToGroup": "Add to group"
-  ,"removeFromGroup": "Remove from group"
-  ,"setGroup": "Set groups"
-  ,"removeAllGroups": "Remove from all groups"
-  ,"groupsRemoved": "Removed from groups"
-  ,"dictYoudaoDesc": "English-Chinese dictionary, simple and fast"
-  ,"dictBingDesc": "Bing dictionary web edition"
-  ,"dictCambridgeDesc": "Bilingual dictionary with pronunciation"
-  ,"dictHaiciDesc": "English-Chinese dictionary with rich examples"
-  ,"dictMxnzpDesc": "Chinese character dictionary with detailed definitions"
-  ,"dictCiyuDesc": "Chinese phrases and idioms"
-  ,"dictZdicDesc": "Chinese character and phrase lookup"
-  ,"ttsFavoriteVoices": "My voices"
-  ,"ttsVoiceList": "Online voices"
-  ,"ttsCurrentVoice": "Current"
-  ,"ttsOnlineHint": "Click a voice to select it, or click the star to favorite it"
-  ,"ttsNoFavorites": "No favorite voices yet. Choose one below to add it"
-  ,"ttsNoVoices": "No voices"
-  ,"ttsLoadVoices": "Load voices"
-  ,"ttsFavorite": "Favorite"
-  ,"ttsUnfavorite": "Unfavorite"
-  ,"format": "Format"
-  ,"allRatings": "All ratings"
-  ,"fiveStarsOnly": "5 stars only"
-  ,"stars": "stars"
-  ,"sortByAdded": "Recently added"
-  ,"sortByProgress": "Reading progress"
-  ,"sortByRating": "Rating"
-  ,"sortByReadTime": "Reading time"
-  ,"recentReading": "Recent reading"
-  ,"continueReading": "Continue reading a recently opened book"
-  ,"legacyDbRestored": "Bookshelf and annotations restored from the legacy database"
+  "copyScreenshot": "Copy screenshot",
+  "copyImage": "Copy image",
+  "exportImage": "Export image",
+  "markImage": "Annotate image",
+  "copyTable": "Copy table",
+  "locateTable": "Locate table",
+  "ttsOfflinePack": "Offline Voice Pack",
+  "ttsOfflinePackDesc": "Download for offline TTS",
+  "intro": "Introduction",
+  "downloadAddToShelf": "Download to Shelf",
+  "pdfThumbnailsOnly": "Thumbnails are available for PDF only",
+  "unnamedChapter": "Unnamed chapter",
+  "copyFailed": "Copy failed",
+  "exportFailed": "Export failed",
+  "copiedText": "Text copied",
+  "pdfCopyChapterUnsupported": "PDF does not support copying chapter text from the table of contents",
+  "copiedChapter": "Chapter text copied",
+  "copyChapterFailed": "Failed to copy chapter text",
+  "bookmarkUnavailable": "Bookmark feature is not initialized",
+  "bookmarkAdded": "Bookmark added",
+  "bookmarkRemoved": "Bookmark removed",
+  "operationFailed": "Operation failed",
+  "filterAnnotations": "Filter annotations",
+  "reverseSort": "Reverse sort",
+  "resetFilter": "Reset filters",
+  "done": "Done",
+  "marksSearchPlaceholder": "Search annotations, notes, bookmarks, ink, and shapes",
+  "filtering": "Filtering",
+  "allAnnotations": "All annotations",
+  "showPdfAnnotations": "Show PDF annotations",
+  "hidePdfAnnotations": "Hide PDF annotations",
+  "type": "Type",
+  "textStyle": "Text Style",
+  "additionalCondition": "Additional condition",
+  "withNote": "With notes",
+  "noBooks": "No books",
+  "noContent": "No content",
+  "updated": "Updated",
+  "marksUnavailable": "Annotation system is not initialized",
+  "deleteFailed": "Delete failed",
+  "bookNotFound": "Book not found",
+  "sortPage": "Page",
+  "sortName": "Name",
+  "sortCustom": "Custom",
+  "invalidBookLink": "Invalid book link",
+  "fileNotFound": "File not found",
+  "ttsReading": "Reading aloud",
+  "onlineUrlEmpty": "Online reading URL is empty",
+  "prevPage": "Previous page",
+  "nextPage": "Next page",
+  "toggleBookmark": "Toggle bookmark",
+  "quickNote": "Quick note",
+  "unknownAuthor": "Unknown Author",
+  "unnamedBook": "Unnamed book",
+  "readingCompleteMotto": "Reading complete",
+  "openingMotto": "A good book awaits",
+  "readingComplete": "Reading complete",
+  "readyToRead": "Ready to read",
+  "booksUnit": "books",
+  "failed": "Failed",
+  "parsing": "Parsing...",
+  "pendingImport": "Pending import",
+  "noContentFound": "No content found",
+  "emptyBookshelfHint": "No books yet. Click Add Content in the top right.",
+  "confirmDelete": "Delete",
+  "deletePermanently": "Delete permanently",
+  "confirmDeletePermanently": "Confirm permanent deletion",
+  "enterLinks": "Enter Links",
+  "importLinksPlaceholder": "One local path, file link, web URL, or cloud link per line",
+  "parseLinks": "Parse Links",
+  "cloudPathPlaceholder": "Enter cloud path",
+  "keywordPlaceholder": "Enter keywords to search",
+  "input": "Input",
+  "browseAll": "Browse All",
+  "selectAllImport": "Select All",
+  "deselectAll": "Deselect All",
+  "importSettings": "Import Settings",
+  "tagsCommaPlaceholder": "Add tags, separated by commas",
+  "searchGroups": "Search groups...",
+  "groupSort": "Group Order",
+  "existingGroups": "Existing Groups",
+  "resetOrganize": "Reset",
+  "noGroups": "No groups",
+  "sourceText": "Source text",
+  "translatedText": "Translation",
+  "targetLanguage": "Target language",
+  "translating": "Translating...",
+  "translationFailed": "Translation failed",
+  "annotationAdded": "Annotation added",
+  "adding": "Adding...",
+  "addAsAnnotation": "Add as annotation",
+  "ttsControl": "Reading controls",
+  "expandTts": "Expand reading controls",
+  "cover": "Cover",
+  "ttsReadingTitle": "Reading aloud",
+  "ttsPaused": "Paused",
+  "previousSentence": "Previous sentence",
+  "nextSentence": "Next sentence",
+  "pause": "Pause",
+  "play": "Play",
+  "voice": "Voice",
+  "showTopToolbar": "Show top toolbar",
+  "hideTopToolbar": "Hide top toolbar",
+  "pdfOperationFailed": "PDF operation failed",
+  "annotationMigrationDone": "Annotation migration complete",
+  "annotationMigrating": "Migrating annotations",
+  "pdfAnnotationCommitFailed": "Failed to commit PDF annotations. Export diagnostic logs for details.",
+  "pdfAnnotationReadFailed": "Failed to read PDF annotations. Existing records were preserved. Export diagnostic logs for details.",
+  "pdfAnnotationSaveFailed": "Failed to save PDF annotations. Export diagnostic logs for details.",
+  "loadingQr": "Loading QR code...",
+  "membershipQr": "Membership QR code",
+  "downloading": "Downloading",
+  "downloaded": "Downloaded",
+  "downloadVoicePack": "Download Voice Pack",
+  "previousResult": "Previous result",
+  "nextResult": "Next result",
+  "jumpToProgress": "Jump to reading progress",
+  "quickMark": "Quick annotation",
+  "exitQuickMark": "Exit quick annotation",
+  "permanent": "Permanent",
+  "validUntil": "Valid until",
+  "translate": "Translate",
+  "capture": "Drag to select a screenshot area",
+  "pdfCopyAnnotationLink": "Copy annotation backlink",
+  "pdfDictAnnotation": "Annotation dictionary",
+  "pdfTranslateAnnotation": "Translate annotation",
+  "pdfCreateHole": "Redact selection",
+  "pdfDictSelection": "Selection dictionary",
+  "pdfTranslateSelection": "Translate selection",
+  "pdfSendSelection": "Send selection",
+  "pdfSendAnnotation": "Send annotation",
+  "pdfCaptureCopy": "Copy screenshot",
+  "pdfZoomIn": "Zoom in",
+  "pdfZoomOut": "Zoom out",
+  "pdfFitPage": "Fit page",
+  "pdfFitWidth": "Fit width",
+  "pdfMarqueeZoom": "Marquee zoom",
+  "pdfRotateClockwise": "Rotate clockwise",
+  "pdfRotateCounterClockwise": "Rotate counter-clockwise",
+  "pdfPreviousPage": "Previous page",
+  "pdfNextPage": "Next page",
+  "copyImageFailed": "Copy image failed",
+  "jumpFailed": "Jump failed",
+  "bookMissing": "No book provided",
+  "pdfFileMissing": "PDF file is missing",
+  "addContent": "Add Content",
+  "organizeBookshelf": "Organize Bookshelf",
+  "editBook": "Edit Book",
+  "editGroup": "Edit Group",
+  "selectedCount": "Selected",
+  "selectAll": "Select all",
+  "invertSelection": "Invert selection",
+  "exit": "Exit",
+  "rating": "Rating",
+  "status": "Status",
+  "tags": "Tags",
+  "completingData": "Completing data",
+  "completeData": "Complete data",
+  "tagsPlaceholder": "Tags, separated by commas",
+  "clearTags": "Clear tags",
+  "tagsCleared": "Tags cleared",
+  "add": "Add",
+  "replace": "Replace",
+  "addToGroup": "Add to group",
+  "removeFromGroup": "Remove from group",
+  "setGroup": "Set groups",
+  "removeAllGroups": "Remove from all groups",
+  "groupsRemoved": "Removed from groups",
+  "dictYoudaoDesc": "English-Chinese dictionary, simple and fast",
+  "dictBingDesc": "Bing dictionary web edition",
+  "dictCambridgeDesc": "Bilingual dictionary with pronunciation",
+  "dictHaiciDesc": "English-Chinese dictionary with rich examples",
+  "dictMxnzpDesc": "Chinese character dictionary with detailed definitions",
+  "dictCiyuDesc": "Chinese phrases and idioms",
+  "dictZdicDesc": "Chinese character and phrase lookup",
+  "ttsFavoriteVoices": "My voices",
+  "ttsVoiceList": "Online voices",
+  "ttsCurrentVoice": "Current",
+  "ttsOnlineHint": "Click a voice to select it, or click the star to favorite it",
+  "ttsNoFavorites": "No favorite voices yet. Choose one below to add it",
+  "ttsNoVoices": "No voices",
+  "ttsLoadVoices": "Load voices",
+  "ttsFavorite": "Favorite",
+  "ttsUnfavorite": "Unfavorite",
+  "format": "Format",
+  "allRatings": "All ratings",
+  "fiveStarsOnly": "5 stars only",
+  "stars": "stars",
+  "sortByAdded": "Recently added",
+  "sortByProgress": "Reading progress",
+  "sortByRating": "Rating",
+  "sortByReadTime": "Reading time",
+  "recentReading": "Recent reading",
+  "continueReading": "Continue reading a recently opened book",
+  "legacyDbRestored": "Bookshelf and annotations restored from the legacy database",
+  "overview_accumulated": "Total",
+  "overview_achieved": "Achieved",
+  "overview_addedAt": "Added",
+  "overview_addToBatch": "Add to selection",
+  "overview_addToGroup": "Add to group…",
+  "overview_afterRating": "Rating after import",
+  "overview_afterStatus": "Status after import",
+  "overview_all": "All",
+  "overview_allBooks": "All books",
+  "overview_annotation": "Annotations",
+  "overview_annotationLabel": "Annotations",
+  "overview_author": "Author",
+  "overview_avgLabel": "Daily avg",
+  "overview_batch": "Batch",
+  "overview_batchHint": "Click a book to select",
+  "overview_bookDistribution": "Distribution",
+  "overview_bookMissing": "Book not found, please refresh",
+  "overview_bookshelfLabel": "Shelf",
+  "overview_bookUnit": "books",
+  "overview_brand": "Library",
+  "overview_browse": "Browse",
+  "overview_calendarTitle": "Calendar",
+  "overview_cancel": "Cancel",
+  "overview_categoryPrefer": "Categories",
+  "overview_chooseFile": "Choose file",
+  "overview_clear": "Clear",
+  "overview_clearRating": "Clear rating",
+  "overview_clipboardEmpty": "Clipboard is empty",
+  "overview_clipboardFail": "Cannot read clipboard, paste manually",
+  "overview_close": "Close",
+  "overview_cloudHint": "Click Browse to list the cloud root, or type a path and press Enter",
+  "overview_cloudNoBook": "No books found",
+  "overview_cloudOverview": "Cloud overview",
+  "overview_cloudPathPlaceholder": "Cloud path, e.g. /",
+  "overview_cloudPickedPrefix": "selected",
+  "overview_cloudSearchPlaceholder": "Search cloud books",
+  "overview_cloudSuffix": "Cloud",
+  "overview_connectWeread": "Connect WeRead",
+  "overview_continueRead": "Continue",
+  "overview_copyFailed": "Copy failed",
+  "overview_copyImport": "Copy import",
+  "overview_copyImportHint": "Stored in SiYuan",
+  "overview_copyImportTip": "Copy import: files stored in assets",
+  "overview_copyLink": "Copy link",
+  "overview_cover": "Cover",
+  "overview_coverPlaceholder": "Image URL or assets path, empty for default",
+  "overview_create": "Create",
+  "overview_created": "Created",
+  "overview_createFailed": "Create failed",
+  "overview_currentReading": "Now reading",
+  "overview_dayRecordSuffix": "days with records",
+  "overview_daysLabel": "Days",
+  "overview_dayUnit": "days",
+  "overview_delete": "Delete",
+  "overview_deleted": "Deleted",
+  "overview_deleteFailed": "Delete failed",
+  "overview_deleteGroup": "Delete group",
+  "overview_deselectAll": "Deselect all",
+  "overview_detail": "Details",
+  "overview_detailTitle": "Book details",
+  "overview_done": "Done",
+  "overview_editTitle": "Edit book",
+  "overview_emptyGroup": "No books in this group",
+  "overview_emptySearch": "No matching books",
+  "overview_exitBatch": "Exit",
+  "overview_fileFormats": "Supports EPUB / MOBI / AZW3 / FB2 / CBZ / PDF / TXT",
+  "overview_fileParsing": "Parsing…",
+  "overview_filter": "Filter",
+  "overview_filterTitle": "Filter",
+  "overview_finished": "Finished",
+  "overview_finishedRate": "Finish rate",
+  "overview_finishedSuffix": "finished",
+  "overview_format": "Format",
+  "overview_fromShelf": "Pick one from the shelf",
+  "overview_fullYear": "Year",
+  "overview_groupName": "Name",
+  "overview_groupNamePlaceholder": "Group name",
+  "overview_groups": "Groups",
+  "overview_hourUnit": "h",
+  "overview_import": "Import",
+  "overview_importCount": "Import",
+  "overview_imported": "Imported",
+  "overview_importFailed": "Import failed",
+  "overview_importFirst": "Import your first book",
+  "overview_importing": "Importing…",
+  "overview_importMode": "Import mode",
+  "overview_importTitle": "Add content",
+  "overview_inReading": "reading",
+  "overview_intoGroup": "Into group",
+  "overview_lastRead": "Last read",
+  "overview_lineUnit": "lines",
+  "overview_linkCopied": "Link copied",
+  "overview_linkImport": "Link import",
+  "overview_linkImportHint": "Path only",
+  "overview_linkImportTip": "Link import: keep the original path",
+  "overview_linkPlaceholder": "One link per line: local path, assets, URL or cloud address",
+  "overview_loadFailed": "Load failed",
+  "overview_loading": "Loading…",
+  "overview_local": "Local",
+  "overview_longestRead": "Longest read",
+  "overview_markFinished": "Mark finished",
+  "overview_markReading": "Mark reading",
+  "overview_markUnread": "Mark unread",
+  "overview_menuFailed": "Failed to open menu",
+  "overview_minuteUnit": "min",
+  "overview_monthlyReading": "Monthly",
+  "overview_monthUnit": "M",
+  "overview_moveToGroup": "Move to group",
+  "overview_newGroup": "New group",
+  "overview_nextBook": "Next",
+  "overview_noChange": "Keep",
+  "overview_noData": "No data",
+  "overview_noGroup": "No group",
+  "overview_noGroupOption": "No group",
+  "overview_noRating": "No rating",
+  "overview_noReading": "Nothing reading",
+  "overview_notConnected": "Not connected",
+  "overview_notesLabel": "Notes",
+  "overview_notRated": "Not rated",
+  "overview_openCloudShelf": "Open cloud shelf",
+  "overview_openRead": "Open",
+  "overview_parse": "Parse",
+  "overview_parseEmpty": "Nothing to import",
+  "overview_parseFailed": "Parse failed",
+  "overview_parseFirst": "Parse first, then import",
+  "overview_parseSelected": "Parse selected",
+  "overview_parsingLabel": "Parsing…",
+  "overview_paste": "Paste",
+  "overview_pickFirst": "Parsed automatically after choosing",
+  "overview_pickOne": "Pick a book",
+  "overview_prevBook": "Previous",
+  "overview_progress": "Progress",
+  "overview_rating3": "3+ stars",
+  "overview_rating4": "4+ stars",
+  "overview_rating5": "5 stars",
+  "overview_ratingAny": "Any",
+  "overview_ratingLabel": "Rating",
+  "overview_reading": "Reading",
+  "overview_readingCount": "Reading",
+  "overview_refresh": "Refresh",
+  "overview_refreshed": "Shelf refreshed",
+  "overview_remainPrefix": "Remaining",
+  "overview_removeFromGroup": "Remove from group",
+  "overview_removeFromShelf": "Remove from shelf",
+  "overview_rename": "Rename",
+  "overview_renamed": "Renamed",
+  "overview_renameGroup": "Rename group",
+  "overview_reRead": "Read again",
+  "overview_reset": "Reset",
+  "overview_revealLocation": "Show in folder",
+  "overview_save": "Save",
+  "overview_saved": "Saved",
+  "overview_saveFailed": "Save failed",
+  "overview_saveHint": "Applied immediately",
+  "overview_saving": "Saving…",
+  "overview_search": "Search",
+  "overview_searchPlaceholder": "Search title / author / tag",
+  "overview_sectionLocal": "Local",
+  "overview_sectionWeread": "WeRead",
+  "overview_selectAll": "Select all",
+  "overview_selectedPrefix": "Selected",
+  "overview_size": "Size",
+  "overview_sortName": "Title",
+  "overview_sortRating": "Rating",
+  "overview_sortRecentAdd": "Recently added",
+  "overview_sortRecentRead": "Recently read",
+  "overview_sortTime": "Reading time",
+  "overview_stats": "Statistics",
+  "overview_statusLabel": "Status",
+  "overview_streak": "Streak",
+  "overview_streakPrefix": "Streak",
+  "overview_tabCloud": "Cloud",
+  "overview_tabFile": "Local file",
+  "overview_tabLink": "Link",
+  "overview_tags": "Tags",
+  "overview_tagsPlaceholder": "Comma separated, e.g. tech, psychology",
+  "overview_takeNote": "Take note",
+  "overview_thisMonth": "Month",
+  "overview_thisWeek": "Week",
+  "overview_timeDistribution": "Time split",
+  "overview_title": "Title",
+  "overview_today": "Today",
+  "overview_todayGoal": "Daily goal",
+  "overview_topTimeTitle": "Top by time",
+  "overview_totalTime": "Total time",
+  "overview_unknownAuthor": "Unknown",
+  "overview_unread": "Unread",
+  "overview_updated": "Updated",
+  "overview_updateFailed": "Operation failed",
+  "overview_viewCompact": "Compact",
+  "overview_viewGrid": "Grid",
+  "overview_viewList": "List",
+  "overview_viewShelf": "Spine",
+  "overview_week": "Week",
+  "overview_weekLabel": "Week",
+  "overview_weread": "WeRead",
+  "overview_wereadConnected": "WeRead cloud shelf",
+  "overview_wereadDisconnected": "WeRead not connected"
 }
-

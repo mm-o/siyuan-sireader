@@ -1,4 +1,4 @@
-﻿import type { Plugin } from 'siyuan'
+import type { Plugin } from 'siyuan'
 export const READER_ICON_ID = 'siyuan-reader-icon'
 export const readerIconPaths = {
   "ref": [
@@ -18,6 +18,31 @@ export const readerIconPaths = {
     "M7 2h1",
     "m22 22-5-10-5 10",
     "M14 18h6"
+  ],
+  "library": [
+    "m16 6 4 14",
+    "M12 6v14",
+    "M8 8v12",
+    "M4 4v16"
+  ],
+  "layout-grid": [
+    "M3 3h7v7H3z",
+    "M14 3h7v7h-7z",
+    "M3 14h7v7H3z",
+    "M14 14h7v7h-7z"
+  ],
+  "list": [
+    "M8 6h13",
+    "M8 12h13",
+    "M8 18h13",
+    "M3 6h.01",
+    "M3 12h.01",
+    "M3 18h.01"
+  ],
+  "align-justify": [
+    "M3 6h18",
+    "M3 12h18",
+    "M3 18h18"
   ]
 }
 const READER_ICONS = `

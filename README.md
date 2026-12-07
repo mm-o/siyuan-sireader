@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-2.8.9-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,51 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.0.0 (2026-12-07)
+
+### Added
+
+- **"Library" full-page bookshelf**: a new standalone tab that brings the bookshelf, statistics, import, and editing together in one place instead of a narrow side panel.
+- **Spine wall view**: books are drawn as real shelf spines — cover, top edge, and spine with proper occlusion. Hovering pulls a book out to the upper left to reveal its full cover, and it slides back when the pointer leaves. The whole row keeps a slight curve so it does not look rigid.
+- **Four view modes**: spine / grid / list / compact, switchable with one click. The list view adapts between 1–3 columns based on container width.
+- **Statistics panel (10 cards, 7 chart types)**:
+  - Monthly reading (area chart, Jan–Dec)
+  - Book distribution (dot matrix, one dot per book)
+  - Format split (semicircle gauge)
+  - Reading calendar (52-week heatmap, Monday-aligned, split into two rows)
+  - Rating distribution (five-star bars)
+  - Top books by time (top 5)
+  - WeRead: cloud overview (radar chart), time split (bars), category preference, longest reads
+  - Cards share a unified size, arrange adaptively by threshold, and reflow on narrow screens
+- **WeRead integration**: WeRead books appear as a separate source tab next to the local shelf. Statistics now include cloud shelf count, notes, total reading time, reading days, finish rate, category preference, and longest-read books.
+- **Complete import panel**: three sources — local files, links, and cloud drive. Metadata (title, author, cover, format, size) is parsed before confirming the import. Supports "copy import" (files stored in SiYuan assets) and "link import" (only the original path is recorded). Group, status, and rating can be set during import.
+- **Cloud drive browsing**: browse cloud folders, expand them level by level, search by keyword, multi-select, and select a whole folder to recursively collect the books inside.
+- **Book editing panel**: edit title, author, cover, tags, status, rating, and groups directly in the page. The cover accepts an image URL or an assets path with live preview.
+- **Context menu**: available in both spine and list views, with the same items as the sidebar shelf (open, details, edit, copy link, show data location, status, rating, groups, remove).
+- **Batch operations**: enter selection mode from the toolbar, click books to select them, then batch-update status, rating, groups, or delete.
+- **Drag-and-drop import**: drop book files from the system file manager onto the shelf.
+- **Group management**: name a group when creating it; rename by double-clicking or via the context menu, or delete a group.
+
+### Improved
+
+- **Full internationalization**: all 198 strings on the page are wired into the i18n system, with complete Chinese and English entries. Switching the language takes effect immediately.
+- **Unified styling**: font sizes reduced to 5 tiers (9 / 10.5 / 12.5 / 14 / 18), radii to 3 tiers (4 / 7 / 10). Cards, dialogs, and buttons reuse SiYuan's native palette and controls (`b3-text-field`, `b3-button`, three-level `--b3-theme-surface` backgrounds).
+- **Interaction performance**: spine hit-testing is now pure geometry (no DOM queries, no timers), so moving the pointer no longer causes layout thrashing. Spine layout is cached in a computed and only recomputed when data changes.
+- **Unified icons**: view switcher, details, and refresh icons were added to the icon library with consistent sizing and stretch protection.
+
+### Fixed
+
+- `y="NaN"` errors in spine text under extreme layouts that could blank the whole shelf.
+- Spine text layout for English and punctuation: CJK stays vertical, digits stay upright, Latin letters and symbols rotate 90° clockwise so they read left-to-right from top to bottom.
+- Excessive vertical padding and off-center title on spines.
+- Cloud folders that would not expand and selections that showed no highlight.
+- Book deletion failing because `window.confirm` is blocked in SiYuan.
+- New groups being created without a chance to name them.
+
+### Notes
+
+- This release does not change the existing reader, annotations, dictionary, or TTS capabilities. It adds a standalone bookshelf page and keeps it in sync with the sidebar shelf.
 
 ## v2.8.9 (2026-12-06)
 

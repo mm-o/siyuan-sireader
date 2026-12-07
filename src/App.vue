@@ -1,5 +1,4 @@
 <template>
-  <Stats :visible="showStats" @close="showStats=false" @open="handleOpenBook" />
   <TTSMini :i18n="plugin.i18n" />
 </template>
 
@@ -17,13 +16,13 @@ import { listPageScripts, registerPageScript, setPageScriptEnabled, unregisterPa
 import DockShell from '@/components/ui/DockShell.vue'
 import BookSearch from '@/components/BookSearch.vue'
 import BookShelf from '@/components/BookShelf.vue'
+import Overview from '@/components/overview/Overview.vue'
 import QuickNotes from '@/components/QuickNotes.vue'
 import { createQuickNotesWindow } from '@/utils/quickNotesWindow'
 import OnlineReader from '@/components/OnlineReader.vue'
 import ReaderToc from '@/components/ReaderToc.vue'
 import ReaderMarks from '@/components/ReaderMarks.vue'
 import Settings from '@/components/Settings.vue'
-import Stats from '@/components/Stats.vue'
 import TTSMini from '@/components/TTSMini.vue'
 import Weread from '@/weread/Weread.vue'
 import { getTTSController } from '@/services/TTSPlayer'
@@ -36,7 +35,6 @@ import { registerRecentBooksWidget } from '@/integrations/recentBooksWidget'
 
 const plugin = usePlugin()
 const { settings, isLoaded } = useSetting(plugin)
-const showStats = ref(false)
 const quickNotesWindow = createQuickNotesWindow(plugin)
 const handleOpenQuickNotes = () => quickNotesWindow.open()
 window.addEventListener('sireader:open-quick-notes', handleOpenQuickNotes)
@@ -86,6 +84,30 @@ plugin.addTab({
   resize() {},
   destroy() { (this as any)._app?.unmount() },
 })
+// ===== 思阅（整页 tab） =====
+const OVERVIEW_TITLE = '思阅'
+const openOverviewTab = () => openTab({
+  app: (plugin as any).app,
+  custom: { icon: READER_ICON_ID, title: OVERVIEW_TITLE, data: {}, id: `${plugin.name}overview` },
+})
+plugin.addTab({
+  type: 'overview',
+  init() {
+    this.element.innerHTML = ''
+    this.element.style.cssText = 'height:100%;overflow:hidden'
+    ;(this as any)._app = createApp(Overview as Component, {
+      i18n: plugin.i18n,
+      onRead: (book: any) => { void openOrActivateBook(plugin, book, settings.value) },
+      onOpenNotes: () => window.dispatchEvent(new CustomEvent('sireader:open-quick-notes')),
+      onOpenWeread: () => openWereadTab(),
+    })
+    ;(this as any)._app.mount(this.element)
+  },
+  resize() {},
+  destroy() { (this as any)._app?.unmount() },
+})
+plugin.addCommand({ langKey: 'openOverview', langText: `打开${OVERVIEW_TITLE}`, hotkey: '', callback: openOverviewTab })
+
 let wereadTopBar: HTMLElement | null = null
 const setWereadTopBarVisible = (visible: boolean) => {
   if (visible) {
@@ -125,8 +147,16 @@ const SettingsDock = defineComponent({
     }
     watch(canShowToc, show => !show && activeTab.value === 'toc' && (activeTab.value = 'bookshelf'), { immediate: true })
     watch(tabs, list => list.length && !list.some((t: any) => t.id === activeTab.value) && (activeTab.value = list[0].id), { immediate: true })
-    onMounted(() => { ;(window as any)._openLicense = openLicense })
-    onUnmounted(() => { if ((window as any)._openLicense === openLicense) delete (window as any)._openLicense })
+    const handleSwitchTab = (event: Event) => {
+      const tab = (event as CustomEvent)?.detail?.tab
+      if (tab && tabs.value.some((t: any) => t.id === tab)) activeTab.value = tab
+    }
+    onMounted(() => { ;(window as any)._openLicense = openLicense
+      window.addEventListener('sireader:switch-dock-tab', handleSwitchTab as EventListener) })
+    onUnmounted(() => {
+      if ((window as any)._openLicense === openLicense) delete (window as any)._openLicense
+      window.removeEventListener('sireader:switch-dock-tab', handleSwitchTab as EventListener)
+    })
     return () => h(
       DockShell,
       {
@@ -371,7 +401,7 @@ plugin.addDock({
   destroy() { settingsApp?.unmount(); settingsApp = null }
 })
 
-plugin.addTopBar({ icon: `<svg><use xlink:href="#${iconId}"/></svg>`, title: plugin.i18n?.name || 'SiReader', callback: openSetting })
+plugin.addTopBar({ icon: `<svg><use xlink:href="#${iconId}"/></svg>`, title: plugin.i18n?.overview || OVERVIEW_TITLE, callback: openOverviewTab })
 
 // 启用底部右下角的阅读统计功能
 const statsInstance = useStats(plugin)
@@ -411,7 +441,6 @@ window.addEventListener('sireader:reader-state', syncTtsBar)
 registerCleanup(() => { ttsBar.removeEventListener('click', toggleTts); window.removeEventListener('sireader:reader-state', syncTtsBar) })
 
 // 处理统计面板切换
-const handleStatsToggle = () => showStats.value = !showStats.value
 const handleOpenWeread = openWereadTab
 const handleOpenOnlineReader = async (e: CustomEvent) => {
   const { title, url, context } = e.detail || {}
@@ -419,7 +448,6 @@ const handleOpenOnlineReader = async (e: CustomEvent) => {
   openOnlineReaderTab(plugin, title || plugin.i18n?.readOnline || 'Online Reading', url, settings.value, undefined, context)
 }
 const handleOpenBook = async (book: any) => {
-  showStats.value = false
   const full = await bookshelfManager.getBook(book.url)
   if (!full) return showMessage(plugin.i18n?.loadFailed || 'Failed to load', 3000, 'error')
   openOrActivateBook(plugin, full, settings.value)
@@ -452,15 +480,13 @@ onMounted(() => {
   window.addEventListener('click', handleEbookLink, true)
   window.addEventListener('mouseover', handleEbookLinkEnter, true)
   window.addEventListener('mouseout', handleEbookLinkLeave, true)
-  window.addEventListener('stats:toggle', handleStatsToggle as any)
   window.addEventListener('sireader:open-weread', handleOpenWeread as any)
   window.addEventListener('sireader:open-online-reader', handleOpenOnlineReader as any)
   registerCleanup(() => {
     window.removeEventListener('click', handleEbookLink, true)
     window.removeEventListener('mouseover', handleEbookLinkEnter, true)
     window.removeEventListener('mouseout', handleEbookLinkLeave, true)
-    window.removeEventListener('stats:toggle', handleStatsToggle as any)
-    window.removeEventListener('sireader:open-weread', handleOpenWeread as any)
+      window.removeEventListener('sireader:open-weread', handleOpenWeread as any)
     window.removeEventListener('sireader:open-online-reader', handleOpenOnlineReader as any)
   })
   

@@ -717,12 +717,34 @@ const detailFields = computed(() => {
 })
 
 const handleBookshelfUpdated = () => { void reloadStorage() }
+/** 外部（思阅页）请求打开原生的编辑/详情面板 */
+const handleExternalPanel = (ev: Event) => {
+  const ce = ev as CustomEvent
+  const d = ce.detail || {}
+  const book = books.value.find((b: Book) => b.url === d.url)
+  if (!book) return
+  ce.preventDefault?.()
+  void openBookPanel(d.mode === 'edit' ? 'edit' : 'detail', book)
+}
+
+/** 外部（思阅页）请求打开某本书的原生右键菜单 */
+const handleExternalMenu = (ev: Event) => {
+  const ce = ev as CustomEvent
+  const d = ce.detail || {}
+  const book = books.value.find((b: Book) => b.url === d.url)
+  if (!book) return
+  ce.preventDefault?.()
+  showContextMenu(book, { clientX: d.x, clientY: d.y, preventDefault: () => {} } as MouseEvent)
+}
+
 const handleStorageChanged = () => { void reloadStorage() }
 const handleVisibilityChange = () => { if (!document.hidden) void reloadStorage() }
 onMounted(async () => {
   document.addEventListener('pointerdown', dismissMenu, true)
   window.addEventListener('sireader:bookshelf-updated', handleBookshelfUpdated)
   window.addEventListener('sireader:storage-changed', handleStorageChanged)
+  window.addEventListener('sireader:open-book-menu', handleExternalMenu as EventListener)
+  window.addEventListener('sireader:open-book-panel', handleExternalPanel as EventListener)
   document.addEventListener('visibilitychange', handleVisibilityChange)
   try {
     const saved = await bookshelfManager.getSettings()
@@ -734,7 +756,7 @@ onMounted(async () => {
   settingsLoaded = true
   await reloadStorage()
 })
-onUnmounted(() => { closeMenu(); document.removeEventListener('pointerdown', dismissMenu, true); window.removeEventListener('sireader:bookshelf-updated', handleBookshelfUpdated); window.removeEventListener('sireader:storage-changed', handleStorageChanged); document.removeEventListener('visibilitychange', handleVisibilityChange); settingTimers.forEach(timer => clearTimeout(timer)); settingTimers.clear() })
+onUnmounted(() => { closeMenu(); document.removeEventListener('pointerdown', dismissMenu, true); window.removeEventListener('sireader:bookshelf-updated', handleBookshelfUpdated); window.removeEventListener('sireader:storage-changed', handleStorageChanged); window.removeEventListener('sireader:open-book-menu', handleExternalMenu as EventListener); window.removeEventListener('sireader:open-book-panel', handleExternalPanel as EventListener); document.removeEventListener('visibilitychange', handleVisibilityChange); settingTimers.forEach(timer => clearTimeout(timer)); settingTimers.clear() })
 watch([filterStatus, filterRating, filterFormats, filterTags, sortType, sortReverse], () => settingsLoaded && reloadStorage(), { deep: true })
 // 进入/退出搜索时重载：搜索要全库数据，退出后回到当前分组
 watch(() => keyword.value.trim(), (value, previous) => {

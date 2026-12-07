@@ -1,4 +1,5 @@
 {
+  "overview": "思阅",
   "sourcePage": "原书页",
   "exportReflow": "导出重排 PDF",
   "pdfReflow": "文字重排",
@@ -202,7 +203,7 @@
   "deleteMark": "删除标记",
   "deleteBookmark": "删除书签",
   "styleDefault": "默认",
-  "styleBorder": "边框", 
+  "styleBorder": "边框",
   "styleCard": "卡片",
   "styleThumb": "封面",
   "styleReader": "阅读器",
@@ -304,7 +305,7 @@
   "downloadEpub": "下载EPUB",
   "bookshelf": "书架",
   "viewDetail": "查看详情",
-  "addToShelf": "加入书架",
+  "addToShelf": "添加到书架",
   "inShelf": "已在书架",
   "addedToShelf": "已加入书架",
   "removed": "已移出书架",
@@ -345,7 +346,7 @@
   "nextChapter": "下一章",
   "note": "笔记",
   "mark": "标注",
-  "sendTo": "发送到",
+  "sendTo": "发送至",
   "copy": "复制",
   "copied": "已复制",
   "dict": "词典",
@@ -431,7 +432,7 @@
   "endnote": "尾注",
   "reference": "参考文献",
   "glossary": "术语",
-  "annotation": "注释",
+  "annotation": "标注",
   "shapeAnnotation": "形状标注",
   "clickToJump": "点击跳转",
   "float": "浮动",
@@ -663,7 +664,7 @@
   "copyChapter": "复制章节",
   "pdfKeepTool": "绘制后保持工具",
   "copyBacklink": "复制回链",
-  "redaction": "遮蔽",
+  "redaction": "选区挖空",
   "copyScreenshot": "复制截图",
   "copyImage": "复制图片",
   "exportImage": "导出图片",
@@ -673,7 +674,6 @@
   "ttsOfflinePack": "离线语音包",
   "ttsOfflinePackDesc": "下载后可供离线 TTS 引擎使用",
   "intro": "简介",
-  "addToShelf": "添加到书架",
   "downloadAddToShelf": "下载并添加到书架",
   "pdfThumbnailsOnly": "仅 PDF 支持缩略图",
   "unnamedChapter": "未命名章节",
@@ -686,211 +686,375 @@
   "bookmarkUnavailable": "书签功能未初始化",
   "bookmarkAdded": "已添加书签",
   "bookmarkRemoved": "已移除书签",
-  "operationFailed": "操作失败"
-  ,"filterAnnotations": "筛选标注"
-  ,"reverseSort": "反向排序"
-  ,"resetFilter": "重置筛选"
-  ,"done": "完成"
-  ,"marksSearchPlaceholder": "搜索标注、笔记、书签、墨迹、形状"
-  ,"filtering": "筛选中"
-  ,"allAnnotations": "全部标注"
-  ,"showPdfAnnotations": "显示 PDF 标注"
-  ,"hidePdfAnnotations": "隐藏 PDF 标注"
-  ,"type": "类型"
-  ,"textStyle": "文本样式"
-  ,"additionalCondition": "附加条件"
-  ,"withNote": "仅带笔记"
-  ,"noBooks": "暂无书籍"
-  ,"noContent": "无内容"
-  ,"updated": "已更新"
-  ,"marksUnavailable": "标注系统未初始化"
-  ,"deleteFailed": "删除失败"
-  ,"bookNotFound": "书籍不存在"
-  ,"sortTime": "时间"
-  ,"sortDate": "日期"
-  ,"sortChapter": "章节"
-  ,"sortPage": "页码"
-  ,"sortName": "名称"
-  ,"sortCustom": "自定义"
-  ,"invalidBookLink": "无效的书籍链接"
-  ,"fileNotFound": "文件不存在"
-  ,"addFailed": "添加失败"
-  ,"ttsReading": "朗读中"
-  ,"onlineUrlEmpty": "在线阅读地址为空"
-  ,"prevPage": "上一页"
-  ,"nextPage": "下一页"
-  ,"toggleBookmark": "切换书签"
-  ,"quickNote": "快速笔记"
-  ,"unknownAuthor": "未知作者"
-  ,"unnamedBook": "未命名书籍"
-  ,"readingCompleteMotto": "读毕有得"
-  ,"openingMotto": "开卷有益"
-  ,"readingComplete": "已完成阅读"
-  ,"readyToRead": "准备阅读"
-  ,"booksUnit": "本"
-  ,"failed": "失败"
-  ,"parsing": "解析中..."
-  ,"pendingImport": "待导入"
-  ,"noContentFound": "未找到内容"
-  ,"emptyBookshelfHint": "暂无书籍，点击右上角添加内容"
-  ,"confirmDelete": "确认删除"
-  ,"deletePermanently": "彻底删除"
-  ,"confirmDeletePermanently": "确认彻底删除"
-  ,"enterLinks": "输入链接"
-  ,"importLinksPlaceholder": "每行一个本地路径、file 链接、网络直链或思盘链接"
-  ,"parseLinks": "解析链接"
-  ,"cloudPathPlaceholder": "输入思盘路径"
-  ,"keywordPlaceholder": "输入关键词搜索"
-  ,"input": "输入"
-  ,"browseAll": "浏览全部"
-  ,"selectAllImport": "全选导入"
-  ,"deselectAll": "取消全选"
-  ,"importSettings": "导入设置"
-  ,"tagsCommaPlaceholder": "添加标签，用逗号分隔"
-  ,"searchGroups": "搜索分组..."
-  ,"groupSort": "分组排序"
-  ,"existingGroups": "现有分组"
-  ,"resetOrganize": "重置整理"
-  ,"noGroups": "暂无分组"
-  ,"sourceText": "原文"
-  ,"translatedText": "译文"
-  ,"targetLanguage": "目标语言"
-  ,"translating": "翻译中..."
-  ,"translationFailed": "翻译失败"
-  ,"annotationAdded": "已添加批注"
-  ,"adding": "正在添加..."
-  ,"addAsAnnotation": "添加为批注"
-  ,"ttsControl": "朗读控制"
-  ,"expandTts": "展开朗读控制"
-  ,"cover": "封面"
-  ,"ttsReadingTitle": "朗读"
-  ,"ttsPaused": "已暂停"
-  ,"previousSentence": "上一句"
-  ,"nextSentence": "下一句"
-  ,"pause": "暂停"
-  ,"play": "播放"
-  ,"voice": "语音"
-  ,"showTopToolbar": "显示顶部工具栏"
-  ,"hideTopToolbar": "隐藏顶部工具栏"
-  ,"pdfOperationFailed": "PDF 操作失败"
-  ,"annotationMigrationDone": "标注迁移完成"
-  ,"annotationMigrating": "正在迁移标注"
-  ,"pdfAnnotationCommitFailed": "PDF 批注提交失败，请导出诊断日志"
-  ,"pdfAnnotationReadFailed": "PDF 批注读取失败，未覆盖原记录。请导出诊断日志"
-  ,"pdfAnnotationSaveFailed": "PDF 批注保存失败，请导出诊断日志"
-  ,"loadingQr": "正在获取二维码..."
-  ,"membershipQr": "思阅会员绑定小程序码"
-  ,"downloading": "下载中"
-  ,"downloaded": "已下载"
-  ,"downloadVoicePack": "下载语音包"
-  ,"previousResult": "上一个"
-  ,"nextResult": "下一个"
-  ,"jumpToProgress": "跳转到阅读进度"
-  ,"quickMark": "快速标注"
-  ,"exitQuickMark": "退出快速标注"
-  ,"sidebarToc": "目录"
-  ,"sidebarAnnotation": "标注"
-  ,"sidebarSettings": "设置"
-  ,"permanent": "永久有效"
-  ,"validUntil": "有效期至"
-  ,"copy": "复制"
-  ,"copied": "已复制"
-  ,"copyFailed": "复制失败"
-  ,"noContent": "无内容"
-  ,"translate": "翻译"
-  ,"dict": "词典"
-  ,"capture": "拖选截图区域"
-  ,"close": "关闭"
-  ,"copyScreenshot": "复制截图"
-  ,"copyBacklink": "复制回链"
-  ,"sendTo": "发送至"
-  ,"redaction": "选区挖空"
-  ,"pdfKeepTool": "绘制后保持工具"
-  ,"copyImage": "复制图片"
-  ,"exportImage": "导出图片"
-  ,"markImage": "标注图片"
-  ,"copyTable": "复制表格"
-  ,"locateTable": "定位表格"
-  ,"pdfCopyAnnotationLink": "复制标注回链"
-  ,"pdfDictAnnotation": "标注词典"
-  ,"pdfTranslateAnnotation": "标注翻译"
-  ,"pdfCreateHole": "选区挖空"
-  ,"pdfDictSelection": "选区词典"
-  ,"pdfTranslateSelection": "选区翻译"
-  ,"pdfSendSelection": "发送选区"
-  ,"pdfSendAnnotation": "发送标注"
-  ,"pdfCaptureCopy": "复制截图"
-  ,"pdfZoomIn": "放大"
-  ,"pdfZoomOut": "缩小"
-  ,"pdfFitPage": "适合页面"
-  ,"pdfFitWidth": "适合宽度"
-  ,"pdfMarqueeZoom": "框选缩放"
-  ,"pdfRotateClockwise": "顺时针旋转"
-  ,"pdfRotateCounterClockwise": "逆时针旋转"
-  ,"pdfPreviousPage": "上一页"
-  ,"pdfNextPage": "下一页"
-  ,"annotation": "标注"
-  ,"mark": "标注"
-  ,"operationFailed": "操作失败"
-  ,"copyImageFailed": "复制图片失败"
-  ,"jumpFailed": "跳转失败"
-  ,"bookMissing": "未提供书籍"
-  ,"pdfFileMissing": "PDF 文件不存在"
-  ,"page": "第"
-  ,"pageSuffix": "页"
-  ,"addContent": "添加内容"
-  ,"organizeBookshelf": "整理书架"
-  ,"bookDetails": "书籍详情"
-  ,"editBook": "编辑书籍"
-  ,"editGroup": "编辑分组"
-  ,"bookshelf": "书架"
-  ,"selectedCount": "选中"
-  ,"selectAll": "全选"
-  ,"invertSelection": "反选"
-  ,"exit": "退出"
-  ,"rating": "评分"
-  ,"status": "状态"
-  ,"tags": "标签"
-  ,"group": "分组"
-  ,"completingData": "补全中"
-  ,"completeData": "数据补全"
-  ,"remove": "移除"
-  ,"tagsPlaceholder": "标签，用逗号分隔"
-  ,"clearTags": "清空标签"
-  ,"tagsCleared": "已清空标签"
-  ,"add": "添加"
-  ,"replace": "替换"
-  ,"addToGroup": "加入分组"
-  ,"removeFromGroup": "移出分组"
-  ,"setGroup": "设置分组"
-  ,"removeAllGroups": "移出所有分组"
-  ,"groupsRemoved": "已移出分组"
-  ,"dictYoudaoDesc": "英汉词典，简洁快速"
-  ,"dictBingDesc": "必应词典网页版"
-  ,"dictCambridgeDesc": "英汉双解，支持发音"
-  ,"dictHaiciDesc": "英汉词典，例句丰富"
-  ,"dictMxnzpDesc": "汉字字典，详细解释"
-  ,"dictCiyuDesc": "汉语词语，成语典故"
-  ,"dictZdicDesc": "汉字词语查询"
-  ,"ttsFavoriteVoices": "我的语音"
-  ,"ttsVoiceList": "在线语音"
-  ,"ttsCurrentVoice": "当前"
-  ,"ttsOnlineHint": "点击语音名称选择，点击星号收藏"
-  ,"ttsNoFavorites": "暂无收藏，请点击下方语音添加"
-  ,"ttsNoVoices": "暂无语音"
-  ,"ttsLoadVoices": "加载语音"
-  ,"ttsFavorite": "收藏"
-  ,"ttsUnfavorite": "取消收藏"
-  ,"format": "格式"
-  ,"allRatings": "全部评分"
-  ,"fiveStarsOnly": "仅 5 星"
-  ,"stars": "星"
-  ,"sortByAdded": "最近添加"
-  ,"sortByProgress": "阅读进度"
-  ,"sortByRating": "评分"
-  ,"sortByReadTime": "阅读时长"
-  ,"recentReading": "最近阅读"
-  ,"continueReading": "继续阅读最近打开的书籍"
-  ,"legacyDbRestored": "已从旧版数据库补齐书架与标注"
+  "operationFailed": "操作失败",
+  "filterAnnotations": "筛选标注",
+  "reverseSort": "反向排序",
+  "resetFilter": "重置筛选",
+  "done": "完成",
+  "marksSearchPlaceholder": "搜索标注、笔记、书签、墨迹、形状",
+  "filtering": "筛选中",
+  "allAnnotations": "全部标注",
+  "showPdfAnnotations": "显示 PDF 标注",
+  "hidePdfAnnotations": "隐藏 PDF 标注",
+  "type": "类型",
+  "textStyle": "文本样式",
+  "additionalCondition": "附加条件",
+  "withNote": "仅带笔记",
+  "noBooks": "暂无书籍",
+  "noContent": "无内容",
+  "updated": "已更新",
+  "marksUnavailable": "标注系统未初始化",
+  "deleteFailed": "删除失败",
+  "bookNotFound": "书籍不存在",
+  "sortPage": "页码",
+  "sortName": "名称",
+  "sortCustom": "自定义",
+  "invalidBookLink": "无效的书籍链接",
+  "fileNotFound": "文件不存在",
+  "ttsReading": "朗读中",
+  "onlineUrlEmpty": "在线阅读地址为空",
+  "prevPage": "上一页",
+  "nextPage": "下一页",
+  "toggleBookmark": "切换书签",
+  "quickNote": "快速笔记",
+  "unknownAuthor": "未知作者",
+  "unnamedBook": "未命名书籍",
+  "readingCompleteMotto": "读毕有得",
+  "openingMotto": "开卷有益",
+  "readingComplete": "已完成阅读",
+  "readyToRead": "准备阅读",
+  "booksUnit": "本",
+  "failed": "失败",
+  "parsing": "解析中...",
+  "pendingImport": "待导入",
+  "noContentFound": "未找到内容",
+  "emptyBookshelfHint": "暂无书籍，点击右上角添加内容",
+  "confirmDelete": "确认删除",
+  "deletePermanently": "彻底删除",
+  "confirmDeletePermanently": "确认彻底删除",
+  "enterLinks": "输入链接",
+  "importLinksPlaceholder": "每行一个本地路径、file 链接、网络直链或思盘链接",
+  "parseLinks": "解析链接",
+  "cloudPathPlaceholder": "输入思盘路径",
+  "keywordPlaceholder": "输入关键词搜索",
+  "input": "输入",
+  "browseAll": "浏览全部",
+  "selectAllImport": "全选导入",
+  "deselectAll": "取消全选",
+  "importSettings": "导入设置",
+  "tagsCommaPlaceholder": "添加标签，用逗号分隔",
+  "searchGroups": "搜索分组...",
+  "groupSort": "分组排序",
+  "existingGroups": "现有分组",
+  "resetOrganize": "重置整理",
+  "noGroups": "暂无分组",
+  "sourceText": "原文",
+  "translatedText": "译文",
+  "targetLanguage": "目标语言",
+  "translating": "翻译中...",
+  "translationFailed": "翻译失败",
+  "annotationAdded": "已添加批注",
+  "adding": "正在添加...",
+  "addAsAnnotation": "添加为批注",
+  "ttsControl": "朗读控制",
+  "expandTts": "展开朗读控制",
+  "cover": "封面",
+  "ttsReadingTitle": "朗读",
+  "ttsPaused": "已暂停",
+  "previousSentence": "上一句",
+  "nextSentence": "下一句",
+  "pause": "暂停",
+  "play": "播放",
+  "voice": "语音",
+  "showTopToolbar": "显示顶部工具栏",
+  "hideTopToolbar": "隐藏顶部工具栏",
+  "pdfOperationFailed": "PDF 操作失败",
+  "annotationMigrationDone": "标注迁移完成",
+  "annotationMigrating": "正在迁移标注",
+  "pdfAnnotationCommitFailed": "PDF 批注提交失败，请导出诊断日志",
+  "pdfAnnotationReadFailed": "PDF 批注读取失败，未覆盖原记录。请导出诊断日志",
+  "pdfAnnotationSaveFailed": "PDF 批注保存失败，请导出诊断日志",
+  "loadingQr": "正在获取二维码...",
+  "membershipQr": "思阅会员绑定小程序码",
+  "downloading": "下载中",
+  "downloaded": "已下载",
+  "downloadVoicePack": "下载语音包",
+  "previousResult": "上一个",
+  "nextResult": "下一个",
+  "jumpToProgress": "跳转到阅读进度",
+  "quickMark": "快速标注",
+  "exitQuickMark": "退出快速标注",
+  "permanent": "永久有效",
+  "validUntil": "有效期至",
+  "capture": "拖选截图区域",
+  "pdfCopyAnnotationLink": "复制标注回链",
+  "pdfDictAnnotation": "标注词典",
+  "pdfTranslateAnnotation": "标注翻译",
+  "pdfCreateHole": "选区挖空",
+  "pdfDictSelection": "选区词典",
+  "pdfTranslateSelection": "选区翻译",
+  "pdfSendSelection": "发送选区",
+  "pdfSendAnnotation": "发送标注",
+  "pdfCaptureCopy": "复制截图",
+  "pdfZoomIn": "放大",
+  "pdfZoomOut": "缩小",
+  "pdfFitPage": "适合页面",
+  "pdfFitWidth": "适合宽度",
+  "pdfMarqueeZoom": "框选缩放",
+  "pdfRotateClockwise": "顺时针旋转",
+  "pdfRotateCounterClockwise": "逆时针旋转",
+  "pdfPreviousPage": "上一页",
+  "pdfNextPage": "下一页",
+  "copyImageFailed": "复制图片失败",
+  "jumpFailed": "跳转失败",
+  "bookMissing": "未提供书籍",
+  "pdfFileMissing": "PDF 文件不存在",
+  "addContent": "添加内容",
+  "organizeBookshelf": "整理书架",
+  "editBook": "编辑书籍",
+  "editGroup": "编辑分组",
+  "selectedCount": "选中",
+  "selectAll": "全选",
+  "invertSelection": "反选",
+  "exit": "退出",
+  "rating": "评分",
+  "status": "状态",
+  "tags": "标签",
+  "completingData": "补全中",
+  "completeData": "数据补全",
+  "tagsPlaceholder": "标签，用逗号分隔",
+  "clearTags": "清空标签",
+  "tagsCleared": "已清空标签",
+  "add": "添加",
+  "replace": "替换",
+  "addToGroup": "加入分组",
+  "removeFromGroup": "移出分组",
+  "setGroup": "设置分组",
+  "removeAllGroups": "移出所有分组",
+  "groupsRemoved": "已移出分组",
+  "dictYoudaoDesc": "英汉词典，简洁快速",
+  "dictBingDesc": "必应词典网页版",
+  "dictCambridgeDesc": "英汉双解，支持发音",
+  "dictHaiciDesc": "英汉词典，例句丰富",
+  "dictMxnzpDesc": "汉字字典，详细解释",
+  "dictCiyuDesc": "汉语词语，成语典故",
+  "dictZdicDesc": "汉字词语查询",
+  "ttsFavoriteVoices": "我的语音",
+  "ttsVoiceList": "在线语音",
+  "ttsCurrentVoice": "当前",
+  "ttsOnlineHint": "点击语音名称选择，点击星号收藏",
+  "ttsNoFavorites": "暂无收藏，请点击下方语音添加",
+  "ttsNoVoices": "暂无语音",
+  "ttsLoadVoices": "加载语音",
+  "ttsFavorite": "收藏",
+  "ttsUnfavorite": "取消收藏",
+  "format": "格式",
+  "allRatings": "全部评分",
+  "fiveStarsOnly": "仅 5 星",
+  "stars": "星",
+  "sortByAdded": "最近添加",
+  "sortByProgress": "阅读进度",
+  "sortByRating": "评分",
+  "sortByReadTime": "阅读时长",
+  "recentReading": "最近阅读",
+  "continueReading": "继续阅读最近打开的书籍",
+  "legacyDbRestored": "已从旧版数据库补齐书架与标注",
+  "overview_accumulated": "累计",
+  "overview_achieved": "已达成",
+  "overview_addedAt": "添加",
+  "overview_addToBatch": "加入批量选择",
+  "overview_addToGroup": "加入分组…",
+  "overview_afterRating": "导入后评分",
+  "overview_afterStatus": "导入后状态",
+  "overview_all": "全部",
+  "overview_allBooks": "全部书籍",
+  "overview_annotation": "标注",
+  "overview_annotationLabel": "标注",
+  "overview_author": "作者",
+  "overview_avgLabel": "日均",
+  "overview_batch": "批量",
+  "overview_batchHint": "点击书籍即可勾选",
+  "overview_bookDistribution": "书籍分布",
+  "overview_bookMissing": "这本书已不在书架里，刷新后再试",
+  "overview_bookshelfLabel": "书架",
+  "overview_bookUnit": "本",
+  "overview_brand": "思阅",
+  "overview_browse": "浏览",
+  "overview_calendarTitle": "阅读日历",
+  "overview_cancel": "取消",
+  "overview_categoryPrefer": "分类偏好",
+  "overview_chooseFile": "选择文件",
+  "overview_clear": "清空",
+  "overview_clearRating": "清除评分",
+  "overview_clipboardEmpty": "剪贴板为空",
+  "overview_clipboardFail": "无法读取剪贴板，请手动粘贴",
+  "overview_close": "关闭",
+  "overview_cloudHint": "点「浏览」查看思盘根目录，或输入路径后回车",
+  "overview_cloudNoBook": "未找到电子书",
+  "overview_cloudOverview": "云端概况",
+  "overview_cloudPathPlaceholder": "思盘路径，如 /",
+  "overview_cloudPickedPrefix": "已选",
+  "overview_cloudSearchPlaceholder": "关键词搜索思盘书籍",
+  "overview_cloudSuffix": "云端",
+  "overview_connectWeread": "去连接微信读书",
+  "overview_continueRead": "继续阅读",
+  "overview_copyFailed": "复制失败",
+  "overview_copyImport": "复制导入",
+  "overview_copyImportHint": "文件存入思源",
+  "overview_copyImportTip": "复制导入：文件会存进思源 assets",
+  "overview_copyLink": "复制链接",
+  "overview_cover": "封面",
+  "overview_coverPlaceholder": "图片地址或 assets 路径，留空用默认封面",
+  "overview_create": "创建",
+  "overview_created": "已创建",
+  "overview_createFailed": "创建失败",
+  "overview_currentReading": "当前在读",
+  "overview_dayRecordSuffix": "天有记录",
+  "overview_daysLabel": "天数",
+  "overview_dayUnit": "天",
+  "overview_delete": "删除",
+  "overview_deleted": "已删除",
+  "overview_deleteFailed": "删除失败",
+  "overview_deleteGroup": "删除分组",
+  "overview_deselectAll": "取消全选",
+  "overview_detail": "详情",
+  "overview_detailTitle": "书籍详情",
+  "overview_done": "完成",
+  "overview_editTitle": "编辑书籍",
+  "overview_emptyGroup": "这一组还没有书",
+  "overview_emptySearch": "没有找到匹配的书",
+  "overview_exitBatch": "退出",
+  "overview_fileFormats": "支持 EPUB / MOBI / AZW3 / FB2 / CBZ / PDF / TXT",
+  "overview_fileParsing": "正在解析…",
+  "overview_filter": "筛选",
+  "overview_filterTitle": "筛选",
+  "overview_finished": "读完",
+  "overview_finishedRate": "读完率",
+  "overview_finishedSuffix": "读完",
+  "overview_format": "格式",
+  "overview_fromShelf": "从上面的书架里点一本",
+  "overview_fullYear": "全年",
+  "overview_groupName": "名称",
+  "overview_groupNamePlaceholder": "分组名称",
+  "overview_groups": "分组",
+  "overview_hourUnit": "小时",
+  "overview_import": "导入",
+  "overview_importCount": "导入",
+  "overview_imported": "已导入",
+  "overview_importFailed": "导入失败",
+  "overview_importFirst": "导入第一本书",
+  "overview_importing": "导入中…",
+  "overview_importMode": "导入方式",
+  "overview_importTitle": "添加内容",
+  "overview_inReading": "在读",
+  "overview_intoGroup": "放入分组",
+  "overview_lastRead": "最近阅读",
+  "overview_lineUnit": "行",
+  "overview_linkCopied": "链接已复制",
+  "overview_linkImport": "链接导入",
+  "overview_linkImportHint": "只记录路径",
+  "overview_linkImportTip": "链接导入：仅记录原路径",
+  "overview_linkPlaceholder": "每行一个链接：本地路径、assets 资源、网页或思源云端地址",
+  "overview_loadFailed": "加载失败",
+  "overview_loading": "读取中…",
+  "overview_local": "本地",
+  "overview_longestRead": "读得最久",
+  "overview_markFinished": "标为读完",
+  "overview_markReading": "标为在读",
+  "overview_markUnread": "标为未读",
+  "overview_menuFailed": "菜单打开失败",
+  "overview_minuteUnit": "分钟",
+  "overview_monthlyReading": "月度阅读",
+  "overview_monthUnit": "月",
+  "overview_moveToGroup": "移动到分组",
+  "overview_newGroup": "新建分组",
+  "overview_nextBook": "下一本",
+  "overview_noChange": "不改",
+  "overview_noData": "暂无数据",
+  "overview_noGroup": "未分组",
+  "overview_noGroupOption": "不分组",
+  "overview_noRating": "不评分",
+  "overview_noReading": "还没有在读书",
+  "overview_notConnected": "未连接",
+  "overview_notesLabel": "笔记",
+  "overview_notRated": "未评",
+  "overview_openCloudShelf": "打开云端书架",
+  "overview_openRead": "打开阅读",
+  "overview_parse": "解析",
+  "overview_parseEmpty": "没有解析到可导入的内容",
+  "overview_parseFailed": "解析失败",
+  "overview_parseFirst": "先点「解析」再确认导入",
+  "overview_parseSelected": "解析选中",
+  "overview_parsingLabel": "解析中…",
+  "overview_paste": "粘贴",
+  "overview_pickFirst": "选好文件后自动解析",
+  "overview_pickOne": "挑一本开始吧",
+  "overview_prevBook": "上一本",
+  "overview_progress": "进度",
+  "overview_rating3": "3 星以上",
+  "overview_rating4": "4 星以上",
+  "overview_rating5": "5 星",
+  "overview_ratingAny": "不限",
+  "overview_ratingLabel": "评分",
+  "overview_reading": "在读",
+  "overview_readingCount": "在读",
+  "overview_refresh": "刷新",
+  "overview_refreshed": "书架已刷新",
+  "overview_remainPrefix": "还差",
+  "overview_removeFromGroup": "移出分组",
+  "overview_removeFromShelf": "从书架删除",
+  "overview_rename": "重命名",
+  "overview_renamed": "已重命名",
+  "overview_renameGroup": "重命名分组",
+  "overview_reRead": "重新阅读",
+  "overview_reset": "重置",
+  "overview_revealLocation": "打开数据所在位置",
+  "overview_save": "保存",
+  "overview_saved": "已保存",
+  "overview_saveFailed": "保存失败",
+  "overview_saveHint": "修改后立即生效",
+  "overview_saving": "保存中…",
+  "overview_search": "搜索",
+  "overview_searchPlaceholder": "搜索书名 / 作者 / 标签",
+  "overview_sectionLocal": "本地",
+  "overview_sectionWeread": "微信读书",
+  "overview_selectAll": "全选",
+  "overview_selectedPrefix": "已选",
+  "overview_size": "大小",
+  "overview_sortName": "书名",
+  "overview_sortRating": "评分",
+  "overview_sortRecentAdd": "最近添加",
+  "overview_sortRecentRead": "最近阅读",
+  "overview_sortTime": "阅读时长",
+  "overview_stats": "统计",
+  "overview_statusLabel": "状态",
+  "overview_streak": "连续",
+  "overview_streakPrefix": "连续",
+  "overview_tabCloud": "思盘",
+  "overview_tabFile": "本地文件",
+  "overview_tabLink": "链接",
+  "overview_tags": "标签",
+  "overview_tagsPlaceholder": "用逗号分隔，如：技术, 心理",
+  "overview_takeNote": "记笔记",
+  "overview_thisMonth": "本月",
+  "overview_thisWeek": "本周",
+  "overview_timeDistribution": "时长分布",
+  "overview_title": "书名",
+  "overview_today": "今日",
+  "overview_todayGoal": "今日目标",
+  "overview_topTimeTitle": "时长排行",
+  "overview_totalTime": "累计时长",
+  "overview_unknownAuthor": "未知作者",
+  "overview_unread": "未读",
+  "overview_updated": "已更新",
+  "overview_updateFailed": "操作失败",
+  "overview_viewCompact": "紧凑",
+  "overview_viewGrid": "网格",
+  "overview_viewList": "列表",
+  "overview_viewShelf": "书脊",
+  "overview_week": "本周",
+  "overview_weekLabel": "本周",
+  "overview_weread": "微信读书",
+  "overview_wereadConnected": "微信读书云端书架",
+  "overview_wereadDisconnected": "未连接微信读书"
 }
-
