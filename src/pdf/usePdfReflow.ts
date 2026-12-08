@@ -643,6 +643,66 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     }
   }
 
+  /**
+   * Export the complete reflowed PDF (`Uint8Array` + suggested filename).
+   * - If all source pages are already in `reflowDocId`, downloads directly from EmbedPDF (< 50 ms).
+   * - Otherwise extracts remaining uncached pages (reusing `pageCache`, with OCR for scanned pages)
+   *   and builds a complete standalone reflowed PDF.
+   */
+  const exportPdf = async (): Promise<{ bytes: Uint8Array; name: string } | null> => {
+    const viewer = ctx.getViewer()
+    const signal = ctx.getSignal()
+    if (!active.value || busy || !viewer || !signal || !sourceDocId || !reflowDocId) return null
+
+    const rawName = (ctx.getTitle()?.split(/[\\/]/).pop() || 'document').replace(/\.pdf$/i, '')
+    const name = `${rawName}-reflow.pdf`
+    busy = true
+    try {
+      await ctx.flush()
+      if (rawPages.length > 0 && windowStart === 0 && windowEnd >= rawPages.length - 1) {
+        const downloaded = await viewer.documents.download(reflowDocId, { signal })
+        const bytes = downloaded instanceof Uint8Array ? downloaded : new Uint8Array(downloaded)
+        diagnosticLog('info', 'pdf.reflow.export', { name, bytes: bytes.byteLength, source: 'live' })
+        return { bytes, name }
+      }
+
+      const srcDocPlugin: SireaderDocCapability | null = viewer.forDocument(sourceDocId).tryGet('sireaderDoc')
+      if (!srcDocPlugin) throw new Error('EmbedPDF 文档插件未就绪')
+
+      ctx.setStatus(`正在生成完整重排 PDF（0/${rawPages.length}）…`)
+      const { pages: extracted } = await extractEmbedPdfPageRange(
+        srcDocPlugin,
+        rawPages,
+        0,
+        rawPages.length - 1,
+        signal,
+        {
+          cache: pageCache,
+          onProgress: ({ pageIndex, done, total, stage }) => {
+            const suffix = stage === 'ocr' ? ' · OCR 识别中…' : ''
+            ctx.setStatus(`正在生成完整重排 PDF（${done + 1}/${total}，第 ${pageIndex + 1} 页）${suffix}`)
+          },
+          onError: (pageIndex, error) => diagnosticLog('warn', 'reflow.export.page.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
+        },
+      )
+      signal.throwIfAborted()
+
+      ctx.setStatus('正在封装重排 PDF…')
+      const { batch } = await buildBatch(extracted, 0)
+      signal.throwIfAborted()
+      diagnosticLog('info', 'pdf.reflow.export', { name, bytes: batch.bytes.byteLength, pages: batch.pages.length })
+      return { bytes: batch.bytes, name }
+    }
+    catch (error) {
+      if (!signal.aborted) ctx.onFailure(error)
+      return null
+    }
+    finally {
+      busy = false
+      if (!ctx.getSignal()?.aborted) ctx.setStatus('')
+    }
+  }
+
   const reset = () => {
     active.value = false
     sourceDocId = ''
@@ -669,6 +729,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     syncAnnotationToSource,
     maybeExtend,
     jumpToSourcePage,
+    exportPdf,
     toggle,
     reset,
   }

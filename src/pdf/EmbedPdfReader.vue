@@ -629,6 +629,16 @@ function configuration() {
   }
   const commands = [
     { ...command('pdf-reflow', props.i18n?.pdfReflow || 'Text reflow', 'text', () => sdtReflow.toggle()), active: ({ appState }: any) => !!appState.sdtActive },
+    {
+      ...command('export-reflow', props.i18n?.exportReflow || '导出重排 PDF', 'download', async () => {
+        const result = await sdtReflow.exportPdf()
+        if (result) {
+          downloadPdfData(new Blob([result.bytes.slice(0)], { type: 'application/pdf' }), result.name)
+          showMessage(props.i18n?.exportSuccess || '已保存重排 PDF', 2000)
+        }
+      }),
+      visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.sdtActive,
+    },
     command('dict-selection', props.i18n?.dict || 'Dictionary', 'book', async () => dict(await selectionMark())),
     command('dict-annotation', props.i18n?.dict || 'Dictionary', 'book', () => dict(annotationMark())),
     command('translate-selection', props.i18n?.translate || 'Translate', 'languages', async () => {
@@ -754,6 +764,7 @@ function configuration() {
     layout: (layout: any) => {
       let result = layout
         .add('sireader:pdf-reflow', { to: 'main' })
+        .add('sireader:export-reflow', { to: 'document' })
         .add({ custom: 'view-only' }, { to: 'main' })
         .place('pager', { float: 'bottom', hideWhenIdle: false })
         .add('sireader:toc', { to: 'pager' })
