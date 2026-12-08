@@ -79,7 +79,10 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   const getReflowDocId = () => reflowDocId
   const getPageMap = () => (active.value ? pageMap : undefined)
   const sourcePageOf = (reflowPageIndex: number) => pageMap[reflowPageIndex] ?? 0
-  const reflowPageOf = (sourcePageIndex: number) => pageMap.indexOf(sourcePageIndex)
+  const reflowPageOf = (sourcePageIndex: number) => {
+    const byLine = layoutPages.findIndex(p => p.lines.some(l => l.sourcePageIndex === sourcePageIndex))
+    return byLine >= 0 ? byLine : pageMap.indexOf(sourcePageIndex)
+  }
   const totalSourcePages = () => rawPages.length
 
   const reflowOptions = (): ReflowPdfOptions => {
@@ -347,8 +350,56 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     }
   }
 
+  /** Reveal the exact projected annotation (or first line of `sourcePageIndex`) in the reflow viewport. */
+  const revealInReflow = (sourcePageIndex: number, annotationId?: string) => {
+    const viewer = ctx.getViewer()
+    if (!viewer || !reflowDocId) return
+    const stage = viewer.forDocument(reflowDocId).tryGet('stage')
+    if (!stage) return
+
+    if (annotationId) {
+      const refAnnot = viewer.forDocument(reflowDocId).tryGet('annotation')
+      const prefix = `sireader-proj:${annotationId}:`
+      const proj = (refAnnot?.list?.() || []).find((a: any) => String(a.nm || '').startsWith(prefix))
+      if (proj?.ref) {
+        const rp = viewer.documents.getPageIndex(proj.ref.page, reflowDocId)
+        const r = proj.rect
+        const rect = r
+          ? {
+              x: r.origin ? r.origin.x : r.x,
+              y: r.origin ? r.origin.y : r.y,
+              width: r.size ? r.size.width : r.width,
+              height: r.size ? r.size.height : r.height,
+            }
+          : null
+        if (rp >= 0 && rect && rect.width > 2 && rect.height > 2 && stage.reveal) {
+          stage.reveal(rp, { rect, align: { x: 'center', y: 0.3 } })
+          return
+        }
+        if (rp >= 0) {
+          stage.goToPage?.(rp, { behavior: 'instant' })
+          return
+        }
+      }
+    }
+
+    const rp = reflowPageOf(sourcePageIndex)
+    if (rp >= 0) {
+      const firstLine = layoutPages[rp]?.lines.find(l => l.sourcePageIndex === sourcePageIndex)
+      if (firstLine && stage.reveal) {
+        stage.reveal(rp, {
+          rect: { x: firstLine.x, y: firstLine.yTop, width: firstLine.width, height: firstLine.height },
+          align: { x: 'center', y: 0.25 },
+        })
+      }
+      else {
+        stage.goToPage?.(rp, { behavior: 'instant' })
+      }
+    }
+  }
+
   /** Open (or replace) the reflow PDF window centered around `startPage`, staying in reflow mode. */
-  const openReflowWindow = async (startPage: number, signal: AbortSignal) => {
+  const openReflowWindow = async (startPage: number, signal: AbortSignal, focusAnnotationId?: string) => {
     const viewer = ctx.getViewer()
     if (!viewer || !sourceDocId) return
     const srcDocPlugin: SireaderDocCapability | null = viewer.forDocument(sourceDocId).tryGet('sireaderDoc')
@@ -406,22 +457,24 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     active.value = true
 
     viewer.documents.setActive(nextId)
-    const targetReflowPage = Math.max(0, pageMap.indexOf(clamped))
+    const targetReflowPage = Math.max(0, reflowPageOf(clamped))
     viewer.forDocument(nextId).tryGet('stage')?.zoomTo?.({ mode: 'fit-width' })
     await ctx.attach(nextId, signal, targetReflowPage)
-    void projectSourceHighlightsToPages(0, layoutPages.length - 1, sdt, from, to, signal).catch(() => {})
+    await projectSourceHighlightsToPages(0, layoutPages.length - 1, sdt, from, to, signal).catch(() => {})
+    if (!signal.aborted && (focusAnnotationId || targetReflowPage >= 0)) {
+      revealInReflow(clamped, focusAnnotationId)
+    }
     if (previousReflowId && previousReflowId !== nextId) {
       await viewer.documents.close(previousReflowId).catch(() => {})
     }
   }
 
-  /** Jump to any original PDF page while staying in reflow mode (re-centers window if outside). */
-  const jumpToSourcePage = async (targetSourcePage: number) => {
+  /** Jump to any original PDF page (and optional annotation) while staying in reflow mode. */
+  const jumpToSourcePage = async (targetSourcePage: number, annotationId?: string) => {
     if (!active.value || !sourceDocId || !reflowDocId) return
     const existing = reflowPageOf(targetSourcePage)
-    const viewer = ctx.getViewer()
     if (existing >= 0) {
-      viewer?.forDocument(reflowDocId).tryGet('stage')?.goToPage?.(existing, { behavior: 'instant' })
+      revealInReflow(targetSourcePage, annotationId)
       return
     }
     const signal = ctx.getSignal()
@@ -430,7 +483,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     try {
       await ctx.flush()
       ctx.setStatus(ctx.getLoadingLabel())
-      await openReflowWindow(targetSourcePage, signal)
+      await openReflowWindow(targetSourcePage, signal, annotationId)
     }
     catch (error) {
       if (!signal.aborted) ctx.onFailure(error)

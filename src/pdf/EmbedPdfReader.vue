@@ -253,8 +253,8 @@ const annotationActions = {
     const targetDocId = marksDocId()
     const pageIndex = viewer.documents.getPageIndex(annotation.ref.page, targetDocId)
     if (sdtReflow.isReflowDoc()) {
-      // 始终保持在重排状态内跳转：窗口内直接翻页，窗口外以目标原页为中心就地重建重排窗口
-      void sdtReflow.jumpToSourcePage(pageIndex)
+      // 始终保持在重排状态内跳转：优先按投影高亮的精确坐标滚入视口偏上位置
+      void sdtReflow.jumpToSourcePage(pageIndex, id)
       return true
     }
     scoped('annotation')?.selection.select([annotation.ref])
