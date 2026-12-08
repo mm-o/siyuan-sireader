@@ -5,7 +5,7 @@ import pluginInfo from '../../plugin.json'
 /**
  * 大体积运行时（wasm 引擎）不随插件包分发：
  * 首次用到时下载到 public 目录（用户数据，升级插件不丢），之后直接本地加载。
- * 下载源：同名的平铺文件（mupdf.js / mupdf-wasm.js / mupdf-wasm.wasm / sherpa-onnx.wasm）。
+ * 下载源：同名的平铺文件（sherpa-onnx.wasm）。
  */
 const DOWNLOAD_BASE = 'https://github.com/mm-o/siyuan-sireader/releases/download/runtime-v1'
 const RUNTIME_ROOT = '/data/public/siyuan-sireader/runtime'
@@ -100,5 +100,4 @@ export const runtimeStatus = async (name: string, files: string[]) => {
   return { ready: !missing.length, missing }
 }
 
-export const MUPDF_FILES = ['mupdf.js', 'mupdf-wasm.js', 'mupdf-wasm.wasm']
 export const SHERPA_FILES = ['sherpa-onnx.wasm']

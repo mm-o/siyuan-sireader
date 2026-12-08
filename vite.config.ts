@@ -103,19 +103,6 @@ function buildPluginWorker(outDir: string, targetDir: string, entry: string) {
         configFile: false,
         logLevel: 'warn',
         resolve: { alias: { '@': resolve(__dirname, 'src') } },
-        // Scribe's Node branches are unreachable in this browser worker.
-        plugins: entry === 'pdfReflow' ? [{
-          name: 'scribe-browser-worker',
-          enforce: 'pre',
-          transform(code, id) {
-            if (!id.endsWith('/src/vendor/scribe-layout/js/utils/miscUtils.js')) return
-            return transformWithEsbuild(code, id, {
-              loader: 'js',
-              define: { process: 'undefined' },
-              minifySyntax: true,
-            })
-          },
-        }] : [],
         build: {
           outDir,
           emptyOutDir: false,
@@ -230,13 +217,8 @@ export default defineConfig(({
       vue(),
       viteStaticCopy({
         targets: [
-          // MuPDF / sherpa-onnx 的 wasm 合计约 24 MB，改为首次使用时下载到 public/runtime（这里只留 LICENSE 合规文件）。
-          { src: './node_modules/mupdf/LICENSE', dest: './mupdf/' },
           { src: ['./THIRD_PARTY_NOTICES.md', './LICENSE'], dest: './' },
-          { src: './src/vendor/scribe-layout', dest: './sources/' },
-          { src: './src/core/*Reflow*.ts', dest: './sources/reflow/core/' },
-          { src: './src/services/pdfReflow*.ts', dest: './sources/reflow/services/' },
-          { src: ['./src/components/EmbedPdfReader.vue', './src/components/Reader.vue', './vite.config.ts', './package.json', './plugin.json'], dest: './sources/integration/' },
+          { src: ['./src/components/pdf/EmbedPdfReader.vue', './src/components/Reader.vue', './vite.config.ts', './package.json', './plugin.json'], dest: './sources/integration/' },
           {
             src: "./README*.md",
             dest: "./",
@@ -304,7 +286,6 @@ export default defineConfig(({
           buildKernelPlugin(distDir),
           buildPdfRuntime(distDir),
           buildPluginWorker(resolve(__dirname, 'node_modules/.cache/siyuan-sireader'), resolve(__dirname, distDir), 'offlineTTS'),
-          buildPluginWorker(resolve(__dirname, 'node_modules/.cache/siyuan-sireader'), resolve(__dirname, distDir), 'pdfReflow'),
           ...(isWatch
             ? [
                 ...(useLiveReload ? [livereload(devDistDir)] : []),

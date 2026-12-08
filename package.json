@@ -33,7 +33,6 @@
     "fflate": "^0.8.2",
     "foliate-js": "github:readest/foliate-js#c7948fe5f424",
     "jszip": "^3.10.1",
-    "mupdf": "1.28.1",
     "sql.js": "^1.16.0",
     "vue": "^3.3.8"
   },

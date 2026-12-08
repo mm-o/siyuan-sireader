@@ -518,7 +518,7 @@ describe('storage flow', () => {
   })
 
   test('PDF cover rendering is safe when no browser document is available', async () => {
-    const { renderPdfFirstPage } = await import('@/utils/embedPdfActions')
+    const { renderPdfFirstPage } = await import('@/utils/pdf/actions')
     expect(await renderPdfFirstPage(new Blob(['%PDF-'], { type: 'application/pdf' }))).toBeUndefined()
   })
 

@@ -5,7 +5,7 @@ import { getDatabase, type Book } from './database';
 export { bookshelfSortValue, compareSortValues as compareBookshelfValues } from './database';
 import { loadBookFile, materializeNativeFile, normalizeBookTitle, normalizeNativePath, normalizeSiyuanCloudUrl, readDirEntries, removeManagedFile, saveBookFile, saveCoverFile, saveOptionalCover, toBookUrl, touchBookRecordFiles, SIYUAN_CLOUD_BASE } from './storage';
 import { diagnosticLog } from './diagnostics';
-import { renderPdfFirstPage } from '@/utils/embedPdfActions';
+import { renderPdfFirstPage } from '@/utils/pdf/actions';
 
 export type BookFormat = 'pdf' | 'epub' | 'mobi' | 'azw3' | 'txt';
 export type BookStatus = 'unread' | 'reading' | 'finished';

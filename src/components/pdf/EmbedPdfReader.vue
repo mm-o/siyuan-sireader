@@ -2,8 +2,19 @@
   <div class="embed-pdf-reader">
     <div ref="host" class="embed-pdf-reader__host" :class="{ 'hide-pdf-toolbar': toolbarHidden }"
       @pointermove.capture="rememberPointer" @pointerleave="clearHover" @pointerdown="clearHover"></div>
+    <div v-if="sdtReflow.active.value && sdtReflow.doc.value" class="embed-pdf-reader__sdt-stage" :style="sdtReflow.stageStyle.value">
+      <SdtReader
+        :ref="el => { sdtReflow.readerRef.value = el as any }"
+        :doc="sdtReflow.doc.value"
+        :progress="sdtReflow.progress.value"
+        :initial-page="sdtReflow.initialPage.value"
+        :highlights="sdtReflow.highlights.value"
+        @close="sdtReflow.close"
+        @highlight="sdtReflow.createHighlight"
+        @jump="sdtReflow.close"
+      />
+    </div>
     <div v-if="status" class="embed-pdf-reader__status">{{ status }}</div>
-    <div v-else-if="sourcePage" class="embed-pdf-reader__source-page">{{ i18n?.sourcePage || '原书页' }} {{ sourcePage }}<template v-if="sourceTotal"> / {{ sourceTotal }}</template></div>
     <input ref="pdfImport" type="file" hidden @change="importPdfData">
     <Teleport to="body">
       <div ref="noteTooltip" class="embed-pdf-reader__note" role="tooltip"></div>
@@ -14,24 +25,22 @@
 <script setup lang="ts">
 import { computed, createApp, onBeforeUnmount, ref, watch } from 'vue'
 import { Dialog, showMessage } from 'siyuan'
-import { putFile } from '@/api'
 import { bookshelfManager } from '@/core/bookshelf'
 import { alignLegacyPdfAnnotations, needsLegacyPdfTextAlign } from '@/core/dataMigration'
-import { createLatestSaver, deleteEmbedPdfAnnotation, readEmbedPdfAnnotations, readEmbedPdfProgress, trackPending, upsertEmbedPdfAnnotation, writeEmbedPdfProgress } from '@/core/storage'
-import { diagnosticLog } from '@/core/diagnostics'
+import { createLatestSaver, deleteEmbedPdfAnnotation, readEmbedPdfAnnotations, readEmbedPdfProgress, trackPending, upsertEmbedPdfAnnotation } from '@/core/storage'
 import { showTooltip } from '@/core/MarkManager'
-import { buildEmbedPdfLook } from '@/utils/embedPdfTheme'
+import { buildEmbedPdfLook } from '@/utils/pdf/theme'
 import { copyMark } from '@/utils/copy'
-import { embedPdfLocale } from '@/utils/embedPdfLocale'
+import { embedPdfLocale } from '@/utils/pdf/locale'
 import { isMobile } from '@/utils/mobile'
-import { capturePdfAnnotationImage, initEmbedPdfViewer, legacyPdfDraft, makePdfSelectionMark, openPdf, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationToolOptions, pdfAnnotationTransfer, pdfMarkForSource, pdfMarkFromAnnotation, pdfBox, sendPdfMarkToDoc } from '@/utils/embedPdfActions'
+import { capturePdfAnnotationImage, initEmbedPdfViewer, legacyPdfDraft, makePdfSelectionMark, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationToolOptions, pdfAnnotationTransfer, pdfMarkFromAnnotation, pdfBox, sendPdfMarkToDoc } from '@/utils/pdf/actions'
 import { settingsManager, type ReaderSettings, type ReadTheme } from '@/composables/useSetting'
+import { usePdfReflow } from '@/composables/usePdfReflow'
 import { readerIconPaths } from '@/utils/icon'
-import { createReflowController, reflowLayoutFor, synchronizeReflowAnnotation } from '@/services/pdfReflow'
-import { ensureRuntime, MUPDF_FILES } from '@/services/runtimeAssets'
-import type { ReflowDocument } from '@/core/pdfReflow'
+import { sireaderDocPlugin } from '@/core/sdt'
 import { pdfQuickSendCommandId, pdfViewerCommand } from '@/utils/keyboard'
-import Translate from './Translate.vue'
+import SdtReader from './SdtReader.vue'
+import Translate from '../Translate.vue'
 
 const insidePdfViewer = (node: any) => {
   let current = node
@@ -59,24 +68,13 @@ const props = defineProps<{ source: File | string | null; settings?: ReaderSetti
 const emit = defineEmits<{ ready: [viewer: any, context: { documentId: string; bookUrl: string; storageKey: string }]; 'read-only': [value: boolean]; detached: [] }>()
 const host = ref<HTMLElement>()
 const status = ref('')
-// 重排态：底部显示"原始书页"，避免和重排后的窗口页码混淆
-const sourcePage = ref(0)
-const sourceTotal = ref(0)
-const refreshSourcePage = () => {
-  const current = reflowResult()
-  if (!current) { sourcePage.value = 0; sourceTotal.value = 0; return }
-  const stage = scoped('stage')
-  const output = stage ? stage.getCurrentPageIndex() : 0
-  sourcePage.value = (current.pageMap[output] ?? current.pageMap[0] ?? 0) + 1
-  sourceTotal.value = current.sourcePageCount
-}
 const toolbarHidden = ref(false)
 const readOnly = ref(false)
 // 上游 afterCreate 是整份文档的设置；这里以本地状态为准，避免依赖它自己的激活链路。
 const keepTool = ref(!!props.settings?.pdfAnnotationKeepTool)
 const pdfImport = ref<HTMLInputElement>()
 const quickDocs = computed(() => (props.settings?.quickSendDocs || []).filter(doc => doc.id).slice(0, 5))
-const appState = () => ({ toolbarHidden: toolbarHidden.value, quickDocs: quickDocs.value, readOnly: readOnly.value, keepTool: keepTool.value })
+const appState = () => ({ toolbarHidden: toolbarHidden.value, quickDocs: quickDocs.value, readOnly: readOnly.value, keepTool: keepTool.value, sdtActive: sdtReflow.active.value })
 const pdfFeatures = { snapshots: true, redaction: true, 'forms.building': true, measurement: true }
 const noteTooltip = ref<HTMLElement>()
 let pointer: PointerEvent | undefined
@@ -231,13 +229,10 @@ async function changeMetadata(annotation: any, updates: any) {
   if (!record) return
   record.custom = { ...record.custom, ...updates }
   metadata.set(record.id, record.custom)
-  const generated = reflowResult()
-  const originalKey = sourceKey()
-  const key = generated?.url || originalKey
+  const key = sourceKey()
   if (key) {
     queueSave(async () => {
       await upsertEmbedPdfAnnotation(key, { annotation: record })
-      if (generated) await synchronizeReflowAnnotation(originalKey, generated, { type: 'update', annotation: record })
     })
     await persistence
   }
@@ -365,9 +360,8 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   const stage = scoped('stage')
   const annotation = scoped('annotation')
   const render = scoped('render')
-  const generated = reflowResult()
-  const bookUrl = generated?.url || props.bookUrl || ''
-  const key = generated?.url || sourceKey()
+  const bookUrl = props.bookUrl || ''
+  const key = sourceKey()
   const nativeIds = await restoreAnnotations(annotation, key, bookUrl, signal)
   embeddedIds = nativeIds
   const saved = targetPage === undefined && key ? await readEmbedPdfProgress(key, key === bookUrl ? [] : [bookUrl]) : null
@@ -390,13 +384,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   const save = createLatestSaver(async (index: number) => {
     const page = index + 1
     const count = stage.getPageCount()
-    if (generated && key) {
-      await writeEmbedPdfProgress(key, { pageNumber: page, totalPages: count, updatedAt: Date.now() })
-      if (props.bookUrl) {
-        const original = (generated.pageMap[index] ?? 0) + 1
-        await bookshelfManager.updateProgress(props.bookUrl, Math.round(original / generated.sourcePageCount * 100), original, '#page-' + original, { key: sourceKey(), totalPages: generated.sourcePageCount })
-      }
-    } else if (bookUrl && count) {
+    if (bookUrl && count) {
       await bookshelfManager.updateProgress(bookUrl, Math.round(page / count * 100), page, '#page-' + page, { key, totalPages: count })
     }
   }, 500)
@@ -431,7 +419,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       const data = await resource
       const ctx = { native, ...(data ? { data } : {}) }
       await upsertEmbedPdfAnnotation(key, { annotation: record, ctx }, () => props.onAnnotationPersisted?.(event))
-      if (generated) await synchronizeReflowAnnotation(sourceKey(), generated, event)
+      sdtReflow.refreshHighlights()
       window.dispatchEvent(new Event('sireader:marks-updated'))
     })
   }
@@ -455,8 +443,6 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
     }),
     stage.onPageChanged(() => {
       if (restoring === null) save.schedule(stage.getCurrentPageIndex())
-      refreshSourcePage()
-      ensureReflow().extend()
     }),
     stage.onZoomChanged(({ mode, level }: any) => {
       const value = mode === 'custom' ? level : mode
@@ -482,7 +468,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
         const event = { type: 'delete', annotation: record, bookUrl, storageKey: key }
         queueSave(async () => {
           await deleteEmbedPdfAnnotation(key, record.id, () => props.onAnnotationPersisted?.(event))
-          if (generated) await synchronizeReflowAnnotation(sourceKey(), generated, event)
+          sdtReflow.refreshHighlights()
           window.dispatchEvent(new Event('sireader:marks-updated'))
         })
       }
@@ -535,49 +521,24 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   const offLinkLoaded = scoped('link')?.onLoaded?.(() => { void adoptBlockLinks() })
   if (offLinkLoaded) subscriptions.push(offLinkLoaded)
   emit('read-only', readOnly.value || !ownsActiveDocument())
-  // linkBookUrl/pageMap：重排时文档是内存里的临时 PDF，写进笔记的链接要回到源书和源页
-  emit('ready', viewer, { documentId: id, bookUrl, storageKey: key, linkBookUrl: props.bookUrl || bookUrl, pageMap: generated ? [...generated.pageMap] : [] })
+  emit('ready', viewer, { documentId: id, bookUrl, storageKey: key, linkBookUrl: props.bookUrl || bookUrl, pageMap: [] })
 }
 
-// 重排流程在 services/pdfReflow 里；这里只提供上下文并转调。
-let reflowController: ReturnType<typeof createReflowController> | undefined
-const ensureReflow = () => reflowController ||= createReflowController({
-  scoped: name => scoped(name),
-  documentId: () => documentId,
-  signal: () => session?.signal || null,
-  setStatus: text => { status.value = text },
-  label: (key, fallback) => (props.i18n as any)?.[key] || fallback,
-  layout: () => reflowLayoutFor(host.value?.clientWidth || 480, host.value?.clientHeight || 720, props.settings?.textSettings?.fontSize || 18),
-  canCopy: () => !!scoped('selection')?.canCopy(),
-  openPdf: bytes => openPdf(bytes),
-  attach: (id, signal, target) => attachDocument(id, signal, target),
-  ensureEngine: () => ensureRuntime('mupdf', MUPDF_FILES),
-  onFailure: error => onFailure(error),
-  documents: () => viewer?.documents,
-  scope: id => viewer?.forDocument(id),
-  flush: () => flushAnnotations(),
+const sdtReflow = usePdfReflow({
+  host,
+  getElement: () => element,
+  getViewer: () => viewer,
+  getDocumentId: () => documentId,
+  scoped,
+  isReadOnly: () => readOnly.value,
+  ownsActiveDocument,
+  annotationId,
+  setAnnotationMeta: (id, meta) => { metadata.set(id, meta) },
+  setStatus: (text) => { status.value = text },
+  getTitle: () => props.bookUrl,
+  getLoadingLabel: () => props.i18n?.pdfReflow || '正在提取重排…',
+  onFailure,
 })
-const reflowResult = () => ensureReflow().current()
-// 重排 PDF 不落盘（临时产物，写盘只会越滚越大）；只有用户点「导出重排 PDF」时才真正保存一份。
-const exportReflow = async () => {
-  const current = reflowResult()
-  if (!current) return
-  try {
-    // 优先用引擎里的当前文档：连这一窗里新画的标注一起导出；不行再用内存里的重排结果
-    const live = await Promise.resolve(viewer?.documents?.download(documentId)).catch(() => null)
-    const bytes = live instanceof Uint8Array ? live.slice().buffer : live instanceof ArrayBuffer ? live : current.buffer.slice(0)
-    if (!bytes.byteLength) throw new Error('重排结果已释放，请重新进入重排后再导出')
-    const name = current.name || `reflow-${Date.now()}.pdf`
-    const path = `/data/assets/${name}`
-    await putFile(path, false, new File([bytes], name, { type: 'application/pdf' }))
-    const link = `![](${path.replace('/data/', '')})`
-    await navigator.clipboard?.writeText(link).catch(() => {})
-    showMessage(`已导出到 assets/${name}（链接已复制）`, 3000, 'info')
-    diagnosticLog('info', 'pdf.reflow.export', { name, bytes: bytes.byteLength })
-  } catch (error: any) {
-    onFailure(error)
-  }
-}
 
 function configuration() {
   const command = (id: string, label: string, icon: string, run: () => unknown, owned = true) => ({
@@ -598,7 +559,7 @@ function configuration() {
   }
   const send = async (mark: any, id: string) => {
     if (!mark) return
-    await sendPdfMarkToDoc(pdfMarkForSource(mark, reflowController?.current()?.pageMap), id, {
+    await sendPdfMarkToDoc(mark, id, {
       bookUrl: props.bookUrl || '',
       settings: props.settings, i18n: props.i18n,
       marks: { updateMark: (item: any, updates: any) => {
@@ -623,8 +584,7 @@ function configuration() {
     return !!items?.length && items.every((item: any) => item.subtype === 'redact')
   }
   const commands = [
-    { ...command('pdf-reflow', props.i18n?.pdfReflow || 'Text reflow', 'text', () => ensureReflow().toggle()), active: () => !!reflowController?.isActive() },
-    { ...command('export-reflow', props.i18n?.exportReflow || '导出重排 PDF', 'download', exportReflow), visible: () => !!reflowController?.isActive() },
+    { ...command('pdf-reflow', props.i18n?.pdfReflow || 'Text reflow', 'text', () => sdtReflow.toggle()), active: ({ appState }: any) => !!appState.sdtActive },
     command('dict-selection', props.i18n?.dict || 'Dictionary', 'book', async () => dict(await selectionMark())),
     command('dict-annotation', props.i18n?.dict || 'Dictionary', 'book', () => dict(annotationMark())),
     command('translate-selection', props.i18n?.translate || 'Translate', 'languages', async () => {
@@ -663,7 +623,7 @@ function configuration() {
     command('copy-annotation-link', props.i18n?.copyBacklink || 'Copy annotation link', 'copy', async () => {
       const mark = await annotationImageMark()
       if (mark) {
-        await copyMark(pdfMarkForSource(mark, reflowController?.current()?.pageMap), { bookUrl: props.bookUrl, isPdf: true, settings: { ...props.settings, noteInsertTarget: 'clipboard' }, showMsg: (text: string) => showMessage(text) } as any)
+        await copyMark(mark, { bookUrl: props.bookUrl, isPdf: true, settings: { ...props.settings, noteInsertTarget: 'clipboard' }, showMsg: (text: string) => showMessage(text) } as any)
       }
     }),
     {
@@ -744,12 +704,12 @@ function configuration() {
         afterCreate: { tool: keepTool.value ? 'stay' : 'default' },
         tools: pdfAnnotationToolOptions(props.settings?.pdfAnnotationToolDefaults),
       },
+      sireaderDoc: sireaderDocPlugin(),
     },
     commands,
     layout: (layout: any) => {
       let result = layout
         .add('sireader:pdf-reflow', { to: 'main' })
-        .add('sireader:export-reflow', { to: 'document' })
         .add({ custom: 'view-only' }, { to: 'main' })
         .place('pager', { float: 'bottom', hideWhenIdle: false })
         .add('sireader:toc', { to: 'pager' })
@@ -789,8 +749,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
     element = viewer = undefined
     documentId = ''
     initialDocumentId = ''
-    reflowController?.reset()
-    reflowController = undefined
+    sdtReflow.reset()
   })
   status.value = ''
   try {
@@ -886,7 +845,7 @@ defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore 
 .embed-pdf-reader__status{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid var(--b3-border-color);background:color-mix(in srgb,var(--b3-theme-surface) 94%,transparent);box-shadow:0 6px 18px #0000002e;color:var(--b3-theme-on-surface);font-size:13px;line-height:1.2;pointer-events:none;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .embed-pdf-reader__status::before{content:'';width:14px;height:14px;flex:0 0 14px;border-radius:50%;border:2px solid color-mix(in srgb,var(--b3-theme-primary) 30%,transparent);border-top-color:var(--b3-theme-primary);animation:sireader-spin .8s linear infinite}
 @keyframes sireader-spin{to{transform:rotate(360deg)}}
-.embed-pdf-reader__source-page{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);z-index:29;padding:4px 10px;border-radius:999px;border:1px solid var(--b3-border-color);background:color-mix(in srgb,var(--b3-theme-surface) 92%,transparent);color:var(--b3-theme-on-surface);font-size:12px;line-height:1.2;font-variant-numeric:tabular-nums;pointer-events:none;box-shadow:0 2px 8px #00000024}
+.embed-pdf-reader__sdt-stage{position:absolute;z-index:25;overflow:hidden;background:var(--b3-theme-background)}
 @media (prefers-reduced-motion:reduce){.embed-pdf-reader__status::before{animation:none}}
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-main)),
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-annotate)),

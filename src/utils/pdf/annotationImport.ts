@@ -1,5 +1,5 @@
-import { migratePdfRecord, normalizeEmbedPdfAnnotations } from './dataMigration'
-import type { BookRecord } from './storage'
+import { migratePdfRecord, normalizeEmbedPdfAnnotations } from '@/core/dataMigration'
+import type { BookRecord } from '@/core/storage'
 
 const color = (value: any, fallback = '#FFCD45') => String(value || fallback)
 const text = (value: any) => String(value || '').trim()
@@ -92,7 +92,7 @@ const pickAnnotationFiles = () => new Promise<File[]>((resolve) => {
 export const importPdfAnnotationsForBook = async (url: string) => {
   const files = await pickAnnotationFiles()
   if (!files.length) return { canceled: true, imported: 0, skipped: 0, total: 0 }
-  const { readEmbedPdfAnnotations, upsertEmbedPdfAnnotation } = await import('./storage')
+  const { readEmbedPdfAnnotations, upsertEmbedPdfAnnotation } = await import('@/core/storage')
   const incoming = (await Promise.all(files.map(async file => parsePdfAnnotationImport(await file.text(), file.name)))).flat()
   const current = await readEmbedPdfAnnotations(url) || []
   const seen = new Set(current.map(item => item?.annotation?.id).filter(Boolean))

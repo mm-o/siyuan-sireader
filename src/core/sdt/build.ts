@@ -7,8 +7,8 @@ import {
 } from './schema'
 import { buildRunsFromChars, encodeTextMap } from './textMap'
 
-/** One text run as reported by the PDF text extractor. */
-export interface MuPdfChar {
+/** One character with source geometry as reported by the PDF text extractor. */
+export interface SdtCharInput {
   char: string
   /** Quad as `[x0, y0, x1, y1, x2, y2, x3, y3]` (or a 4-value bbox). */
   quad: number[]
@@ -19,31 +19,36 @@ export interface MuPdfChar {
   color?: string
 }
 
-export interface MuPdfLine {
+export interface SdtLineInput {
   rect: number[]
-  chars: MuPdfChar[]
+  chars: SdtCharInput[]
   /** 1 = rotated text. */
   mode?: number
 }
 
-export interface MuPdfPageInput {
+export interface SdtPageInput {
   pageIndex: number
   viewRect: number[]
   rotation: number
   userUnit: number
-  lines: MuPdfLine[]
+  lines: SdtLineInput[]
 }
+
+/** @deprecated Use `SdtCharInput` / `SdtLineInput` / `SdtPageInput`. */
+export type MuPdfChar = SdtCharInput
+export type MuPdfLine = SdtLineInput
+export type MuPdfPageInput = SdtPageInput
 
 export interface BuildOptions {
   title?: string
-  /** Blocks whose top is within this fraction of the page height are candidates for header/footer. */
+  /** Blocks whose top/bottom is within this fraction of page height are candidates for header/footer. */
   marginRatio?: number
   /** Line spacing multiplier under which two lines belong to the same paragraph. */
   paragraphGap?: number
 }
 
 const DEFAULT_MARGIN_RATIO = 0.08
-const DEFAULT_PARAGRAPH_GAP = 1.55
+const DEFAULT_PARAGRAPH_GAP = 1.65
 
 /** Bounding box of a quad or bbox. */
 export function quadToRect(quad: number[]): number[] {
@@ -55,11 +60,14 @@ export function quadToRect(quad: number[]): number[] {
   return [quad[0], quad[1], quad[2], quad[3]]
 }
 
-function median(values: number[]): number {
+function percentile(values: number[], p: number): number {
   if (!values.length) return 0
   const sorted = [...values].sort((a, b) => a - b)
-  return sorted[Math.floor(sorted.length / 2)]
+  const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor(sorted.length * p)))
+  return sorted[idx]
 }
+
+const median = (values: number[]) => percentile(values, 0.5)
 
 interface LineInfo {
   rect: number[]
@@ -71,33 +79,135 @@ interface LineInfo {
 }
 
 function describeLine(line: MuPdfLine): LineInfo | null {
-  const chars = line.chars.filter(item => item.char && !/^\s*$/.test(item.char))
-  if (!chars.length) return null
+  // Keep whitespace chars so Latin words don't glue together; textMap skips whitespace automatically.
+  const chars = line.chars.filter(item => !!item.char)
+  if (!chars.some(item => item.char.trim().length > 0)) return null
   const rects = chars.map(item => quadToRect(item.quad))
-  const text = line.chars.map(item => item.char).join('')
-  const heights = rects.map(rect => rect[3] - rect[1]).filter(height => height > 0)
+  const text = chars.map(item => item.char).join('')
+  const nonEmptyRects = rects.filter(r => r[2] > r[0] && r[3] > r[1])
+  const heights = nonEmptyRects.map(r => r[3] - r[1])
+  const sizes = chars.map(c => c.fontSize || 0).filter(s => s > 0)
   return {
-    rect: line.rect?.length >= 4 ? line.rect : [
-      Math.min(...rects.map(rect => rect[0])),
-      Math.min(...rects.map(rect => rect[1])),
-      Math.max(...rects.map(rect => rect[2])),
-      Math.max(...rects.map(rect => rect[3])),
-    ],
+    rect: line.rect?.length >= 4
+      ? line.rect
+      : nonEmptyRects.length
+        ? [
+            Math.min(...nonEmptyRects.map(r => r[0])),
+            Math.min(...nonEmptyRects.map(r => r[1])),
+            Math.max(...nonEmptyRects.map(r => r[2])),
+            Math.max(...nonEmptyRects.map(r => r[3])),
+          ]
+        : [0, 0, 0, 0],
     text,
     chars,
     rects,
-    size: median(chars.map(item => item.fontSize || 0)),
+    size: sizes.length ? median(sizes) : 12,
     height: heights.length ? median(heights) : 12,
   }
 }
 
 /**
- * Group lines into paragraph blocks.
+ * Partition lines into reading-order bands, supporting mixed full-width + two-column layouts.
  *
- * Two consecutive lines stay in one block when the vertical gap is small, the
- * font size matches, and the left edges align (no new paragraph indent).
+ * Unlike hoisting all full-width blocks to the top, we split vertically at each spanning line:
+ *   [full-width title] -> [left col, right col] -> [full-width subheading] -> [left col, right col]
+ * Each returned stream is already sorted top-to-bottom within its column.
  */
-function groupLines(lines: LineInfo[], paragraphGap: number): LineInfo[][] {
+function splitIntoColumnStreams(lines: LineInfo[], viewRect: number[]): LineInfo[][] {
+  if (lines.length < 4) {
+    return [[...lines].sort((a, b) => a.rect[1] - b.rect[1] || a.rect[0] - b.rect[0])]
+  }
+
+  const pageWidth = Math.max(1, viewRect[2] - viewRect[0])
+  const mid = (viewRect[0] + viewRect[2]) / 2
+  const tol = Math.max(6, pageWidth * 0.025)
+  const wideThreshold = pageWidth * 0.56
+
+  const classify = (line: LineInfo): 'full' | 'left' | 'right' => {
+    const w = line.rect[2] - line.rect[0]
+    if (w > wideThreshold || (line.rect[0] < mid - tol && line.rect[2] > mid + tol)) return 'full'
+    return line.rect[2] <= mid + tol ? 'left' : 'right'
+  }
+
+  let leftCount = 0
+  let rightCount = 0
+  for (const line of lines) {
+    const col = classify(line)
+    if (col === 'left') leftCount++
+    else if (col === 'right') rightCount++
+  }
+
+  // Not a two-column page: keep as one Y-sorted stream
+  if (leftCount < 2 || rightCount < 2) {
+    return [[...lines].sort((a, b) => a.rect[1] - b.rect[1] || a.rect[0] - b.rect[0])]
+  }
+
+  // Sort all lines by Y, then walk and flush two-column bands whenever a spanning line appears
+  const byY = [...lines].sort((a, b) => a.rect[1] - b.rect[1] || a.rect[0] - b.rect[0])
+  const streams: LineInfo[][] = []
+  let fullBuf: LineInfo[] = []
+  let leftBuf: LineInfo[] = []
+  let rightBuf: LineInfo[] = []
+
+  const flushCols = () => {
+    if (leftBuf.length) streams.push(leftBuf)
+    if (rightBuf.length) streams.push(rightBuf)
+    leftBuf = []
+    rightBuf = []
+  }
+
+  const flushFull = () => {
+    if (fullBuf.length) streams.push(fullBuf)
+    fullBuf = []
+  }
+
+  for (const line of byY) {
+    const col = classify(line)
+    if (col === 'full') {
+      flushCols()
+      fullBuf.push(line)
+    }
+    else {
+      flushFull()
+      if (col === 'left') leftBuf.push(line)
+      else rightBuf.push(line)
+    }
+  }
+  flushFull()
+  flushCols()
+
+  return streams
+}
+
+const LIST_START = /^(?:[•·\-–—*\u25cf\u2022▪▸]|\d+[.、)]|[（(]\d+[)）])\s*/
+const SENTENCE_END = /[。！？.!?：:”』"'…]$/
+
+/**
+ * Group a Y-sorted single-column stream of lines into paragraph blocks.
+ * Uses intra-stream median line gap + 85th-percentile line width to avoid
+ * outlier-induced fragmentation or paragraph gluing.
+ */
+function groupStreamLines(lines: LineInfo[], paragraphGap: number): LineInfo[][] {
+  if (lines.length <= 1) return lines.length ? [lines] : []
+
+  // Estimate normal line spacing (ignore negative or huge gaps)
+  const gaps: number[] = []
+  const widths: number[] = []
+  const lefts: number[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    widths.push(Math.max(0, line.rect[2] - line.rect[0]))
+    lefts.push(line.rect[0])
+    if (i > 0) {
+      const prev = lines[i - 1]
+      const g = line.rect[1] - prev.rect[3]
+      if (g >= -prev.height * 0.25 && g < prev.height * 2.2) gaps.push(g)
+    }
+  }
+  const medianGap = gaps.length ? median(gaps) : 0
+  const bodyWidth = percentile(widths, 0.85)
+  const colLeft = percentile(lefts, 0.2)
+
   const blocks: LineInfo[][] = []
   let current: LineInfo[] = []
 
@@ -111,16 +221,26 @@ function groupLines(lines: LineInfo[], paragraphGap: number): LineInfo[][] {
       current = [line]
       continue
     }
-    const previous = current[current.length - 1]
-    const gap = line.rect[1] - previous.rect[3]
-    const sizeRatio = previous.size && line.size ? line.size / previous.size : 1
-    const leftDelta = Math.abs(line.rect[0] - previous.rect[0])
+    const prev = current[current.length - 1]
+    const gap = line.rect[1] - prev.rect[3]
+    const sizeRatio = prev.size && line.size ? line.size / prev.size : 1
     const sameSize = sizeRatio > 0.88 && sizeRatio < 1.14
-    const close = gap < previous.height * (paragraphGap - 1)
-    const aligned = leftDelta < previous.height * 1.2
-    const continues = !/[。！？.!?：:”』"']$/.test(previous.text.trim())
 
-    if (sameSize && close && aligned && (continues || gap < previous.height * 0.4)) {
+    const maxGap = medianGap > 0
+      ? Math.max(medianGap * 1.45, prev.height * (paragraphGap - 1))
+      : prev.height * (paragraphGap - 1)
+    const close = gap >= -prev.height * 0.3 && gap <= maxGap
+
+    const charW = Math.max(4, prev.height * 0.65)
+    // Detect first-line indent on the new line relative to column left edge
+    const isNewIndent = (line.rect[0] - colLeft) > charW * 1.35 && (line.rect[0] - prev.rect[0]) > charW * 1.1
+    const startsList = LIST_START.test(line.text.trimStart())
+
+    const prevWidth = prev.rect[2] - prev.rect[0]
+    const prevEnded = SENTENCE_END.test(prev.text.trimEnd())
+    const prevLooksShort = bodyWidth > 0 && prevWidth < bodyWidth * (prevEnded ? 0.84 : 0.6)
+
+    if (sameSize && close && !isNewIndent && !startsList && !prevLooksShort) {
       current.push(line)
     }
     else {
@@ -132,33 +252,64 @@ function groupLines(lines: LineInfo[], paragraphGap: number): LineInfo[][] {
   return blocks
 }
 
-function blockTypeForBlock(lines: LineInfo[], pageHeight: number): string {
+function blockTypeForBlock(lines: LineInfo[], bodySize: number, pageHeight: number): string {
   const first = lines[0]
   const text = lines.map(line => line.text).join('').trim()
   const single = lines.length === 1
-  const short = text.length < 40
-  const big = first.size > 0 && first.size >= pageHeight * 0.028
+  const short = text.length < 48
 
-  if (single && big && short) return 'h2'
-  if (single && first.size >= pageHeight * 0.02 && short && !/[。，,.;；]$/.test(text)) return 'h3'
-  if (/^[•·\-–—*\u25cf\u2022]\s/.test(text)) return 'li'
-  if (/^\d+[.、)]\s/.test(text)) return 'li'
+  if (LIST_START.test(text)) return 'li'
+  if (single && short && first.size > 0) {
+    if (first.size >= Math.max(bodySize * 1.32, pageHeight * 0.026)) return 'h2'
+    if (first.size >= Math.max(bodySize * 1.14, pageHeight * 0.019) && !/[。，,.;；]$/.test(text)) return 'h3'
+  }
   return 'p'
 }
 
-/** Build one leaf block from a group of lines. */
+const LATIN_JOIN = /[A-Za-z0-9\]\)\.,;:!?'"”’]/
+
+/** Build one leaf block from a group of lines, joining intra-paragraph breaks cleanly. */
 function makeBlock(lines: LineInfo[], pageIndex: number, type: string, flowClass: ContentBlockNode['flowClass']): ContentBlockNode {
   const chars: Array<{ char: string; pageIndex: number; rect: number[] }> = []
   let text = ''
+
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li]
-    if (li > 0) text += '\n'
-    for (let ci = 0; ci < line.chars.length; ci++) {
-      const item = line.chars[ci]
+    let lineChars = line.chars
+    let lineRects = line.rects
+
+    if (li > 0) {
+      const trimmedEnd = text.trimEnd()
+      const nextTrimmed = line.text.trimStart()
+      const prevChar = trimmedEnd[trimmedEnd.length - 1] || ''
+      const nextChar = nextTrimmed[0] || ''
+
+      // English soft-hyphenation: drop trailing '-' when next line starts with a lowercase letter
+      if (prevChar === '-' && /[a-z]/.test(nextChar) && trimmedEnd.length >= 2 && /[A-Za-z]/.test(trimmedEnd[trimmedEnd.length - 2])) {
+        // Trim trailing whitespace + hyphen from text and chars
+        while (text.length > 0 && /\s/.test(text[text.length - 1])) {
+          text = text.slice(0, -1)
+          chars.pop()
+        }
+        if (text.endsWith('-')) {
+          text = text.slice(0, -1)
+          chars.pop()
+        }
+      }
+      else if (LATIN_JOIN.test(prevChar) && LATIN_JOIN.test(nextChar) && !/\s$/.test(text) && !/^\s/.test(line.text)) {
+        text += ' '
+        const prevRect = chars[chars.length - 1]?.rect || lineRects[0] || [0, 0, 0, 0]
+        chars.push({ char: ' ', pageIndex, rect: prevRect })
+      }
+    }
+
+    for (let ci = 0; ci < lineChars.length; ci++) {
+      const item = lineChars[ci]
       text += item.char
-      chars.push({ char: item.char, pageIndex, rect: line.rects[ci] })
+      chars.push({ char: item.char, pageIndex, rect: lineRects[ci] })
     }
   }
+
   const runs = buildRunsFromChars(chars)
   const textNode: TextNode = {
     text,
@@ -179,65 +330,93 @@ function makeBlock(lines: LineInfo[], pageIndex: number, type: string, flowClass
   }
 }
 
-/**
- * Convert extracted PDF pages into a Structured Document Text tree.
- *
- * Produces the same logical model Zotero uses: leaf blocks holding text nodes,
- * each text node carrying per-character source geometry, plus one `contentRange`
- * per page into `content`.
- */
-export function buildSDT(pages: MuPdfPageInput[], options: BuildOptions = {}): SDTDocument {
+export interface BuiltSdtPage {
+  pageIndex: number
+  viewRect: number[]
+  rotation: number
+  userUnit: number
+  label?: string
+  blocks: ContentBlockNode[]
+}
+
+/** Build blocks for a single page (O(1) per page — used by incremental streaming extraction). */
+export function buildSdtPage(
+  page: MuPdfPageInput,
+  options: BuildOptions & { bodySize?: number; label?: string } = {},
+): BuiltSdtPage {
   const marginRatio = options.marginRatio ?? DEFAULT_MARGIN_RATIO
   const paragraphGap = options.paragraphGap ?? DEFAULT_PARAGRAPH_GAP
+  const viewRect = page.viewRect?.length >= 4 ? page.viewRect.slice(0, 4) : [0, 0, 612, 792]
+  const pageHeight = viewRect[3] - viewRect[1]
+  const infos = page.lines.map(describeLine).filter((line): line is LineInfo => !!line)
 
+  if (!infos.length) {
+    return {
+      pageIndex: page.pageIndex,
+      viewRect,
+      rotation: page.rotation || 0,
+      userUnit: page.userUnit || 1,
+      label: options.label ?? String(page.pageIndex + 1),
+      blocks: [],
+    }
+  }
+
+  const bodySize = options.bodySize || median(infos.map(l => l.size).filter(s => s > 0)) || 12
+  const streams = splitIntoColumnStreams(infos, viewRect)
+  const groups = streams.flatMap(stream => groupStreamLines(stream, paragraphGap))
+  const blocks: ContentBlockNode[] = []
+
+  for (const group of groups) {
+    const first = group[0]
+    const top = first.rect[1] - viewRect[1]
+    const bottom = viewRect[3] - group[group.length - 1].rect[3]
+    const singleLine = group.length === 1
+    const shortText = group.map(line => line.text).join('').trim().length < 60
+
+    let flowClass: ContentBlockNode['flowClass'] = 'body'
+    if (singleLine && shortText && top < pageHeight * marginRatio) flowClass = 'header'
+    else if (singleLine && shortText && bottom < pageHeight * marginRatio) flowClass = 'footer'
+
+    const type = flowClass === 'body' ? blockTypeForBlock(group, bodySize, pageHeight) : 'p'
+    blocks.push(makeBlock(group, page.pageIndex, type, flowClass))
+  }
+
+  return {
+    pageIndex: page.pageIndex,
+    viewRect,
+    rotation: page.rotation || 0,
+    userUnit: page.userUnit || 1,
+    label: options.label ?? String(page.pageIndex + 1),
+    blocks,
+  }
+}
+
+/** Assemble pre-built pages into an `SDTDocument` in O(pages + blocks) without re-parsing text. */
+export function assembleSDT(pages: readonly BuiltSdtPage[], options: { title?: string } = {}): SDTDocument {
   const content: ContentBlockNode[] = []
   const catalogPages: PageCatalogEntry[] = []
 
   for (const page of pages) {
-    const viewRect = page.viewRect?.length >= 4 ? page.viewRect.slice(0, 4) : [0, 0, 612, 792]
-    const pageHeight = viewRect[3] - viewRect[1]
-    const infos = page.lines.map(describeLine).filter((line): line is LineInfo => !!line)
-
-    if (!infos.length) {
+    const startBlock = content.length
+    if (!page.blocks.length) {
       catalogPages.push({
-        viewRect,
-        rotation: page.rotation || 0,
-        userUnit: page.userUnit || 1,
-        contentRange: [[content.length, 0], [content.length, 0]],
-        label: String(page.pageIndex + 1),
+        viewRect: page.viewRect,
+        rotation: page.rotation,
+        userUnit: page.userUnit,
+        contentRange: [[startBlock, 0], [startBlock, 0]],
+        label: page.label ?? String(page.pageIndex + 1),
       })
       continue
     }
-
-    const groups = groupLines(infos, paragraphGap)
-    const startBlock = content.length
-
-    for (const group of groups) {
-      const first = group[0]
-      const top = first.rect[1] - viewRect[1]
-      const bottom = viewRect[3] - group[group.length - 1].rect[3]
-      const singleLine = group.length === 1
-      const shortText = group.map(line => line.text).join('').trim().length < 60
-
-      let flowClass: ContentBlockNode['flowClass'] = 'body'
-      if (singleLine && shortText && top < pageHeight * marginRatio) flowClass = 'header'
-      else if (singleLine && shortText && bottom < pageHeight * marginRatio) flowClass = 'footer'
-
-      const type = flowClass === 'body' ? blockTypeForBlock(group, pageHeight) : 'p'
-      content.push(makeBlock(group, page.pageIndex, type, flowClass))
-    }
-
+    for (const block of page.blocks) content.push(block)
     const lastBlock = content.length - 1
     const lastText = (content[lastBlock]?.content?.[0] as TextNode | undefined)?.text || ''
     catalogPages.push({
-      viewRect,
-      rotation: page.rotation || 0,
-      userUnit: page.userUnit || 1,
-      contentRange: [
-        [startBlock, 0],
-        [Math.max(startBlock, lastBlock), lastText.length],
-      ],
-      label: String(page.pageIndex + 1),
+      viewRect: page.viewRect,
+      rotation: page.rotation,
+      userUnit: page.userUnit,
+      contentRange: [[startBlock, 0], [lastBlock, lastText.length]],
+      label: page.label ?? String(page.pageIndex + 1),
     })
   }
 
@@ -251,6 +430,23 @@ export function buildSDT(pages: MuPdfPageInput[], options: BuildOptions = {}): S
     catalog: { pages: catalogPages, outline: [] },
     content,
   }
+}
+
+/**
+ * Convert extracted PDF pages into a Structured Document Text tree.
+ */
+export function buildSDT(pages: MuPdfPageInput[], options: BuildOptions = {}): SDTDocument {
+  const sizes: number[] = []
+  for (const page of pages) {
+    for (const line of page.lines) {
+      for (const ch of line.chars) {
+        if (ch.fontSize > 0) sizes.push(ch.fontSize)
+      }
+    }
+  }
+  const bodySize = sizes.length ? median(sizes) : 12
+  const built = pages.map(page => buildSdtPage(page, { ...options, bodySize }))
+  return assembleSDT(built, { title: options.title })
 }
 
 /** Body text of the whole document, used for search and previews. */

@@ -302,14 +302,13 @@ const runtimeChecking = ref(false)
 const checkRuntime = async () => {
   runtimeChecking.value = true
   try {
-    const { MUPDF_FILES, SHERPA_FILES, runtimeStatus } = await import('@/services/runtimeAssets')
-    const [pdf, tts] = await Promise.all([runtimeStatus('mupdf', MUPDF_FILES), runtimeStatus('sherpa-onnx', SHERPA_FILES)])
-    runtimeState.value = { pdf, tts }
+    const { SHERPA_FILES, runtimeStatus } = await import('@/services/runtimeAssets')
+    const tts = await runtimeStatus('sherpa-onnx', SHERPA_FILES)
+    runtimeState.value = { tts }
   } finally { runtimeChecking.value = false }
 }
 watch(() => isOpen('runtime'), open => { if (open) void checkRuntime() }, { immediate: true })
 const runtimeRows = computed(() => [
-  ['pdf', props.i18n.pdfReflowRuntime || 'PDF 重排运行时（MuPDF）', 'runtime/mupdf/', props.i18n.pdfReflowRuntimeDesc || '首次使用会自动下载；下载失败时点右侧按钮下载，放到 data/public/siyuan-sireader/runtime/mupdf/'],
   ['tts', props.i18n.ttsRuntime || '离线朗读运行时（sherpa-onnx）', 'runtime/sherpa-onnx/', props.i18n.ttsRuntimeDesc || '首次使用会自动下载；下载失败时点右侧按钮下载，放到 data/public/siyuan-sireader/runtime/sherpa-onnx/'],
 ].map(([key, text, folder, hint]) => {
   const state = runtimeState.value[key]
