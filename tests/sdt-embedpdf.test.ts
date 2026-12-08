@@ -163,4 +163,39 @@ describe('EmbedPDF 文本与几何抽取 (fromEmbedPdf)', () => {
     const mergedText = doc.content[0].content!.map((c: any) => c.text).join('')
     expect(mergedText).toBe('这是一句很长的中文句子，在扫描页中不应该被截断而且跨到下一页时也要自然衔接成一个完整段落。')
   })
+
+  it('双字体混排（中英文/数字分属不同 run 且含换行符）正确合并同行，且非 0 起始批次可反查高亮位置', () => {
+    // 模拟内嵌 OCR 层：中文和英文/数字分别在不同 run，中间夹杂 \n 且基线略有偏移
+    const rawText = '2002\n月——2003\nCSCC\nFellow,'
+    const snapshot: EmbedPdfTextSnapshot = { text: rawText, charCount: rawText.length }
+    const mkGlyphs = (startX: number, y: number, h: number, count: number, step = 10) =>
+      Array.from({ length: count }, (_, i) => ({
+        loose: { x: startX + i * step, y, width: step, height: h },
+      }))
+    const layout: EmbedPdfTextLayout = {
+      charCount: rawText.length,
+      runs: [
+        { rect: { x: 72, y: 121, width: 32, height: 11 }, start: 0, fontSize: 11, glyphs: mkGlyphs(72, 121, 11, 4, 8) },
+        { rect: { x: 108, y: 120, width: 70, height: 12 }, start: 5, fontSize: 12, glyphs: mkGlyphs(108, 120, 12, 7, 10) },
+        { rect: { x: 184, y: 121, width: 32, height: 11 }, start: 13, fontSize: 11, glyphs: mkGlyphs(184, 121, 11, 4, 8) },
+        { rect: { x: 222, y: 121, width: 56, height: 11 }, start: 18, fontSize: 11, glyphs: mkGlyphs(222, 121, 11, 7, 8) },
+      ],
+    }
+
+    const page3: EmbedPdfPageInfo = { ...page0, index: 3 }
+    const pageInput = extractEmbedPdfPage(page3, snapshot, layout)
+    // 必须合并为同一视觉行，而不是拆成 4 行
+    expect(pageInput.lines).toHaveLength(1)
+    const doc = buildSDT([pageInput])
+    const lineText = (doc.content[0].content![0] as any).text as string
+    expect(lineText).toContain('2002')
+    expect(lineText).toContain('月——2003')
+    expect(lineText).toContain('CSCC Fellow,')
+
+    // 非 0 起始的局部批次（pageIndex = 3），sourceToSDTPosition 必须能按 pageIndex 命中
+    const mapper = new PDFPositionMapper(doc)
+    const hit = mapper.sourceToSDTPosition({ pageIndex: 3, rects: [[72, 121, 104, 132]] })
+    expect(hit).not.toBeNull()
+    expect(hit!.start[0]).toBe(0)
+  })
 })

@@ -405,6 +405,7 @@ export function assembleSDT(pages: readonly BuiltSdtPage[], options: { title?: s
     const startBlock = content.length
     if (!page.blocks.length) {
       catalogPages.push({
+        pageIndex: page.pageIndex,
         viewRect: page.viewRect,
         rotation: page.rotation,
         userUnit: page.userUnit,
@@ -439,6 +440,7 @@ export function assembleSDT(pages: readonly BuiltSdtPage[], options: { title?: s
     const lastBlock = content.length - 1
     const lastText = (content[lastBlock]?.content?.[0] as TextNode | undefined)?.text || ''
     catalogPages.push({
+      pageIndex: page.pageIndex,
       viewRect: page.viewRect,
       rotation: page.rotation,
       userUnit: page.userUnit,

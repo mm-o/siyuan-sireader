@@ -146,56 +146,117 @@ export function isScannedTextSnapshot(snapshot: EmbedPdfTextSnapshot | null | un
 }
 
 function groupCharsIntoLines(chars: SdtCharInput[], pageWidth: number): SdtLineInput[] {
-  if (!chars.length) return []
-
-  interface RawLine { top: number; bottom: number; left: number; right: number; chars: SdtCharInput[] }
-  const lines: RawLine[] = []
-  let current: RawLine | null = null
-
-  const flush = () => {
-    if (current && current.chars.length) lines.push(current)
-    current = null
-  }
-
-  for (const ch of chars) {
-    if (ch.char === '\n' || ch.char === '\r') {
-      flush()
-      continue
-    }
+  const valid = chars.filter((ch) => {
+    if (!ch.char || ch.char === '\n' || ch.char === '\r') return false
     const [x0, y0, x1, y1] = ch.quad
-    const h = Math.max(1, y1 - y0)
+    return x1 > x0 && y1 > y0
+  })
+  if (!valid.length) return []
 
-    if (!current) {
-      current = { top: y0, bottom: y1, left: x0, right: x1, chars: [ch] }
-      continue
+  // Group glyphs by visual row (handles embedded-OCR PDFs where CJK & Latin/digit runs
+  // arrive in separate font runs, out of X-order, or with stray \n between runs).
+  const sorted = [...valid].sort((a, b) => a.quad[1] - b.quad[1] || a.quad[0] - b.quad[0])
+  interface VisualRow { top: number; bottom: number; midY: number; avgH: number; chars: SdtCharInput[] }
+  const rows: VisualRow[] = []
+
+  for (const ch of sorted) {
+    const [, y0, , y1] = ch.quad
+    const h = Math.max(1, y1 - y0)
+    const midY = (y0 + y1) / 2
+
+    let best: VisualRow | null = null
+    let bestScore = -1
+    for (let ri = rows.length - 1; ri >= 0; ri--) {
+      const row = rows[ri]
+      if (y0 > row.bottom + Math.max(h, row.avgH) * 0.7) break
+      const overlapY = Math.min(row.bottom, y1) - Math.max(row.top, y0)
+      const minH = Math.max(1, Math.min(row.bottom - row.top, h))
+      const centerDist = Math.abs(midY - row.midY)
+      const maxH = Math.max(row.avgH, h)
+      if (overlapY >= minH * 0.3 || centerDist <= maxH * 0.45) {
+        const score = overlapY - centerDist * 0.5
+        if (score > bestScore) {
+          bestScore = score
+          best = row
+        }
+      }
     }
 
-    const overlapY = Math.min(current.bottom, y1) - Math.max(current.top, y0)
-    const minH = Math.max(1, Math.min(current.bottom - current.top, h))
-    const sameRow = overlapY >= minH * 0.4
-    const gapX = x0 - current.right
-    const sameColumn = gapX < Math.max(h * 2.8, pageWidth * 0.06) && x0 >= current.left - h * 1.5
-
-    if (sameRow && sameColumn) {
-      if (gapX > h * 0.25 && !/\s$/.test(current.chars[current.chars.length - 1].char) && !/^\s/.test(ch.char)) {
-        current.chars.push({ char: ' ', quad: [current.right, current.top, x0, current.bottom], fontSize: ch.fontSize })
-      }
-      current.chars.push(ch)
-      current.top = Math.min(current.top, y0)
-      current.bottom = Math.max(current.bottom, y1)
-      current.left = Math.min(current.left, x0)
-      current.right = Math.max(current.right, x1)
+    if (best) {
+      best.chars.push(ch)
+      best.top = Math.min(best.top, y0)
+      best.bottom = Math.max(best.bottom, y1)
+      best.avgH = (best.avgH * (best.chars.length - 1) + h) / best.chars.length
+      best.midY = (best.top + best.bottom) / 2
     }
     else {
-      flush()
-      current = { top: y0, bottom: y1, left: x0, right: x1, chars: [ch] }
+      rows.push({ top: y0, bottom: y1, midY, avgH: h, chars: [ch] })
     }
   }
-  flush()
+
+  // Within each visual row, sort left-to-right and split only on true column gutters.
+  const lines: SdtLineInput[] = []
+  for (const row of rows) {
+    row.chars.sort((a, b) => a.quad[0] - b.quad[0])
+    let seg: SdtCharInput[] = []
+    let segLeft = 0
+    let segRight = 0
+    let segTop = 0
+    let segBottom = 0
+
+    const flushSeg = () => {
+      if (!seg.length || !seg.some(c => c.char.trim().length > 0)) {
+        seg = []
+        return
+      }
+      lines.push({
+        rect: [round(segLeft), round(segTop), round(segRight), round(segBottom)],
+        chars: seg,
+      })
+      seg = []
+    }
+
+    for (const ch of row.chars) {
+      const [x0, y0, x1, y1] = ch.quad
+      const h = Math.max(1, y1 - y0)
+      if (!seg.length) {
+        seg = [ch]
+        segLeft = x0
+        segRight = x1
+        segTop = y0
+        segBottom = y1
+        continue
+      }
+      const gapX = x0 - segRight
+      const colGutter = Math.max(row.avgH * 3.5, pageWidth * 0.08)
+      if (gapX > colGutter) {
+        flushSeg()
+        seg = [ch]
+        segLeft = x0
+        segRight = x1
+        segTop = y0
+        segBottom = y1
+        continue
+      }
+      const prevChar = seg[seg.length - 1].char
+      if (
+        gapX > h * 0.25
+        && !/\s$/.test(prevChar)
+        && !/^\s/.test(ch.char)
+        && /[A-Za-z0-9.,;:!?()[\]]/.test(prevChar + ch.char)
+      ) {
+        seg.push({ char: ' ', quad: [round(segRight), round(segTop), round(x0), round(segBottom)], fontSize: ch.fontSize })
+      }
+      seg.push(ch)
+      segLeft = Math.min(segLeft, x0)
+      segRight = Math.max(segRight, x1)
+      segTop = Math.min(segTop, y0)
+      segBottom = Math.max(segBottom, y1)
+    }
+    flushSeg()
+  }
 
   return lines
-    .filter(l => l.chars.some(c => c.char.trim().length > 0))
-    .map(l => ({ rect: [round(l.left), round(l.top), round(l.right), round(l.bottom)], chars: l.chars }))
 }
 
 /** Convert EmbedPDF `PageTextSnapshot` + `TextLayout` into `SdtPageInput` (native page space). */

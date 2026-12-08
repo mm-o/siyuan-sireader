@@ -191,7 +191,9 @@ export class PDFPositionMapper implements SDTPositionMapper {
     let end: number[] | null = null
 
     for (const { pageIndex, rects } of targets) {
-      const contentRange = this._structure.catalog.pages[pageIndex]?.contentRange
+      const pageEntry = this._structure.catalog.pages.find(p => p.pageIndex === pageIndex)
+        ?? this._structure.catalog.pages[pageIndex]
+      const contentRange = pageEntry?.contentRange
       if (!contentRange) continue
 
       // Page content ranges can start/end mid-block when a block spans pages.

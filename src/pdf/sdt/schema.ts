@@ -49,6 +49,8 @@ export interface ContentBlockNode {
 }
 
 export interface PageCatalogEntry {
+  /** Original 0-based PDF page index (preserved when assembling partial page batches). */
+  pageIndex?: number
   /** `[x0, y0, x1, y1]` in PDF points. */
   viewRect: number[]
   rotation: number

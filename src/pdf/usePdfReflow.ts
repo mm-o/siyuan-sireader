@@ -42,6 +42,7 @@ export interface PdfReflowContext {
   getFontSize: () => number
   getThemePalette: () => { bg: string; fg: string }
   annotationId: (annotation: any) => string
+  getAnnotationText?: (id: string) => string
   onFailure: (error: unknown) => void
 }
 
@@ -131,16 +132,40 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       const srcPageIdx = viewer.documents.getPageIndex(item.ref?.page, sourceDocId)
       if (srcPageIdx < fromSourcePage || srcPageIdx > toSourcePage) continue
       const pos = embedPdfAnnotationToPdfPosition(item, srcPageIdx)
-      if (!pos) continue
-      const sdtPos = mapper.sourceToSDTPosition(pos)
-      if (!sdtPos) continue
+      const sdtPos = pos ? mapper.sourceToSDTPosition(pos) : null
+      const itemId = ctx.annotationId(item)
+      const fallbackText = !sdtPos ? (ctx.getAnnotationText?.(itemId) || '').replace(/\s+/g, '') : ''
 
       for (let rp = reflowStartIdx; rp <= reflowEndIdx; rp++) {
-        const rects = mapSdtRangeToReflowRects(layoutPages[rp], sdtPos.start, sdtPos.end)
+        let rects = sdtPos ? mapSdtRangeToReflowRects(layoutPages[rp], sdtPos.start, sdtPos.end) : []
+        // Fallback for scanned/offset highlights: match annotation text on lines belonging to `srcPageIdx`
+        if (!rects.length && fallbackText.length >= 2) {
+          const pageLines = layoutPages[rp]?.lines || []
+          for (const line of pageLines) {
+            if (line.sourcePageIndex !== srcPageIdx) continue
+            const compact = line.text.replace(/\s+/g, '')
+            const hit = compact.indexOf(fallbackText)
+            if (hit < 0) continue
+            let nonWs = 0
+            let sIdx = -1
+            let eIdx = -1
+            for (let ci = 0; ci < line.text.length; ci++) {
+              if (/\s/.test(line.text[ci])) continue
+              if (nonWs === hit) sIdx = ci
+              nonWs++
+              if (nonWs === hit + fallbackText.length) { eIdx = ci + 1; break }
+            }
+            if (sIdx >= 0 && eIdx > sIdx) {
+              const x0 = line.charXs[sIdx] ?? line.x
+              const x1 = line.charXs[eIdx] ?? (line.x + line.width)
+              if (x1 > x0) rects.push([x0, line.yTop, x1, line.yTop + line.height])
+            }
+          }
+        }
         if (!rects.length) continue
         const targetPage = refPages[rp]
         if (!targetPage?.ref) continue
-        const nm = `sireader-proj:${ctx.annotationId(item)}:${rp}`
+        const nm = `sireader-proj:${itemId}:${rp}`
         projectedReflowIds.add(nm)
         try {
           await refAnnot.create(targetPage.ref, {
