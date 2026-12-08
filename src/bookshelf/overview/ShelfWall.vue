@@ -335,7 +335,7 @@ const handleMove = (chunkIndex: number, event: MouseEvent) => {
   if (byCover) return setFocus(chunkIndex, byCover.index)
 
   // 3) 兜底：按列归属
-  setFocus(chunkIndex, clamp(Math.floor((x - g.left) / g.pitch), 0, chunk.length - 1))
+  setFocus(chunkIndex, clamp(Math.floor((x - g.left) / g.pitch), 0, row.length - 1))
 }
 const onVolMenu = (chunkIndex: number, v: any, event: MouseEvent) => {
   const chunk = chunks.value[chunkIndex]

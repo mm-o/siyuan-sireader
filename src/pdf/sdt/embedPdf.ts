@@ -27,26 +27,28 @@ export function sireaderDocPlugin() {
     id: 'sireader-doc',
     token: SIREADER_DOC_TOKEN,
     scope: 'document' as const,
-    create(ctx: any): SireaderDocCapability {
+    create(ctx: any): { api: SireaderDocCapability } {
       return {
-        async listPages() {
-          return await ctx.doc.pages.list()
-        },
-        async extractPageText(pageRef: any) {
-          const page = ctx.doc.page(pageRef)
-          const [text, layout] = await Promise.all([page.text.get(), page.text.layout()])
-          return { text, layout }
-        },
-        async renderPageImage(pageRef: any, options = {}) {
-          const viewport = options.width
-            ? { kind: 'width' as const, width: Math.max(1, Math.round(options.width)) }
-            : { kind: 'scale' as const, scale: 1.5 }
-          const image = await ctx.doc.page(pageRef).render.image({
-            viewport,
-            ...(options.rect ? { rect: options.rect } : {}),
-            includeAnnotations: options.includeAnnotations ?? false,
-          })
-          return await image.blob()
+        api: {
+          async listPages() {
+            return await ctx.doc.pages.list()
+          },
+          async extractPageText(pageRef: any) {
+            const page = ctx.doc.page(pageRef)
+            const [text, layout] = await Promise.all([page.text.get(), page.text.layout()])
+            return { text, layout }
+          },
+          async renderPageImage(pageRef: any, options = {}) {
+            const viewport = options.width
+              ? { kind: 'width' as const, width: Math.max(1, Math.round(options.width)) }
+              : { kind: 'scale' as const, scale: 1.5 }
+            const image = await ctx.doc.page(pageRef).render.image({
+              viewport,
+              ...(options.rect ? { rect: options.rect } : {}),
+              includeAnnotations: options.includeAnnotations ?? false,
+            })
+            return await image.blob()
+          },
         },
       }
     },

@@ -46,6 +46,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   const readerRef = ref<{ scrollToPage?: (page: number) => void } | null>(null)
 
   let cachedDocId = ''
+  let wantOpen = false
   let abortCtrl: AbortController | null = null
   let stageObserver: ResizeObserver | null = null
   let stageUnsub: (() => void) | null = null
@@ -118,6 +119,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   }
 
   const close = (pageIndex?: number) => {
+    wantOpen = false
     active.value = false
     unbindStageTracking()
     if (typeof pageIndex === 'number' && pageIndex >= 0) {
@@ -162,6 +164,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   const reset = () => {
     abortCtrl?.abort()
     abortCtrl = null
+    wantOpen = false
     active.value = false
     doc.value = null
     cachedDocId = ''
@@ -180,6 +183,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       ctx.onFailure(new Error('EmbedPDF 文档插件未就绪'))
       return
     }
+    wantOpen = true
     const startPage = ctx.scoped('stage')?.getCurrentPageIndex?.() || 0
     const docId = ctx.getDocumentId()
     initialPage.value = startPage
@@ -207,7 +211,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
             if (controller.signal.aborted) return
             doc.value = nextDoc
             progress.value = nextProgress
-            if (!active.value && (nextDoc.content.length > 0 || nextProgress.stage === 'ready')) {
+            if (wantOpen && !active.value && (nextDoc.content.length > 0 || nextProgress.stage === 'ready')) {
               active.value = true
               ctx.setStatus('')
               bindStageTracking()

@@ -487,6 +487,13 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       return true
     }),
   ].filter(Boolean)
+  // 键盘选择（shift+方向键）不触发选区事件，靠这两个原生监听兜底。
+  document.addEventListener('pointerup', rememberSelection, true)
+  document.addEventListener('keyup', rememberSelection, true)
+  subscriptions.push(
+    () => document.removeEventListener('pointerup', rememberSelection, true),
+    () => document.removeEventListener('keyup', rememberSelection, true),
+  )
   detachDocument = () => {
     copyNextSnapshot = false
     clearHover()
@@ -816,14 +823,9 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
       }
       const sidebarWatcher = new MutationObserver(syncSidebar)
       sidebarWatcher.observe(shadow, { childList: true, subtree: true })
-      // 键盘选择（shift+方向键）不触发选区事件，靠这两个原生监听兜底。
-      document.addEventListener('pointerup', rememberSelection, true)
-      document.addEventListener('keyup', rememberSelection, true)
       onCleanup(() => {
         sidebarWatcher.disconnect()
         cancelAnimationFrame(sidebarScan)
-        document.removeEventListener('pointerup', rememberSelection, true)
-        document.removeEventListener('keyup', rememberSelection, true)
         shadow.removeEventListener('keydown', guardIme, true)
       })
     }
