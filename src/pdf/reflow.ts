@@ -73,6 +73,69 @@ export interface SdtBuildCallbacks {
 }
 
 /**
+ * Extract a contiguous page range `[from, to]` from EmbedPDF's live `DocumentHandle`
+ * (via `sireaderDoc`), automatically falling back to SiYuan Note OCR for scanned pages.
+ */
+export async function extractEmbedPdfPageRange(
+  docPlugin: SireaderDocCapability,
+  rawPages: EmbedPdfPageInfo[],
+  from: number,
+  to: number,
+  signal: AbortSignal,
+  onProgress?: (info: { pageIndex: number; done: number; total: number; stage: 'extracting' | 'ocr' }) => void,
+  onError?: (pageIndex: number, error: unknown) => void,
+): Promise<{ pages: BuiltSdtPage[]; ocrPages: number }> {
+  const start = Math.max(0, from)
+  const end = Math.min(rawPages.length - 1, to)
+  const total = Math.max(0, end - start + 1)
+  const pages: BuiltSdtPage[] = []
+  let done = 0
+  let ocrPages = 0
+
+  for (let idx = start; idx <= end; idx++) {
+    signal.throwIfAborted()
+    const pageInfo = rawPages[idx]
+    let built: BuiltSdtPage = {
+      pageIndex: pageInfo.index,
+      viewRect: [0, 0, pageInfo.size.width, pageInfo.size.height],
+      rotation: pageInfo.rotation || 0,
+      userUnit: pageInfo.userUnit || 1,
+      label: pageInfo.label ?? String(pageInfo.index + 1),
+      blocks: [],
+    }
+    try {
+      onProgress?.({ pageIndex: idx, done, total, stage: 'extracting' })
+      const { text, layout } = await docPlugin.extractPageText(pageInfo.ref)
+      signal.throwIfAborted()
+      if (isScannedTextSnapshot(text)) {
+        ocrPages++
+        onProgress?.({ pageIndex: idx, done, total, stage: 'ocr' })
+        const longEdge = Math.max(pageInfo.size.width, pageInfo.size.height)
+        const scale = Math.min(1.8, 1400 / Math.max(1, longEdge))
+        const blob = await docPlugin.renderPageImage(pageInfo.ref, {
+          width: Math.max(1, Math.round(pageInfo.size.width * scale)),
+          includeAnnotations: false,
+        })
+        signal.throwIfAborted()
+        const { result, image } = await recognizePdfPage(blob, signal)
+        built = buildSdtPage(extractSiyuanOcrPage(pageInfo, result, image), { label: pageInfo.label ?? undefined })
+      }
+      else {
+        built = buildSdtPage(extractEmbedPdfPage(pageInfo, text, layout), { label: pageInfo.label ?? undefined })
+      }
+    }
+    catch (error) {
+      if (signal.aborted) throw error
+      onError?.(idx, error)
+    }
+    pages.push(built)
+    done++
+  }
+
+  return { pages, ocrPages }
+}
+
+/**
  * Incrementally extract pages directly from EmbedPDF's live `DocumentHandle` (via `sireaderDoc`),
  * automatically falling back to SiYuan Note OCR for scanned pages.
  *
