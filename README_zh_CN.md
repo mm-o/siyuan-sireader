@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,27 @@
 ---
 
 ## 📝 最新更新
+
+## v3.1.0 (2026-12-08)
+
+### 新增
+
+- **EmbedPDF 原生 PDF 文字重排引擎**：彻底移除 MuPDF WASM 与 `scribe-layout`，改为零补丁接入 EmbedPDF 3.6 文档插件直接提取原文与坐标，扫描/图片页自动走思源内置 OCR 识别，并即时生成标准重排 PDF 直接在 EmbedPDF 中原生渲染——顶栏高亮、下划线、便签、墨迹、搜索、缩放等全部原生功能 100% 可用。
+- **大文件按需翻页就地续排**：阅读大体积 PDF 时仅提取当前页前后窗口秒开重排；翻到窗口边缘时自动并行提取下一批页面（含扫描页 OCR 兜底）并通过 EmbedPDF 原生 `pageEdit.insertFromBytes` 就地无缝追加/前插页面，不重开文档、不丢状态，并按书缓存已提取/已 OCR 页面，往返跳转 0 延迟。
+- **导出/保存完整重排 PDF**：重排模式下点击 EmbedPDF 左上角文档菜单的「导出重排 PDF」，可将整本重排后的 PDF（含扫描版 OCR 结果与可选词隐形文字层）直接保存为独立 PDF 文件，方便图片类 PDF 一次重排后长期阅读。
+
+### 优化
+
+- **借鉴 Zotero 的段落续行与双字体视觉行归并**：重构字形与 OCR 框的视觉行合并算法，解决中英文/数字混排及内嵌 OCR 层的错误断行；改用右边界余量、首行/悬挂缩进、居中标题与跨页未完结段落拼接规则，显著减少句中截断。
+- **重排与原书标注全链路双向对齐**：重排期间侧边栏始终完整显示原书全部标注；点击侧边栏标注保持在重排模式内精准滚入视口偏上位置；重排内新增、修改、删除或侧边栏改色/删除标注均双向实时同步，并精确映射回原 PDF 坐标与选中文本。
+- **阅读字号密度与渲染提速**：重排页面采用 `595×842pt` 舒适书页比例与 `2.25x` 高清渲染，复用单画布 + 原生二进制 `toBlob` + 模块级字宽缓存，降低内存占用与续排耗时。
+- **代码架构重构与包体瘦身**：按领域重组 `src/`（`pdf/`、`epub/`、`tts/`、`marks/`、`bookshelf/`、`online/`、`weread/`），清理 14.8 MB 未使用的 `sherpa-onnx.wasm` 及冗余桥接/设置项，大幅减小安装包体积。
+
+### 修复
+
+- 修复书架总览页 3D 书脊墙鼠标移动时偶发 `ReferenceError: chunk is not defined` 的问题。
+- 修复 PDF 打开时 `rememberSelection is not defined` 报错及重排后台提取完成时误重开重排层的竞态问题。
+- 修复重排页内标注同步回原 PDF 后坐标错位、侧边栏显示为「标注」而非选中文本、以及侧边栏删除后重排页未同步移除的问题。
 
 ## v3.0.0 (2026-12-07)
 

@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,27 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.1.0 (2026-12-08)
+
+### Added
+
+- **EmbedPDF-native PDF text reflow engine**: completely removed MuPDF WASM and `scribe-layout`. Text and geometry are extracted directly through a zero-patch EmbedPDF 3.6 document plugin with automatic SiYuan OCR fallback for scanned/image pages, then rendered as a genuine PDF stream directly inside EmbedPDF — keeping 100% of native highlights, underlines, notes, ink, search, and zoom tools working out of the box.
+- **On-demand in-place paging for large PDFs**: opens reflow instantly around the current page window and seamlessly appends/prepends new batches in-place via EmbedPDF's native `pageEdit.insertFromBytes` as you scroll, with per-book caching of extracted/OCR'd pages for instant revisits.
+- **Export/save complete reflowed PDF**: click "Export reflowed PDF" in EmbedPDF's document menu while in reflow mode to save the full reflowed book (including OCR results and a searchable/selectable invisible text layer) as a standalone PDF file.
+
+### Improved
+
+- **Zotero-inspired paragraph continuation & visual-row glyph merging**: unified visual-row grouping for mixed CJK/Latin font runs and OCR boxes, plus right-margin slack, indent/hanging-indent detection, centered-heading detection, and cross-page unfinished paragraph merging to eliminate mid-sentence breaks.
+- **Full bidirectional annotation sync between reflow & original PDF**: sidebar marks always stay bound to the original book during reflow; clicking any sidebar mark stays inside reflow mode and reveals the exact projected highlight; creating, updating, or deleting annotations syncs bidirectionally with exact original PDF coordinates and selected text.
+- **Typography density & rendering performance**: refined reflow pages to `595×842pt` proportions with `2.25x` HiDPI rendering, single-canvas reuse, binary `toBlob` encoding, and shared width measurement caching.
+- **Feature-first architecture & bundle diet**: reorganized `src/` by domain (`pdf/`, `epub/`, `tts/`, `marks/`, `bookshelf/`, `online/`, `weread/`), removed 14.8 MB of unused `sherpa-onnx.wasm`, and cleaned up obsolete MuPDF runtime settings.
+
+### Fixed
+
+- Fixed `ReferenceError: chunk is not defined` on mousemove over the Overview 3D shelf wall.
+- Fixed `ReferenceError: rememberSelection is not defined` on PDF open and a background extraction race condition on early reflow close.
+- Fixed reflow-created annotations showing generic "Annotation" text in the sidebar, landing at mismatched coordinates on exit, and not removing from the live reflow view when deleted in the sidebar.
 
 ## v3.0.0 (2026-12-07)
 
