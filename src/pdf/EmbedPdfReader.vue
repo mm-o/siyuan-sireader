@@ -281,7 +281,17 @@ const annotationActions = {
       if (updates.custom) await changeMetadata(annotation, updates.custom)
       return
     }
-    try { await marksAnnotation().update(annotation.ref, patch) }
+    try {
+      await marksAnnotation().update(annotation.ref, patch)
+      if (sdtReflow.isReflowDoc()) {
+        await sdtReflow.mirrorFromSource('update', id, patch)
+        const key = sourceKey()
+        const updated = annotationById(id)
+        const updatedRecord = updated && recordOf(updated, marksDocId())
+        if (key && updatedRecord) await upsertEmbedPdfAnnotation(key, { annotation: updatedRecord })
+        window.dispatchEvent(new Event('sireader:marks-updated'))
+      }
+    }
     catch (error) { metadata.set(id, previous); throw error }
   },
   async delete(id: string) {
@@ -290,6 +300,7 @@ const annotationActions = {
     if (annotation) {
       await marksAnnotation().delete(annotation.ref)
       if (sdtReflow.isReflowDoc()) {
+        await sdtReflow.mirrorFromSource('delete', id)
         const key = sourceKey()
         if (key) await deleteEmbedPdfAnnotation(key, id)
         window.dispatchEvent(new Event('sireader:marks-updated'))

@@ -72,10 +72,8 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   let windowEnd = -1
   let pageMap: number[] = []
   let layoutPages: ReflowLayoutPage[] = []
-  /** Map reflow annotation id -> projected original PDF annotation id(s) for updates/deletes. */
-  const syncedSourceIds = new Map<string, string[]>()
-  /** Reflow annotation ids created by forward-projecting existing source highlights (skip echoing back). */
-  const projectedReflowIds = new Set<string>()
+  /** Reflow annotation ids currently being projected/mirrored programmatically (skip echo back). */
+  const silentReflowIds = new Set<string>()
   let busy = false
 
   const isReflowDoc = (id?: string) => !!reflowDocId && (id || ctx.getDocumentId()) === reflowDocId
@@ -171,7 +169,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         const targetPage = refPages[rp]
         if (!targetPage?.ref) continue
         const nm = `sireader-proj:${itemId}:${rp}`
-        projectedReflowIds.add(nm)
+        silentReflowIds.add(nm)
         try {
           await refAnnot.create(targetPage.ref, {
             subtype: item.subtype,
@@ -181,6 +179,32 @@ export function usePdfReflow(ctx: PdfReflowContext) {
           })
         }
         catch { /* ignore duplicate/readonly */ }
+      }
+    }
+  }
+
+  /** Mirror a sidebar delete/update on `sourceDocId` directly onto matching annotations in `reflowDocId`. */
+  const mirrorFromSource = async (type: 'update' | 'delete', srcId: string, patch?: Record<string, any>) => {
+    if (!active.value || !reflowDocId) return
+    const refAnnot = ctx.getViewer()?.forDocument(reflowDocId).tryGet('annotation')
+    if (!refAnnot) return
+    const projPrefix = `sireader-proj:${srcId}:`
+    const matches = (refAnnot.list?.() || []).filter((a: any) => {
+      const nm = ctx.annotationId(a)
+      return nm.startsWith(projPrefix) || srcId === `sireader-reflow:${nm}` || srcId.startsWith(`sireader-reflow:${nm}:`)
+    })
+    for (const item of matches) {
+      const nm = ctx.annotationId(item)
+      silentReflowIds.add(nm)
+      try {
+        if (type === 'delete') await refAnnot.delete(item.ref).catch(() => {})
+        else if (patch && Object.keys(patch).length) await refAnnot.update(item.ref, patch).catch(() => {})
+      }
+      finally {
+        // Keep projected ids suppressed; release user-created reflow ids after programmatic op
+        if (!nm.startsWith('sireader-proj:')) {
+          setTimeout(() => silentReflowIds.delete(nm), 0)
+        }
       }
     }
   }
@@ -196,14 +220,13 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     storageKey: string,
     onPersisted?: (event: any) => void,
   ) => {
-    if (!record?.id || projectedReflowIds.has(record.id)) return
+    if (!record?.id || silentReflowIds.has(record.id)) return
     const viewer = ctx.getViewer()
     const srcAnnot = viewer && sourceDocId ? viewer.forDocument(sourceDocId).tryGet('annotation') : null
     const srcPages = viewer && sourceDocId ? viewer.documents.listPages(sourceDocId) || [] : []
 
     if (type === 'delete') {
-      const targetIds = syncedSourceIds.get(record.id) || [`sireader-reflow:${record.id}`]
-      syncedSourceIds.delete(record.id)
+      const targetIds = [`sireader-reflow:${record.id}`, `sireader-reflow:${record.id}:next`]
       for (const srcId of targetIds) {
         if (storageKey) {
           await deleteEmbedPdfAnnotation(storageKey, srcId, () => onPersisted?.({
@@ -281,10 +304,8 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       size: { width: Math.max(1, r[2] - r[0]), height: Math.max(1, r[3] - r[1]) },
     })
 
-    const createdIds: string[] = []
     for (const target of targets) {
       const srcId = `sireader-reflow:${record.id}${target.suffix}`
-      createdIds.push(srcId)
       const quadPoints = target.rects?.length ? pdfPositionToEmbedPdfQuads(target.rects) : undefined
       const segmentRects = target.rects?.length ? target.rects.map(toRecordBox) : undefined
       const boundingRect = target.rects?.length
@@ -343,7 +364,6 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         }
       }
     }
-    syncedSourceIds.set(record.id, createdIds)
   }
 
   /**
@@ -522,7 +542,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     windowEnd = to
     pageMap = batch.pageMap
     layoutPages = batch.pages
-    projectedReflowIds.clear()
+    silentReflowIds.clear()
     reflowDocId = nextId
     active.value = true
 
@@ -603,8 +623,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
 
     busy = true
     sourceDocId = docId
-    syncedSourceIds.clear()
-    projectedReflowIds.clear()
+    silentReflowIds.clear()
 
     try {
       await ctx.flush()
@@ -634,8 +653,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     windowEnd = -1
     pageMap = []
     layoutPages = []
-    syncedSourceIds.clear()
-    projectedReflowIds.clear()
+    silentReflowIds.clear()
     busy = false
   }
 
@@ -647,6 +665,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     sourcePageOf,
     reflowPageOf,
     totalSourcePages,
+    mirrorFromSource,
     syncAnnotationToSource,
     maybeExtend,
     jumpToSourcePage,
