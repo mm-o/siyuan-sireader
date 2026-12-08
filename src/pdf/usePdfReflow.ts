@@ -6,8 +6,8 @@ import {
   flattenSdtBlock,
   mapReflowRectsToSdtRange,
   mapSdtRangeToReflowRects,
-  type ReflowBlockInput,
   type ReflowLayoutPage,
+  type ReflowPdfBatch,
   type ReflowPdfOptions,
 } from './pdfBuilder'
 import { extractEmbedPdfPageRange } from './reflow'
@@ -48,15 +48,15 @@ export interface PdfReflowContext {
 /**
  * EmbedPDF-native reflow PDF controller (zero MuPDF, zero DOM overlay).
  *
- * - Extracts text/layout on demand from the live source PDF via `sireaderDoc`
- *   (with automatic SiYuan OCR fallback for scanned pages).
- * - Renders reflowed pages into a genuine PDF byte stream (`pdfBuilder.ts`)
- *   and opens it directly in EmbedPDF so 100% of native EmbedPDF tools
- *   (annotations, search, zoom, ink, stamps, export) work out of the box.
- * - Uses EmbedPDF 3.6's native `pageEdit.insertFromBytes` to append/prepend
- *   new reflowed pages IN-PLACE as the user scrolls through large PDFs.
- * - Projects annotations bidirectionally between the reflow PDF and the
- *   original PDF using exact SDT character coordinates (`PDFPositionMapper`).
+ * Pipeline (minimal steps, O(batchSize) per window):
+ * 1. Parallel text/layout extraction from live `sourceDocId` via `sireaderDoc`
+ *    (sequential SiYuan OCR fallback only for scanned pages).
+ * 2. Assemble an immutable batch-scoped `SDTDocument` for ONLY the new pages
+ *    (zero full-book re-assembly, immutable `blockIndex` across prepends/appends).
+ * 3. Lay out & encode the batch into crisp PDF bytes via `pdfBuilder.ts`
+ *    (reused canvas + native binary `toBlob` + Identity-H/ToUnicode invisible text layer).
+ * 4. Open directly in EmbedPDF or insert in-place via `pageEdit.insertFromBytes`.
+ * 5. Bidirectionally sync annotations between reflow pages and original PDF coordinates.
  */
 export function usePdfReflow(ctx: PdfReflowContext) {
   const active = ref(false)
@@ -64,8 +64,6 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   let sourceDocId = ''
   let reflowDocId = ''
   let rawPages: EmbedPdfPageInfo[] = []
-  let builtBySourcePage = new Map<number, BuiltSdtPage>()
-  let currentSdt: SDTDocument | null = null
   let windowStart = 0
   let windowEnd = -1
   let pageMap: number[] = []
@@ -84,62 +82,53 @@ export function usePdfReflow(ctx: PdfReflowContext) {
 
   const reflowOptions = (): ReflowPdfOptions => {
     const palette = ctx.getThemePalette()
-    const baseSize = Math.max(11, Math.min(24, Math.round((ctx.getFontSize() || 17) * 0.82)))
+    // Standard A4-proportioned width (595pt) with comfortable ~11pt body font (~45 CJK chars/line)
+    // so EmbedPDF's fit-width displays crisp book-like text (~16-17px on desktop, not giant text).
+    const baseSize = Math.max(9.5, Math.min(14, Math.round((ctx.getFontSize() || 17) * 0.65 * 2) / 2))
     return {
-      pageWidth: 460,
-      pageHeight: 720,
-      marginX: 34,
-      marginY: 36,
+      pageWidth: 595,
+      pageHeight: 842,
+      marginX: 44,
+      marginY: 42,
       fontSize: baseSize,
-      lineHeight: 1.65,
-      // Always render crisp Retina Canvas typography + invisible Identity-H/ToUnicode PDF text layer
-      // so both Desktop Electron and Web browsers show native OS CJK fonts with zero blank pages.
+      lineHeight: 1.62,
       useVectorCjk: false,
       backgroundColor: palette.bg,
       textColor: palette.fg,
     }
   }
 
-  /** Rebuild the unified `SDTDocument` across all extracted source pages and return flattened blocks for `[from..to]`. */
-  const assembleRangeBlocks = (from: number, to: number): ReflowBlockInput[] => {
-    const ordered: BuiltSdtPage[] = rawPages.map(p => builtBySourcePage.get(p.index) || {
-      pageIndex: p.index,
-      viewRect: [0, 0, p.size.width, p.size.height],
-      rotation: p.rotation || 0,
-      userUnit: p.userUnit || 1,
-      label: p.label ?? String(p.index + 1),
-      blocks: [],
-    })
-    currentSdt = assembleSDT(ordered, { title: ctx.getTitle() })
-    const items: ReflowBlockInput[] = []
-    for (let i = 0; i < currentSdt.content.length; i++) {
-      const flat = flattenSdtBlock(currentSdt.content[i], i, from)
-      if (flat.pageIndex >= from && flat.pageIndex <= to) {
-        items.push(flat)
-      }
-    }
-    return items
+  /** Build an immutable batch-scoped `SDTDocument` + PDF bytes for ONLY the extracted pages. */
+  const buildBatch = async (extracted: BuiltSdtPage[], from: number): Promise<{ batch: ReflowPdfBatch; sdt: SDTDocument }> => {
+    const sdt = assembleSDT(extracted, { title: ctx.getTitle() })
+    const items = sdt.content.map((block, i) => flattenSdtBlock(block, i, from))
+    const batch = await buildReflowPdfBatch(items, reflowOptions(), sdt)
+    return { batch, sdt }
   }
 
   /** Project existing highlights from the source PDF onto a slice of newly inserted reflow pages. */
   const projectSourceHighlightsToPages = async (
     reflowStartIdx: number,
     reflowEndIdx: number,
+    batchSdt: SDTDocument,
+    fromSourcePage: number,
+    toSourcePage: number,
     signal: AbortSignal,
   ) => {
     const viewer = ctx.getViewer()
-    if (!viewer || !sourceDocId || !reflowDocId || !currentSdt) return
+    if (!viewer || !sourceDocId || !reflowDocId) return
     const srcAnnot = viewer.forDocument(sourceDocId).tryGet('annotation')
     const refAnnot = viewer.forDocument(reflowDocId).tryGet('annotation')
     if (!srcAnnot || !refAnnot) return
 
-    const mapper = mapperFor(currentSdt)
+    const mapper = mapperFor(batchSdt)
     const refPages = viewer.documents.listPages(reflowDocId) || []
 
     for (const item of srcAnnot.list?.() || []) {
       if (signal.aborted) return
       if (!TEXT_ANNOT_SUBTYPES.has(item.subtype)) continue
       const srcPageIdx = viewer.documents.getPageIndex(item.ref?.page, sourceDocId)
+      if (srcPageIdx < fromSourcePage || srcPageIdx > toSourcePage) continue
       const pos = embedPdfAnnotationToPdfPosition(item, srcPageIdx)
       if (!pos) continue
       const sdtPos = mapper.sourceToSDTPosition(pos)
@@ -204,17 +193,13 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     const layoutPage = layoutPages[reflowPageIdx]
     const fallbackSourcePage = pageMap[reflowPageIdx] ?? 0
 
-    // Map text annotations back to exact original PDF coordinates via SDT + PDFPositionMapper
+    // Map text annotations back to exact original PDF coordinates via the page's immutable batch SDT
     let mappedPos: { pageIndex: number; rects: number[][]; nextPageRects?: number[][] } | null = null
-    if (TEXT_ANNOT_SUBTYPES.has(native?.subtype || record.subtype) && currentSdt && layoutPage) {
+    if (TEXT_ANNOT_SUBTYPES.has(native?.subtype || record.subtype) && layoutPage?.sdt) {
       const reflowPos = embedPdfAnnotationToPdfPosition(native || record, reflowPageIdx)
       const sdtRange = reflowPos ? mapReflowRectsToSdtRange(layoutPage, reflowPos.rects) : null
       if (sdtRange) {
-        const mapper = mapperFor(currentSdt)
-        mappedPos = mapper.sdtToSourcePosition({
-          start: sdtRange.start,
-          end: sdtRange.end,
-        })
+        mappedPos = mapperFor(layoutPage.sdt).sdtToSourcePosition(sdtRange)
       }
     }
 
@@ -253,7 +238,6 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         )
       }
 
-      // Mirror live onto background sourceDocId so exiting reflow shows it immediately
       if (srcAnnot && quadPoints && srcPages[target.pageIndex]?.ref) {
         const existing = (srcAnnot.list?.() || []).find((a: any) => ctx.annotationId(a) === srcId)
         if (!existing) {
@@ -300,17 +284,13 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         to,
         signal,
         ({ pageIndex, stage }) => {
-          const suffix = stage === 'ocr' ? ' · OCR 识别中…' : ''
-          ctx.setStatus(`${ctx.getLoadingLabel()} ${pageIndex + 1}/${rawPages.length}${suffix}`)
+          if (stage === 'ocr') ctx.setStatus(`${ctx.getLoadingLabel()} ${pageIndex + 1}/${rawPages.length} · OCR 识别中…`)
         },
         (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
       )
       signal.throwIfAborted()
-      for (const p of extracted) builtBySourcePage.set(p.pageIndex, p)
 
-      const blocks = assembleRangeBlocks(from, to)
-      const opts = await reflowOptions()
-      const batch = buildReflowPdfBatch(blocks, opts)
+      const { batch, sdt } = await buildBatch(extracted, from)
       signal.throwIfAborted()
 
       if (nearEnd) {
@@ -319,7 +299,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         pageMap = [...pageMap, ...batch.pageMap]
         layoutPages = [...layoutPages, ...batch.pages]
         windowEnd = to
-        void projectSourceHighlightsToPages(oldLen, layoutPages.length - 1, signal).catch(() => {})
+        void projectSourceHighlightsToPages(oldLen, layoutPages.length - 1, sdt, from, to, signal).catch(() => {})
       }
       else {
         const added = batch.pages.length
@@ -327,10 +307,9 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         pageMap = [...batch.pageMap, ...pageMap]
         layoutPages = [...batch.pages, ...layoutPages]
         windowStart = from
-        // Keep the user visually on the same page after prepending pages at the start
         const stage = viewer.forDocument(reflowDocId).tryGet('stage')
         stage?.goToPage?.(currentReflowPage + added, { behavior: 'instant' })
-        void projectSourceHighlightsToPages(0, added - 1, signal).catch(() => {})
+        void projectSourceHighlightsToPages(0, added - 1, sdt, from, to, signal).catch(() => {})
       }
     }
     catch (error) {
@@ -348,7 +327,6 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     const signal = ctx.getSignal()
     if (busy || !viewer || !signal) return
 
-    // Exit reflow -> return instantly to background sourceDocId at the mapped source page
     if (active.value && sourceDocId) {
       busy = true
       try {
@@ -373,7 +351,6 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       return
     }
 
-    // Enter reflow
     const docId = ctx.getInitialDocumentId() || ctx.getDocumentId()
     const srcDocPlugin: SireaderDocCapability | null = viewer.forDocument(docId).tryGet('sireaderDoc')
     if (!srcDocPlugin) {
@@ -383,7 +360,6 @@ export function usePdfReflow(ctx: PdfReflowContext) {
 
     busy = true
     sourceDocId = docId
-    builtBySourcePage = new Map()
     syncedSourceIds.clear()
     projectedReflowIds.clear()
 
@@ -422,11 +398,8 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
       )
       signal.throwIfAborted()
-      for (const p of extracted) builtBySourcePage.set(p.pageIndex, p)
 
-      const blocks = assembleRangeBlocks(from, to)
-      const opts = await reflowOptions()
-      const batch = buildReflowPdfBatch(blocks, opts)
+      const { batch, sdt } = await buildBatch(extracted, from)
       signal.throwIfAborted()
 
       pageMap = batch.pageMap
@@ -446,7 +419,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       const targetReflowPage = Math.max(0, pageMap.indexOf(startPage))
       viewer.forDocument(nextId).tryGet('stage')?.zoomTo?.({ mode: 'fit-width' })
       await ctx.attach(nextId, signal, targetReflowPage)
-      void projectSourceHighlightsToPages(0, layoutPages.length - 1, signal).catch(() => {})
+      void projectSourceHighlightsToPages(0, layoutPages.length - 1, sdt, from, to, signal).catch(() => {})
     }
     catch (error) {
       active.value = false
@@ -464,8 +437,6 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     sourceDocId = ''
     reflowDocId = ''
     rawPages = []
-    builtBySourcePage = new Map()
-    currentSdt = null
     windowStart = 0
     windowEnd = -1
     pageMap = []

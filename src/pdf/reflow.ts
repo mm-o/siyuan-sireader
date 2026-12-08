@@ -74,7 +74,8 @@ export interface SdtBuildCallbacks {
 
 /**
  * Extract a contiguous page range `[from, to]` from EmbedPDF's live `DocumentHandle`
- * (via `sireaderDoc`), automatically falling back to SiYuan Note OCR for scanned pages.
+ * (via `sireaderDoc`), fetching text/layout in parallel and falling back to SiYuan OCR
+ * sequentially only for scanned pages.
  */
 export async function extractEmbedPdfPageRange(
   docPlugin: SireaderDocCapability,
@@ -87,14 +88,34 @@ export async function extractEmbedPdfPageRange(
 ): Promise<{ pages: BuiltSdtPage[]; ocrPages: number }> {
   const start = Math.max(0, from)
   const end = Math.min(rawPages.length - 1, to)
-  const total = Math.max(0, end - start + 1)
+  const indices: number[] = []
+  for (let idx = start; idx <= end; idx++) indices.push(idx)
+  const total = indices.length
+  if (!total) return { pages: [], ocrPages: 0 }
+
+  onProgress?.({ pageIndex: start, done: 0, total, stage: 'extracting' })
+
+  // Step 1: Fetch text/layout for all pages in the batch in parallel (fast worker IPC)
+  const extractedRaw = await Promise.all(indices.map(async (idx) => {
+    const pageInfo = rawPages[idx]
+    try {
+      const { text, layout } = await docPlugin.extractPageText(pageInfo.ref)
+      return { idx, pageInfo, text, layout, error: null as unknown }
+    }
+    catch (error) {
+      return { idx, pageInfo, text: null, layout: null, error }
+    }
+  }))
+  signal.throwIfAborted()
+
+  // Step 2: Build SDT pages immediately for text pages; run SiYuan OCR sequentially for scanned pages
   const pages: BuiltSdtPage[] = []
   let done = 0
   let ocrPages = 0
 
-  for (let idx = start; idx <= end; idx++) {
+  for (const item of extractedRaw) {
     signal.throwIfAborted()
-    const pageInfo = rawPages[idx]
+    const { idx, pageInfo, text, layout, error } = item
     let built: BuiltSdtPage = {
       pageIndex: pageInfo.index,
       viewRect: [0, 0, pageInfo.size.width, pageInfo.size.height],
@@ -104,9 +125,7 @@ export async function extractEmbedPdfPageRange(
       blocks: [],
     }
     try {
-      onProgress?.({ pageIndex: idx, done, total, stage: 'extracting' })
-      const { text, layout } = await docPlugin.extractPageText(pageInfo.ref)
-      signal.throwIfAborted()
+      if (error) throw error
       if (isScannedTextSnapshot(text)) {
         ocrPages++
         onProgress?.({ pageIndex: idx, done, total, stage: 'ocr' })
@@ -124,9 +143,9 @@ export async function extractEmbedPdfPageRange(
         built = buildSdtPage(extractEmbedPdfPage(pageInfo, text, layout), { label: pageInfo.label ?? undefined })
       }
     }
-    catch (error) {
-      if (signal.aborted) throw error
-      onError?.(idx, error)
+    catch (err) {
+      if (signal.aborted) throw err
+      onError?.(idx, err)
     }
     pages.push(built)
     done++

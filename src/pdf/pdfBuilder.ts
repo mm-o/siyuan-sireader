@@ -1,4 +1,4 @@
-import type { ContentBlockNode, SDTPosition, TextNode } from './sdt/schema'
+import type { ContentBlockNode, SDTDocument, SDTPosition, TextNode } from './sdt/schema'
 
 export interface ReflowPdfOptions {
   pageWidth?: number
@@ -9,7 +9,7 @@ export interface ReflowPdfOptions {
   lineHeight?: number
   /**
    * When false (default — works identically on Desktop Electron AND Web browsers),
-   * renders 2x Retina canvas pages using native OS CJK fonts + invisible Identity-H/ToUnicode PDF text layer.
+   * renders crisp Retina canvas pages using native OS CJK fonts + invisible Identity-H/ToUnicode PDF text layer.
    */
   useVectorCjk?: boolean
   /** Optional theme palette (CSS variables are automatically resolved for Canvas 2D). */
@@ -53,6 +53,8 @@ export interface ReflowLineSpan {
 export interface ReflowLayoutPage {
   sourcePageIndex: number
   lines: ReflowLineSpan[]
+  /** Immutable batch-scoped `SDTDocument` owning the `blockIndex` references on this page. */
+  sdt?: SDTDocument
 }
 
 export interface ReflowPdfBatch {
@@ -65,6 +67,11 @@ export interface ReflowPdfBatch {
 
 const NO_LINE_START = /^[,.;:!?)}\]>，。！？、；：）》】」』”’·…]$/
 const CJK_CHAR = /[\u2E80-\u9FFF\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFFEF]/
+const FONT_STACK = '"PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif'
+
+// Shared measurement canvas & width cache across batches (eliminates per-batch DOM allocation & re-measure)
+let sharedMeasureCtx: CanvasRenderingContext2D | null | undefined
+const sharedWidthCache = new Map<string, number>()
 
 /** Extract primary source `pageIndex` from a `ContentBlockNode` (via its anchors or children). */
 export function blockPageIndexOf(block: ContentBlockNode): number {
@@ -132,23 +139,31 @@ interface MeasureContext {
   widthOf(ch: string, fontSize: number, bold: boolean): number
 }
 
+function getMeasureCtx(): CanvasRenderingContext2D | null {
+  if (sharedMeasureCtx !== undefined) return sharedMeasureCtx
+  sharedMeasureCtx = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null
+  return sharedMeasureCtx
+}
+
 function createMeasurer(useVectorCjk: boolean): MeasureContext {
-  if (!useVectorCjk && typeof document !== 'undefined') {
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d')
-    if (ctx) {
-      const cache = new Map<string, number>()
-      return {
-        widthOf(ch: string, fontSize: number, bold: boolean) {
-          const key = `${bold ? 1 : 0}:${fontSize}:${ch}`
-          const hit = cache.get(key)
-          if (hit !== undefined) return hit
-          ctx.font = `${bold ? '700 ' : ''}${fontSize}px "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif`
-          const w = ctx.measureText(ch).width || fontSize * charWidthRatio(ch)
-          cache.set(key, w)
-          return w
-        },
-      }
+  const ctx = !useVectorCjk ? getMeasureCtx() : null
+  if (ctx) {
+    let activeFont = ''
+    return {
+      widthOf(ch: string, fontSize: number, bold: boolean) {
+        const key = `${bold ? 1 : 0}:${fontSize}:${ch}`
+        const hit = sharedWidthCache.get(key)
+        if (hit !== undefined) return hit
+        const font = `${bold ? '700 ' : ''}${fontSize}px ${FONT_STACK}`
+        if (font !== activeFont) {
+          ctx.font = font
+          activeFont = font
+        }
+        const w = ctx.measureText(ch).width || fontSize * charWidthRatio(ch)
+        if (sharedWidthCache.size > 4096) sharedWidthCache.clear()
+        sharedWidthCache.set(key, w)
+        return w
+      },
     }
   }
   return {
@@ -180,25 +195,25 @@ function blockStyle(block: ContentBlockNode, text: string, baseSize: number, bas
   const type = block.type || 'p'
   if (/^h[1-6]$/.test(type)) {
     const level = Math.max(1, Math.min(3, Number(type[1]) || 2))
-    const scale = level === 1 ? 1.42 : level === 2 ? 1.24 : 1.12
+    const scale = level === 1 ? 1.38 : level === 2 ? 1.22 : 1.1
     const fontSize = Math.round(baseSize * scale * 10) / 10
     return {
       fontSize,
       lineStep: fontSize * 1.45,
       spaceBefore: fontSize * 0.85,
-      spaceAfter: fontSize * 0.45,
+      spaceAfter: fontSize * 0.42,
       indentX: 0,
       firstLineIndent: 0,
       bold: true,
     }
   }
   if (type === 'blockquote') {
-    const fontSize = Math.max(11, baseSize * 0.94)
+    const fontSize = Math.max(9.5, baseSize * 0.94)
     return {
       fontSize,
       lineStep: fontSize * baseLineHeight,
       spaceBefore: baseSize * 0.35,
-      spaceAfter: baseSize * 0.55,
+      spaceAfter: baseSize * 0.52,
       indentX: baseSize * 1.2,
       firstLineIndent: 0,
       bold: false,
@@ -209,19 +224,19 @@ function blockStyle(block: ContentBlockNode, text: string, baseSize: number, bas
       fontSize: baseSize,
       lineStep: baseSize * baseLineHeight,
       spaceBefore: baseSize * 0.15,
-      spaceAfter: baseSize * 0.35,
+      spaceAfter: baseSize * 0.32,
       indentX: baseSize * 1.1,
       firstLineIndent: 0,
       bold: false,
     }
   }
   if (block.flowClass === 'caption') {
-    const fontSize = Math.max(10.5, baseSize * 0.88)
+    const fontSize = Math.max(9, baseSize * 0.88)
     return {
       fontSize,
-      lineStep: fontSize * 1.5,
+      lineStep: fontSize * 1.48,
       spaceBefore: baseSize * 0.2,
-      spaceAfter: baseSize * 0.55,
+      spaceAfter: baseSize * 0.5,
       indentX: 0,
       firstLineIndent: 0,
       bold: false,
@@ -232,7 +247,7 @@ function blockStyle(block: ContentBlockNode, text: string, baseSize: number, bas
     fontSize: baseSize,
     lineStep: baseSize * baseLineHeight,
     spaceBefore: 0,
-    spaceAfter: baseSize * 0.62,
+    spaceAfter: baseSize * 0.58,
     indentX: 0,
     firstLineIndent: isCjkParagraph ? baseSize * 2 : 0,
     bold: false,
@@ -246,12 +261,12 @@ export function layoutSdtBlocksToPages(
   items: ReflowBlockInput[],
   options: ReflowPdfOptions = {},
 ): ReflowLayoutPage[] {
-  const pageWidth = options.pageWidth ?? 460
-  const pageHeight = options.pageHeight ?? 720
-  const marginX = options.marginX ?? 34
-  const marginY = options.marginY ?? 36
-  const baseSize = options.fontSize ?? 14
-  const baseLineHeight = options.lineHeight ?? 1.65
+  const pageWidth = options.pageWidth ?? 595
+  const pageHeight = options.pageHeight ?? 842
+  const marginX = options.marginX ?? 44
+  const marginY = options.marginY ?? 42
+  const baseSize = options.fontSize ?? 11
+  const baseLineHeight = options.lineHeight ?? 1.62
   const useVectorCjk = options.useVectorCjk ?? false
   const contentBottom = pageHeight - marginY - 14
   const measurer = createMeasurer(useVectorCjk)
@@ -437,7 +452,7 @@ function buildTextContentStream(
   if (!invisible) {
     const label = `p. ${page.sourcePageIndex + 1}`
     ops.push('0.52 0.55 0.60 rg')
-    ops.push('/F1 9 Tf')
+    ops.push('/F1 8.5 Tf')
     ops.push(`1 0 0 1 ${num(pageWidth - 54)} 16 Tm`)
     ops.push(`${toUtf16BeHex(label)} Tj`)
   }
@@ -446,61 +461,84 @@ function buildTextContentStream(
   return ops.join('\n')
 }
 
-function renderCanvasJpeg(
+async function renderCanvasJpeg(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
   page: ReflowLayoutPage,
   pageWidth: number,
   pageHeight: number,
+  dpr: number,
   bgColor: string,
   fgColor: string,
-): { bytes: Uint8Array; pixelW: number; pixelH: number } | null {
-  if (typeof document === 'undefined') return null
-  const dpr = 2
-  const pixelW = Math.round(pageWidth * dpr)
-  const pixelH = Math.round(pageHeight * dpr)
-  const canvas = document.createElement('canvas')
-  canvas.width = pixelW
-  canvas.height = pixelH
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-
-  ctx.scale(dpr, dpr)
-  ctx.fillStyle = resolveCanvasColor(bgColor, '#ffffff')
+): Promise<Uint8Array | null> {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.fillStyle = bgColor
   ctx.fillRect(0, 0, pageWidth, pageHeight)
 
-  ctx.fillStyle = resolveCanvasColor(fgColor, '#1f2329')
+  ctx.fillStyle = fgColor
   ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = 'left'
+  let activeFont = ''
   for (const line of page.lines) {
-    ctx.font = `${line.bold ? '700 ' : ''}${line.fontSize}px "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif`
-    const baselineY = line.yTop + line.fontSize * 0.85
-    ctx.fillText(line.text, line.x, baselineY)
+    const font = `${line.bold ? '700 ' : ''}${line.fontSize}px ${FONT_STACK}`
+    if (font !== activeFont) {
+      ctx.font = font
+      activeFont = font
+    }
+    ctx.fillText(line.text, line.x, line.yTop + line.fontSize * 0.85)
   }
 
   ctx.fillStyle = '#8a919e'
-  ctx.font = '9px system-ui, sans-serif'
+  ctx.font = '8.5px system-ui, sans-serif'
   ctx.textAlign = 'right'
-  ctx.fillText(`第 ${page.sourcePageIndex + 1} 页`, pageWidth - 28, pageHeight - 14)
+  ctx.fillText(`第 ${page.sourcePageIndex + 1} 页`, pageWidth - 32, pageHeight - 16)
 
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.92)
+  // Prefer native binary `toBlob` (avoids base64 string encode + atob decode overhead)
+  if (typeof canvas.toBlob === 'function') {
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88))
+    if (blob) return new Uint8Array(await blob.arrayBuffer())
+  }
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.88)
   const base64 = dataUrl.split(',')[1]
   if (!base64) return null
   const binary = atob(base64)
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return { bytes, pixelW, pixelH }
+  return bytes
 }
+
+const TO_UNICODE_CMAP_BYTES = asciiBytes([
+  '/CIDInit /ProcSet findresource begin',
+  '12 dict begin',
+  'begincmap',
+  '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+  '/CMapName /Adobe-Identity-UCS def',
+  '/CMapType 2 def',
+  '1 begincodespacerange',
+  '<0000> <FFFF>',
+  'endcodespacerange',
+  '1 beginbfrange',
+  '<0000> <FFFF> <0000>',
+  'endbfrange',
+  'endcmap',
+  'CMapName currentdict /CMap defineresource pop',
+  'end',
+  'end',
+].join('\n'))
 
 /**
  * Encode `ReflowLayoutPage[]` into a standalone PDF 1.4 `Uint8Array`.
+ * Reuses one canvas across all pages in the batch and uses binary `toBlob` to minimize memory/CPU.
  */
-export function encodeReflowPagesToPdf(
+export async function encodeReflowPagesToPdf(
   pages: ReflowLayoutPage[],
   options: ReflowPdfOptions = {},
-): Uint8Array {
-  const pageWidth = options.pageWidth ?? 460
-  const pageHeight = options.pageHeight ?? 720
+): Promise<Uint8Array> {
+  const pageWidth = options.pageWidth ?? 595
+  const pageHeight = options.pageHeight ?? 842
   const useVectorCjk = options.useVectorCjk ?? false
-  const bgColor = options.backgroundColor || '#ffffff'
-  const fgColor = options.textColor || '#1f2329'
+  const bgColor = resolveCanvasColor(options.backgroundColor, '#ffffff')
+  const fgColor = resolveCanvasColor(options.textColor, '#1f2329')
 
   const effectivePages: ReflowLayoutPage[] = pages.length
     ? pages
@@ -514,21 +552,34 @@ export function encodeReflowPagesToPdf(
     objects.push({ id, body: asciiBytes(`${id} 0 obj\n${content}\nendobj\n`) })
   }
 
+  // Allocate a single reusable canvas for the whole batch
+  const dpr = 2.25
+  const pixelW = Math.round(pageWidth * dpr)
+  const pixelH = Math.round(pageHeight * dpr)
+  let batchCanvas: HTMLCanvasElement | null = null
+  let batchCtx: CanvasRenderingContext2D | null = null
+  if (!useVectorCjk && typeof document !== 'undefined') {
+    batchCanvas = document.createElement('canvas')
+    batchCanvas.width = pixelW
+    batchCanvas.height = pixelH
+    batchCtx = batchCanvas.getContext('2d')
+  }
+
   for (const page of effectivePages) {
     const pageId = nextId++
     const contentId = nextId++
     pageIds.push(pageId)
 
     let imgId = 0
-    if (!useVectorCjk) {
-      const rendered = renderCanvasJpeg(page, pageWidth, pageHeight, bgColor, fgColor)
-      if (rendered) {
+    if (batchCanvas && batchCtx) {
+      const jpegBytes = await renderCanvasJpeg(batchCanvas, batchCtx, page, pageWidth, pageHeight, dpr, bgColor, fgColor)
+      if (jpegBytes) {
         imgId = nextId++
         const imgHead = asciiBytes(
-          `${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${rendered.pixelW} /Height ${rendered.pixelH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${rendered.bytes.byteLength} >>\nstream\n`,
+          `${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pixelW} /Height ${pixelH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.byteLength} >>\nstream\n`,
         )
         const imgTail = asciiBytes('\nendstream\nendobj\n')
-        objects.push({ id: imgId, body: concatBytes([imgHead, rendered.bytes, imgTail]) })
+        objects.push({ id: imgId, body: concatBytes([imgHead, jpegBytes, imgTail]) })
       }
     }
 
@@ -554,25 +605,11 @@ export function encodeReflowPagesToPdf(
     )
   }
 
-  const toUnicodeCmap = [
-    '/CIDInit /ProcSet findresource begin',
-    '12 dict begin',
-    'begincmap',
-    '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
-    '/CMapName /Adobe-Identity-UCS def',
-    '/CMapType 2 def',
-    '1 begincodespacerange',
-    '<0000> <FFFF>',
-    'endcodespacerange',
-    '1 beginbfrange',
-    '<0000> <FFFF> <0000>',
-    'endbfrange',
-    'endcmap',
-    'CMapName currentdict /CMap defineresource pop',
-    'end',
-    'end',
-  ].join('\n')
-  const toUnicodeBytes = asciiBytes(toUnicodeCmap)
+  // Release canvas backing store promptly
+  if (batchCanvas) {
+    batchCanvas.width = 0
+    batchCanvas.height = 0
+  }
 
   const fixedObjects: Array<{ id: number; body: Uint8Array }> = [
     { id: 1, body: asciiBytes('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n') },
@@ -583,8 +620,8 @@ export function encodeReflowPagesToPdf(
     {
       id: 6,
       body: concatBytes([
-        asciiBytes(`6 0 obj\n<< /Length ${toUnicodeBytes.byteLength} >>\nstream\n`),
-        toUnicodeBytes,
+        asciiBytes(`6 0 obj\n<< /Length ${TO_UNICODE_CMAP_BYTES.byteLength} >>\nstream\n`),
+        TO_UNICODE_CMAP_BYTES,
         asciiBytes('\nendstream\nendobj\n'),
       ]),
     },
@@ -616,12 +653,16 @@ export function encodeReflowPagesToPdf(
 /**
  * Convenience entry: lay out `ReflowBlockInput[]` and encode them into a PDF batch.
  */
-export function buildReflowPdfBatch(
+export async function buildReflowPdfBatch(
   items: ReflowBlockInput[],
   options: ReflowPdfOptions = {},
-): ReflowPdfBatch {
+  sdt?: SDTDocument,
+): Promise<ReflowPdfBatch> {
   const pages = layoutSdtBlocksToPages(items, options)
-  const bytes = encodeReflowPagesToPdf(pages, options)
+  if (sdt) {
+    for (const p of pages) p.sdt = sdt
+  }
+  const bytes = await encodeReflowPagesToPdf(pages, options)
   const pageMap = pages.map(p => p.sourcePageIndex)
   return { bytes, pageMap, pages }
 }

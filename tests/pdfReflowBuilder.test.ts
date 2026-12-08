@@ -31,8 +31,8 @@ describe('pdfBuilder (zero-dep EmbedPDF native reflow PDF)', () => {
 
   const sampleItems = sampleNodes.map((node, idx) => flattenSdtBlock(node, idx))
 
-  it('produces valid PDF 1.4 bytes with filtered headers and accurate pageMap', () => {
-    const batch = buildReflowPdfBatch(sampleItems, { useVectorCjk: true, fontSize: 14 })
+  it('produces valid PDF 1.4 bytes with filtered headers and accurate pageMap', async () => {
+    const batch = await buildReflowPdfBatch(sampleItems, { useVectorCjk: true, fontSize: 11 })
     const head = new TextDecoder('latin1').decode(batch.bytes.slice(0, 10))
     const tail = new TextDecoder('latin1').decode(batch.bytes.slice(-16))
 
@@ -44,8 +44,8 @@ describe('pdfBuilder (zero-dep EmbedPDF native reflow PDF)', () => {
     expect(batch.pages[0].lines.some(l => l.text.includes('第一章'))).toBe(true)
   })
 
-  it('round-trips SDTPosition [blockIndex, childIndex, offset] to reflow rects and back accurately', () => {
-    const batch = buildReflowPdfBatch(sampleItems, { useVectorCjk: true, fontSize: 14 })
+  it('round-trips SDTPosition [blockIndex, childIndex, offset] to reflow rects and back accurately', async () => {
+    const batch = await buildReflowPdfBatch(sampleItems, { useVectorCjk: true, fontSize: 11 })
     const page = batch.pages[0]
 
     const targetText = sampleItems[1].text
