@@ -278,7 +278,120 @@ export interface ReflowPositionMapper {
 
 成本最低、见效最快，可作为阶段三之前的过渡。
 
-## 其他可参考实现
+## 能否完整复刻
+
+### 三个仓库，全部开源
+
+| 仓库 | 作用 | 许可 | 体积 |
+|---|---|---|---|
+| [`zotero/structured-document-text`](https://github.com/zotero/structured-document-text) | SDT 格式定义、pack 读写、位置映射器 | 开源 | 4.7 MB |
+| [`zotero/document-worker`](https://github.com/zotero/document-worker) | **SDT 生成器**（PDF → SDT pack） | 版权归 Digital Scholarship，COPYING 为 AGPL 体量 | 53.8 MB |
+| [`zotero/reader`](https://github.com/zotero/reader) | 阅读器、PDF 视图集成、映射器实现 | AGPL-3.0 | 12.2 MB |
+
+`document-worker` 的 `package.json` 依赖只有四个：
+
+```
+fastest-levenshtein  ^1.0.16   字符串相似度（页眉页脚识别、文本对齐）
+fflate               ^0.8.2    压缩
+htmlparser2          ^9.1.0    HTML 解析（web snapshot）
+pako                 2.1.0     zlib
+```
+
+**没有 OCR 库、没有 MuPDF、没有版面分析模型、没有机器学习依赖。** 它靠 pdf.js 的文本层 + 启发式结构分析生成 SDT。
+
+子模块：
+
+```
+pdf.js                      → zotero/pdf.js
+structured-document-text    → zotero/structured-document-text
+```
+
+### 结论：可以复刻，而且比现有方案更轻
+
+现有链路依赖：
+
+```
+MuPDF (WASM，约 20 MB)     文本抽取 + HTML 排版 + DocumentWriter 生成 PDF
+Scribe.js (AGPL)           版面分析（段落、页眉页脚）
+思源 OCR                   扫描页兜底
+```
+
+SDT 链路只需要：
+
+```
+pdf.js 文本层              抽取字符 + 矩形 + 字体（已有位置信息）
+结构分析                   段落、标题、列表、栏检测（纯启发式）
+SDT pack 读写              fflate/pako 压缩，按块随机访问
+```
+
+**生成 PDF 这一步整个消失**，随之消失的还有：
+
+- 全书生成完才能读的等待
+- 重排稿与原书的双套坐标
+- 标注副本同步与补映
+- `reflow/<hash>.pdf` 的磁盘占用
+
+### 需要脱离 MuPDF 与 Scribe
+
+按职责拆开看：
+
+| 能力 | 现在谁做 | SDT 路线上谁做 |
+|---|---|---|
+| 文本抽取（字 + 矩形） | MuPDF StructuredText | pdf.js `getTextContent()` |
+| 版面分析（段落/页眉页脚） | Scribe.js | 自研启发式（可参考 document-worker） |
+| 排版 | MuPDF HTML Document.layout | CSS / Vue 渲染 |
+| 输出 | MuPDF DocumentWriter → PDF | SDT pack（结构化数据） |
+| 扫描页 | 思源 OCR → 再抽取 | 保留（SDT 依赖文本层，扫描页仍需 OCR） |
+
+**Scribe.js 可以完全去掉**：它做的段落与页眉页脚分析，document-worker 用更简单的启发式 + `fastest-levenshtein` 做了同类的事，我们也可以自己做，而且不需要 AGPL 传染（Scribe 是 AGPL-3.0-only）。
+
+**MuPDF 是否保留取决于一个现实问题**：EmbedPDF 用的是 **PDFium WASM**，不是 pdf.js。要拿 `getTextContent()` 级别的字矩形数据，有两条路：
+
+- **引入 pdf.js**（Apache-2.0）只做抽取，不参与渲染 —— 多约 1 MB，与 EmbedPDF 并存不冲突
+- **用 PDFium 的 `FPDFText_GetCharBox`** 等接口直接从 EmbedPDF 里取 —— 不增加依赖，但要写 JS 绑定层，工作量大且受 EmbedPDF API 限制
+
+第一方案更务实。pdf.js 只用于一次性抽取，不进渲染路径。
+
+### 与现有方案的成本对比
+
+| | 现有（生成 PDF） | SDT 路线 |
+|---|---|---|
+| 首次打开 | 全书生成后才能读，扫描页需全文 OCR | 按页/按块生成，可先读已生成部分 |
+| 磁盘 | 每本书一份重排 PDF | 一份 pack，压缩后远小于 PDF |
+| 标注 | 双份 + 同步 | 一份 |
+| 排版控制 | 生成时固定（宽高字号写死） | CSS 可调，实时响应字号/行高/主题 |
+| 版面保真 | 段落保留，图表公式丢失 | 块结构 + 插图快照，策略与现有相同 |
+| 依赖 | MuPDF + Scribe + OCR | pdf.js + 自研结构分析 + OCR |
+| 许可 | MuPDF AGPL、Scribe AGPL | pdf.js Apache-2.0、SDT 生成器需注意 AGPL |
+
+### 复刻的真实成本
+
+不是「照抄一遍」的工作量，有三块必须自己做：
+
+1. **结构分析质量**：document-worker 未公开其启发式细节（仓库可读但要移植）。段落切分、标题识别、双栏检测、页眉页脚过滤的效果决定重排观感。这块是效果的分水岭，也是现有 Scribe 在做的事 —— 需要实测对比，不能假设简单重写就够。
+
+2. **扫描页**：SDT 依赖文本层。我们的用户里有大量扫描书，现有方案靠思源 OCR 兜底。SDT 路线下 OCR 结果需要先转成「带矩形的字符序列」才能进入 SDT，这条通路要新建。
+
+3. **移植到浏览器/Worker**：document-worker 是 Node 服务端代码（webpack + pdf.js Node 版）。要跑在思源插件里需要改成浏览器版，并控制内存（大文档的块流式加载）。
+
+### 建议
+
+**可以做，且值得做**，但建议分两步，不要一次推翻：
+
+**第一步：先做「映射器 + 单份标注」**（阶段二）。这一层与生成方式无关，无论后续是否切换 SDT 都用得上。做完之后标注体系就不再依赖双份坐标，也验证了「字符级映射」在真实数据上的准确率。
+
+**第二步：用一本真实书做 SDT 生成的原型验证**。挑一本有文字层的 EPUB 式排版书（非扫描），用 pdf.js 抽取 + 简单启发式，生成 SDT，渲染成 HTML，与现有 MuPDF 生成的重排 PDF 并排对比：
+
+- 段落切分是否合理
+- 双栏是否处理
+- 插图是否落在正确位置
+- 标注在两个视图是否一致
+
+只有这一步通过，才值得把 MuPDF + Scribe 整条链路拆掉。**如果原型效果不如现有的，保留现有链路反而是对的** —— 生成 PDF 虽然笨重，但它带来的是 EmbedPDF 的全套能力（原生标注、手绘、表单、签名、打印），这些在 HTML 重排里都要重新实现。
+
+**不建议的路径**：直接删除 MuPDF/Scribe 并重写生成器。风险集中在这条链路上，且会丢掉扫描书支持。
+
+
 
 | 项目 | 许可 | 借鉴点 |
 |---|---|---|
