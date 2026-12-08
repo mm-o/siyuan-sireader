@@ -253,13 +253,8 @@ const annotationActions = {
     const targetDocId = marksDocId()
     const pageIndex = viewer.documents.getPageIndex(annotation.ref.page, targetDocId)
     if (sdtReflow.isReflowDoc()) {
-      const reflowPage = sdtReflow.reflowPageOf(pageIndex)
-      if (reflowPage >= 0) {
-        scoped('stage')?.goToPage(reflowPage, { behavior: 'instant' })
-        return true
-      }
-      // 标注落在当前重排窗口之外：退出重排并精准定位到原书该标注
-      void sdtReflow.toggle().then(() => { annotationActions.focus(id) })
+      // 始终保持在重排状态内跳转：窗口内直接翻页，窗口外以目标原页为中心就地重建重排窗口
+      void sdtReflow.jumpToSourcePage(pageIndex)
       return true
     }
     scoped('annotation')?.selection.select([annotation.ref])

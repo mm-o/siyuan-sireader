@@ -179,25 +179,30 @@ function splitIntoColumnStreams(lines: LineInfo[], viewRect: number[]): LineInfo
   return streams
 }
 
-const LIST_START = /^(?:[•·\-–—*\u25cf\u2022▪▸]|\d+[.、)]|[（(]\d+[)）])\s*/
-const SENTENCE_END = /[。！？.!?：:”』"'…]$/
+const LIST_START = /^(?:[•·\-–—*\u25cf\u2022▪▸]|\d+[.、)]|[（(]\d+[)）]|[①-⑳]|[一二三四五六七八九十]+[、.．]|第[一二三四五六七八九十百千0-9]+[章节篇部节])\s*/
+const SENTENCE_END = /[。！？.!?…]["”』’')\]]*$/
 
 /**
  * Group a Y-sorted single-column stream of lines into paragraph blocks.
- * Uses intra-stream median line gap + 85th-percentile line width to avoid
- * outlier-induced fragmentation or paragraph gluing.
+ * Mirrors Zotero's PDF paragraph-continuation heuristics:
+ * - Uses right-margin slack (`colRight - prev.rect[2]`) rather than raw line width,
+ *   so 2em-indented first lines are not falsely treated as short paragraph endings.
+ * - Uses column left edge (`colLeft`) for first-line indent detection while allowing
+ *   hanging-indent continuation lines when the previous line reached the right margin.
+ * - Tolerates OCR box-height jitter and only breaks mid-sentence on strong layout cues.
  */
 function groupStreamLines(lines: LineInfo[], paragraphGap: number): LineInfo[][] {
   if (lines.length <= 1) return lines.length ? [lines] : []
 
-  // Estimate normal line spacing (ignore negative or huge gaps)
   const gaps: number[] = []
-  const widths: number[] = []
   const lefts: number[] = []
+  const rights: number[] = []
+  const sizes: number[] = []
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
-    widths.push(Math.max(0, line.rect[2] - line.rect[0]))
     lefts.push(line.rect[0])
+    rights.push(line.rect[2])
+    if (line.size > 0) sizes.push(line.size)
     if (i > 0) {
       const prev = lines[i - 1]
       const g = line.rect[1] - prev.rect[3]
@@ -205,8 +210,18 @@ function groupStreamLines(lines: LineInfo[], paragraphGap: number): LineInfo[][]
     }
   }
   const medianGap = gaps.length ? median(gaps) : 0
-  const bodyWidth = percentile(widths, 0.85)
   const colLeft = percentile(lefts, 0.2)
+  const colRight = percentile(rights, 0.85)
+  const colWidth = Math.max(1, colRight - colLeft)
+  const bodySize = sizes.length ? median(sizes) : 12
+
+  const isCenteredShort = (l: LineInfo) => {
+    const w = l.rect[2] - l.rect[0]
+    if (w >= colWidth * 0.72) return false
+    const leftInset = l.rect[0] - colLeft
+    const rightInset = colRight - l.rect[2]
+    return leftInset > colWidth * 0.12 && rightInset > colWidth * 0.12 && Math.abs(leftInset - rightInset) < colWidth * 0.16
+  }
 
   const blocks: LineInfo[][] = []
   let current: LineInfo[] = []
@@ -223,29 +238,43 @@ function groupStreamLines(lines: LineInfo[], paragraphGap: number): LineInfo[][]
     }
     const prev = current[current.length - 1]
     const gap = line.rect[1] - prev.rect[3]
-    const prevEnded = SENTENCE_END.test(prev.text.trimEnd())
-    const sizeRatio = prev.size && line.size ? line.size / prev.size : 1
-    // Scanned OCR box heights jitter ±15–25% across lines; be stricter only after sentence end
-    const sameSize = prevEnded
-      ? (sizeRatio > 0.85 && sizeRatio < 1.18)
-      : (sizeRatio > 0.74 && sizeRatio < 1.35)
+    const prevText = prev.text.trimEnd()
+    const nextText = line.text.trimStart()
+    const prevEnded = SENTENCE_END.test(prevText)
+    const charW = Math.max(4, Math.min(prev.height, bodySize) * 0.85)
 
+    // Right-margin slack: how far `prev` stopped before the column's right edge
+    const rightSlack = Math.max(0, colRight - prev.rect[2])
+    const prevReachedRight = rightSlack <= charW * 2.3
+
+    // Font-size continuity (strict for headings, lenient for OCR box-height jitter)
+    const sizeRatio = prev.size && line.size ? line.size / prev.size : 1
+    const headingJump = (prev.size >= bodySize * 1.24 || line.size >= bodySize * 1.24) && (sizeRatio < 0.86 || sizeRatio > 1.16)
+    const sameSize = !headingJump && (prevEnded ? (sizeRatio > 0.84 && sizeRatio < 1.2) : (sizeRatio > 0.72 && sizeRatio < 1.38))
+
+    // Vertical spacing continuity
     const baseMaxGap = medianGap > 0
-      ? Math.max(medianGap * 1.45, prev.height * (paragraphGap - 1))
+      ? Math.max(medianGap * 1.5, prev.height * (paragraphGap - 1))
       : prev.height * (paragraphGap - 1)
     const maxGap = prevEnded ? baseMaxGap : baseMaxGap * 1.35
     const close = gap >= -prev.height * 0.35 && gap <= maxGap
 
-    const charW = Math.max(4, prev.height * 0.65)
-    // Detect first-line indent on the new line relative to column left edge
-    const isNewIndent = (line.rect[0] - colLeft) > charW * 1.45 && (line.rect[0] - prev.rect[0]) > charW * 1.15
-    const startsList = LIST_START.test(line.text.trimStart())
+    // First-line indent: new line indented >= ~1.4 chars from colLeft and further right than prev
+    const lineIndent = line.rect[0] - colLeft
+    const prevIndent = prev.rect[0] - colLeft
+    const isNewIndent = lineIndent > charW * 1.35 && (lineIndent - prevIndent) > charW * 1.0 && (prevEnded || !prevReachedRight)
 
-    const prevWidth = prev.rect[2] - prev.rect[0]
-    // Never chop an unfinished sentence at 60% width; only break mid-sentence if the line is very short (e.g. standalone label)
-    const prevLooksShort = bodyWidth > 0 && prevWidth < bodyWidth * (prevEnded ? 0.84 : 0.35)
+    const startsList = LIST_START.test(nextText)
+    const centeredBreak = isCenteredShort(prev) || isCenteredShort(line)
 
-    if (sameSize && close && !isNewIndent && !startsList && !prevLooksShort) {
+    // Paragraph end: prev stopped well short of the right margin
+    // - If prev ended with sentence punctuation, >2.4 chars short of right edge is a paragraph end
+    // - If prev did NOT end a sentence, only break if it stopped very short (>48% of column width empty, e.g. standalone heading/title)
+    const prevStoppedShort = prevEnded
+      ? rightSlack > charW * 2.4
+      : rightSlack > colWidth * 0.48
+
+    if (sameSize && close && !isNewIndent && !startsList && !centeredBreak && !prevStoppedShort) {
       current.push(line)
     }
     else {

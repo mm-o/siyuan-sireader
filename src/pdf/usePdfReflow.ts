@@ -347,6 +347,100 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     }
   }
 
+  /** Open (or replace) the reflow PDF window centered around `startPage`, staying in reflow mode. */
+  const openReflowWindow = async (startPage: number, signal: AbortSignal) => {
+    const viewer = ctx.getViewer()
+    if (!viewer || !sourceDocId) return
+    const srcDocPlugin: SireaderDocCapability | null = viewer.forDocument(sourceDocId).tryGet('sireaderDoc')
+    if (!srcDocPlugin) throw new Error('EmbedPDF 文档插件未就绪')
+
+    if (!rawPages.length) {
+      const snapshot = await srcDocPlugin.listPages()
+      rawPages = (snapshot?.pages || []).map((p: any, i: number) => ({
+        index: typeof p.index === 'number' ? p.index : i,
+        ref: p.ref,
+        size: p.size || { width: 612, height: 792 },
+        rotation: Number(p.rotation) || 0,
+        userUnit: Number(p.userUnit) || 1,
+        label: p.label ?? String(i + 1),
+      }))
+    }
+    if (!rawPages.length) throw new Error('当前 PDF 没有可重排的页面')
+
+    const clamped = Math.max(0, Math.min(rawPages.length - 1, startPage))
+    const from = Math.max(0, clamped - INITIAL_BEFORE)
+    const to = Math.min(rawPages.length - 1, clamped + INITIAL_AFTER)
+
+    const { pages: extracted } = await extractEmbedPdfPageRange(
+      srcDocPlugin,
+      rawPages,
+      from,
+      to,
+      signal,
+      ({ pageIndex, done, total, stage: s }) => {
+        const suffix = s === 'ocr' ? ' · OCR 识别中…' : ''
+        ctx.setStatus(`${ctx.getLoadingLabel()} ${done + 1}/${total}（第 ${pageIndex + 1} 页）${suffix}`)
+      },
+      (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
+    )
+    signal.throwIfAborted()
+
+    const { batch, sdt } = await buildBatch(extracted, from)
+    signal.throwIfAborted()
+
+    const previousReflowId = reflowDocId
+    const nextId = `sireader-reflow-${crypto.randomUUID()}`
+    const opened = await viewer.documents.open(
+      { kind: 'bytes', bytes: batch.bytes.slice(0), id: nextId },
+      { name: `${ctx.getTitle()?.split(/[\\/]/).pop() || 'document'}-reflow.pdf`, activate: false, signal },
+    )
+    if (opened?.document?.status !== 'ready') throw new Error('重排 PDF 加载失败')
+    signal.throwIfAborted()
+
+    windowStart = from
+    windowEnd = to
+    pageMap = batch.pageMap
+    layoutPages = batch.pages
+    projectedReflowIds.clear()
+    reflowDocId = nextId
+    active.value = true
+
+    viewer.documents.setActive(nextId)
+    const targetReflowPage = Math.max(0, pageMap.indexOf(clamped))
+    viewer.forDocument(nextId).tryGet('stage')?.zoomTo?.({ mode: 'fit-width' })
+    await ctx.attach(nextId, signal, targetReflowPage)
+    void projectSourceHighlightsToPages(0, layoutPages.length - 1, sdt, from, to, signal).catch(() => {})
+    if (previousReflowId && previousReflowId !== nextId) {
+      await viewer.documents.close(previousReflowId).catch(() => {})
+    }
+  }
+
+  /** Jump to any original PDF page while staying in reflow mode (re-centers window if outside). */
+  const jumpToSourcePage = async (targetSourcePage: number) => {
+    if (!active.value || !sourceDocId || !reflowDocId) return
+    const existing = reflowPageOf(targetSourcePage)
+    const viewer = ctx.getViewer()
+    if (existing >= 0) {
+      viewer?.forDocument(reflowDocId).tryGet('stage')?.goToPage?.(existing, { behavior: 'instant' })
+      return
+    }
+    const signal = ctx.getSignal()
+    if (busy || !signal) return
+    busy = true
+    try {
+      await ctx.flush()
+      ctx.setStatus(ctx.getLoadingLabel())
+      await openReflowWindow(targetSourcePage, signal)
+    }
+    catch (error) {
+      if (!signal.aborted) ctx.onFailure(error)
+    }
+    finally {
+      busy = false
+      if (!ctx.getSignal()?.aborted) ctx.setStatus('')
+    }
+  }
+
   /** Toggle between the original PDF and the EmbedPDF-native reflow PDF. */
   const toggle = async () => {
     const viewer = ctx.getViewer()
@@ -393,59 +487,8 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       await ctx.flush()
       const stage = viewer.forDocument(docId).tryGet('stage')
       const startPage = stage?.getCurrentPageIndex?.() || 0
-
       ctx.setStatus(ctx.getLoadingLabel())
-      const snapshot = await srcDocPlugin.listPages()
-      rawPages = (snapshot?.pages || []).map((p: any, i: number) => ({
-        index: typeof p.index === 'number' ? p.index : i,
-        ref: p.ref,
-        size: p.size || { width: 612, height: 792 },
-        rotation: Number(p.rotation) || 0,
-        userUnit: Number(p.userUnit) || 1,
-        label: p.label ?? String(i + 1),
-      }))
-      if (!rawPages.length) throw new Error('当前 PDF 没有可重排的页面')
-
-      const from = Math.max(0, startPage - INITIAL_BEFORE)
-      const to = Math.min(rawPages.length - 1, startPage + INITIAL_AFTER)
-      windowStart = from
-      windowEnd = to
-
-      const { pages: extracted } = await extractEmbedPdfPageRange(
-        srcDocPlugin,
-        rawPages,
-        from,
-        to,
-        signal,
-        ({ pageIndex, done, total, stage: s }) => {
-          const suffix = s === 'ocr' ? ' · OCR 识别中…' : ''
-          ctx.setStatus(`${ctx.getLoadingLabel()} ${done + 1}/${total}（第 ${pageIndex + 1} 页）${suffix}`)
-        },
-        (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
-      )
-      signal.throwIfAborted()
-
-      const { batch, sdt } = await buildBatch(extracted, from)
-      signal.throwIfAborted()
-
-      pageMap = batch.pageMap
-      layoutPages = batch.pages
-
-      const nextId = `sireader-reflow-${crypto.randomUUID()}`
-      reflowDocId = nextId
-      const opened = await viewer.documents.open(
-        { kind: 'bytes', bytes: batch.bytes.slice(0), id: nextId },
-        { name: `${ctx.getTitle()?.split(/[\\/]/).pop() || 'document'}-reflow.pdf`, activate: false, signal },
-      )
-      if (opened?.document?.status !== 'ready') throw new Error('重排 PDF 加载失败')
-      signal.throwIfAborted()
-
-      active.value = true
-      viewer.documents.setActive(nextId)
-      const targetReflowPage = Math.max(0, pageMap.indexOf(startPage))
-      viewer.forDocument(nextId).tryGet('stage')?.zoomTo?.({ mode: 'fit-width' })
-      await ctx.attach(nextId, signal, targetReflowPage)
-      void projectSourceHighlightsToPages(0, layoutPages.length - 1, sdt, from, to, signal).catch(() => {})
+      await openReflowWindow(startPage, signal)
     }
     catch (error) {
       active.value = false
@@ -482,6 +525,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     totalSourcePages,
     syncAnnotationToSource,
     maybeExtend,
+    jumpToSourcePage,
     toggle,
     reset,
   }
