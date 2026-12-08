@@ -235,6 +235,110 @@ robocopy dist E:\Siyuan\data\plugins\siyuan-sireader /E
 - `node_modules/`: dependencies, if present.
 - `package.zip`: generated package artifact.
 
+## Quick Reference
+
+### 任务 → 文件
+
+| 要改什么 | 改这里 |
+|---|---|
+| 阅读器界面 / 工具栏 | `src/components/Reader.vue` |
+| PDF 渲染与批注 | `src/components/EmbedPdfReader.vue` + `src/core/storage.ts` |
+| 侧栏书架列表与右键菜单 | `src/components/Bookshelf.vue` |
+| 书架网格/列表/紧凑渲染 | `src/components/bookshelf/View.vue` |
+| 「思阅」整页（顶栏、底部卡、弹窗） | `src/components/overview/Overview.vue` |
+| 「思阅」统计卡片 | `src/components/overview/StatPanel.vue` |
+| 书脊墙绘制与几何 | `src/components/overview/ShelfWall.vue` |
+| 导入来源与流程 | `src/components/overview/ImportPanel.vue`（复用 `useBookImport`） |
+| 书籍打开逻辑 | `src/utils/bookOpen.ts` |
+| 书库读写 | `src/core/bookshelf.ts` → `src/core/database.ts` |
+| 设置项 | `src/composables/useSetting.ts` |
+| 微信读书 | `src/weread/` |
+| 在线书源 | `src/utils/HttpSources.ts` + `src/components/BookSearch.vue` |
+| 词典 / 翻译 | `src/utils/dictionary*` / `src/services/` |
+
+### 核心 API 速查（`bookshelfManager`）
+
+```ts
+// 读
+await bookshelfManager.getBooks()            // Book[]
+await bookshelfManager.getBook(url)          // Book | undefined
+await bookshelfManager.getStats(books)       // { total, byStatus, byFormat, byRating }
+await bookshelfManager.getTodayReading()     // 秒
+await bookshelfManager.getDailyReading(年)    // { 'YYYY-MM-DD': { total, books[] } }
+await bookshelfManager.getSetting(key, def)  // 任意设置
+await bookshelfManager.getGroupDisplayState()// { groups, counts }
+await bookshelfManager.getCoverUrl(book)     // 封面 URL
+
+// 写
+await bookshelfManager.applyBookPatch(url, patch, notify)  // 批量字段补丁
+await bookshelfManager.updateBookInfo(url, { title, author, tags, rating, status, cover, groups })
+await bookshelfManager.updateStatus(url, 'reading'|'unread'|'finished')
+await bookshelfManager.updateRating(url, 1..5)
+await bookshelfManager.addLocalBook(file)    // 复制进 assets
+await bookshelfManager.addUrlBook(url)       // 仅记录链接
+await bookshelfManager.removeBook(url)       // 移除（保留阅读数据）
+await bookshelfManager.removeBooks(urls)
+await bookshelfManager.createGroup(name) / upsertGroup(g) / deleteGroup(id)
+await bookshelfManager.saveSetting(key, value)
+```
+
+`patch` 支持 `{ tags: {add|remove|set}, groups: {...}, status, rating, progress }`；`title/author/cover` 只能走 `updateBookInfo`。
+
+### 运行时事件
+
+| 事件 | 方向 | 说明 |
+|---|---|---|
+| `sireader:bookshelf-updated` | 广播 | 书库变化，页面监听后重新加载 |
+| `sireader:storage-changed` | 广播 | 存储变更 |
+| `sireader:marks-updated` | 广播 | 批注变化 |
+| `sireader:open-weread` | 广播 | 打开微信读书页 |
+| `sireader:open-book-menu` | overview → Bookshelf | 请求弹出原生右键菜单（`cancelable`，`preventDefault` 表示已接管） |
+| `sireader:open-book-panel` | overview → Bookshelf | 请求打开编辑/详情面板 |
+| `sireader:switch-dock-tab` | 任意 → dock | 切换侧栏标签（`detail.tab`） |
+| `sireaderSettingsUpdated` | 广播 | 设置变化 |
+
+### 用户数据位置
+
+```
+<workspace>/data/storage/petal/siyuan-sireader/
+  books.json        书库索引
+  settings.json     阅读器设置
+  daily.json        每日阅读时长
+  groups.json       分组
+  records/          每本书的阅读进度与批注
+<workspace>/data/public/siyuan-sireader/   书籍文件与封面
+```
+
+### i18n 约定
+
+- 组件里统一用 `const t = (key, fallback) => props.i18n?.['overview_' + key] || props.i18n?.[key] || fallback`
+- 「思阅」页的词条在 `src/i18n/{zh_CN,en_US}.json`，键名带 `overview_` 前缀，避免与项目通用键冲突
+- 新增文案必须同时补中英文，否则 `docs:check` 不校验但界面会回退中文
+
+### 本地调试
+
+```powershell
+# 内核端口（每次重启会变）
+(Get-CimInstance Win32_Process -Filter "Name='SiYuan-Kernel.exe'").CommandLine
+
+# 重载插件（先 false 再 true），随后 reloadUI
+POST http://127.0.0.1:<port>/api/petal/setPetalEnabled   {"packageName":"siyuan-sireader","enabled":false}
+POST http://127.0.0.1:<port>/api/petal/setPetalEnabled   {"packageName":"siyuan-sireader","enabled":true}
+POST http://127.0.0.1:<port>/api/ui/reloadUI             {}
+# Header: Authorization: Token <token>
+```
+
+### 已知坑
+
+| 坑 | 说明 |
+|---|---|
+| PowerShell 写文件损坏中文 | 用 `Get-Content -Raw` 读 UTF-8 文件会按 ANSI 解码。**改含中文的文件一律用编辑工具，不要用 shell 重写** |
+| 内核端口变化 | 思源重启后端口改变，写死会连不上 |
+| 集市延迟 | 集市读 GitHub Release，新版本要等下一轮索引（约 1 小时） |
+| `docs:gen` 漏跑 | 改 `CHANGELOG.md` 或版本号后必须跑，否则 CI 在 Docs gate 失败 |
+| SVG 属性 NaN | `Math.max(0, NaN)` 仍是 NaN，模板里直接算坐标要逐项兜底 |
+| `window.prompt` / `confirm` | 思源 webview 不支持，改用页面内弹窗 |
+
 ## Change Strategy
 
 For most tasks, read in this order:
