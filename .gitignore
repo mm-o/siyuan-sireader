@@ -14,6 +14,7 @@ docs/*
 !docs/AGENTS.md
 !docs/embedpdf.md
 !docs/pdf-reflow-research.md
+!docs/pdf-reflow-zotero.md
 !docs/site/
 !docs/site/**
 !docs/离线词典使用说明.md
