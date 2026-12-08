@@ -78,6 +78,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   const getReflowDocId = () => reflowDocId
   const getPageMap = () => (active.value ? pageMap : undefined)
   const sourcePageOf = (reflowPageIndex: number) => pageMap[reflowPageIndex] ?? 0
+  const reflowPageOf = (sourcePageIndex: number) => pageMap.indexOf(sourcePageIndex)
   const totalSourcePages = () => rawPages.length
 
   const reflowOptions = (): ReflowPdfOptions => {
@@ -452,6 +453,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     getReflowDocId,
     getPageMap,
     sourcePageOf,
+    reflowPageOf,
     totalSourcePages,
     syncAnnotationToSource,
     maybeExtend,

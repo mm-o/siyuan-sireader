@@ -251,48 +251,77 @@ export function extractSiyuanOcrPage(
   const sx = imageSize.width > 0 ? width / imageSize.width : 1
   const sy = imageSize.height > 0 ? height / imageSize.height : 1
 
-  const lineGroups = new Map<string, SdtCharInput[]>()
   const rows = Array.isArray(ocrResult?.ocrJSON) ? ocrResult!.ocrJSON! : []
+  interface OcrBox { x0: number; y0: number; w: number; h: number; text: string }
+  const boxes: OcrBox[] = []
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
-    const raw = String(row.text || '')
-    if (!raw.trim() || (row.level != null && Number(row.level) !== 5)) continue
+    const raw = String(row.text || '').trim()
+    if (!raw || (row.level != null && Number(row.level) !== 5)) continue
 
     const x0 = Number(row.left) * sx
     const y0 = Number(row.top) * sy
     const w = Number(row.width) * sx
     const h = Number(row.height) * sy
     if (![x0, y0, w, h].every(Number.isFinite) || w <= 0 || h <= 0) continue
+    boxes.push({ x0, y0, w, h, text: raw })
+  }
 
-    const key = row.line_num != null ? `${row.block_num ?? 0}/${row.par_num ?? 0}/${row.line_num}` : `row-${i}`
-    let bucket = lineGroups.get(key)
-    if (!bucket) {
-      bucket = []
-      lineGroups.set(key, bucket)
-    }
-
-    if (bucket.length > 0) {
-      const prevChar = bucket[bucket.length - 1].char
-      if (/[A-Za-z0-9.,;:!?)]/.test(prevChar) && /[A-Za-z0-9(]/.test(raw[0])) {
-        const prevRect = bucket[bucket.length - 1].quad
-        bucket.push({ char: ' ', quad: [prevRect[2], prevRect[1], round(x0), prevRect[3]], fontSize: round(h) })
+  // Group OCR boxes by visual row overlap (instead of trusting Tesseract block_num/line_num,
+  // which frequently splits a single Chinese sentence into multiple fragments).
+  boxes.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0)
+  interface VisualRow { top: number; bottom: number; items: OcrBox[] }
+  const visualRows: VisualRow[] = []
+  for (const box of boxes) {
+    const bBottom = box.y0 + box.h
+    let best: VisualRow | null = null
+    let bestOverlap = 0
+    for (let ri = visualRows.length - 1; ri >= 0; ri--) {
+      const vr = visualRows[ri]
+      if (box.y0 > vr.bottom + box.h * 0.6) break
+      const overlap = Math.min(vr.bottom, bBottom) - Math.max(vr.top, box.y0)
+      const minH = Math.max(1, Math.min(vr.bottom - vr.top, box.h))
+      if (overlap >= minH * 0.35 && overlap > bestOverlap) {
+        bestOverlap = overlap
+        best = vr
       }
     }
-
-    const parts = Array.from(raw)
-    const step = w / Math.max(1, parts.length)
-    for (let pi = 0; pi < parts.length; pi++) {
-      bucket.push({
-        char: parts[pi],
-        quad: [round(x0 + pi * step), round(y0), round(x0 + (pi + 1) * step), round(y0 + h)],
-        fontSize: round(h),
-      })
+    if (best) {
+      best.items.push(box)
+      best.top = Math.min(best.top, box.y0)
+      best.bottom = Math.max(best.bottom, bBottom)
+    }
+    else {
+      visualRows.push({ top: box.y0, bottom: bBottom, items: [box] })
     }
   }
 
   const lines: SdtLineInput[] = []
-  for (const chars of lineGroups.values()) {
+  for (const vr of visualRows) {
+    vr.items.sort((a, b) => a.x0 - b.x0)
+    const chars: SdtCharInput[] = []
+    for (const box of vr.items) {
+      if (chars.length > 0) {
+        const prev = chars[chars.length - 1]
+        const gap = box.x0 - prev.quad[2]
+        if (
+          (/[A-Za-z0-9.,;:!?)]/.test(prev.char) && /[A-Za-z0-9(]/.test(box.text[0]))
+          || (gap > box.h * 0.6 && /[A-Za-z0-9]/.test(prev.char + box.text[0]))
+        ) {
+          chars.push({ char: ' ', quad: [prev.quad[2], prev.quad[1], round(box.x0), prev.quad[3]], fontSize: round(box.h) })
+        }
+      }
+      const parts = Array.from(box.text)
+      const step = box.w / Math.max(1, parts.length)
+      for (let pi = 0; pi < parts.length; pi++) {
+        chars.push({
+          char: parts[pi],
+          quad: [round(box.x0 + pi * step), round(box.y0), round(box.x0 + (pi + 1) * step), round(box.y0 + box.h)],
+          fontSize: round(box.h),
+        })
+      }
+    }
     if (!chars.length) continue
     lines.push({
       rect: [

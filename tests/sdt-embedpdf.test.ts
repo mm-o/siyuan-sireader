@@ -133,4 +133,34 @@ describe('EmbedPDF 文本与几何抽取 (fromEmbedPdf)', () => {
     expect(lowerLeftIdx).toBeGreaterThan(midIdx)
     expect(lowerRightIdx).toBeGreaterThan(lowerLeftIdx)
   })
+
+  it('扫描页 OCR 同行碎片合并，且未完结句子在页内和跨页时不断行', () => {
+    const ocrPage1 = extractSiyuanOcrPage(
+      page0,
+      {
+        ocrJSON: [
+          // 同一视觉行被 OCR 错拆到不同 block_num/line_num
+          { level: 5, block_num: 1, par_num: 1, line_num: 1, left: 100, top: 200, width: 320, height: 28, text: '这是一句很长的中文句子，' },
+          { level: 5, block_num: 2, par_num: 1, line_num: 3, left: 430, top: 202, width: 320, height: 30, text: '在扫描页中不应该被截断' },
+          // 下一行框高略有抖动（34 vs 28），但上一行未以句号结尾 -> 必须合并到同一段
+          { level: 5, block_num: 2, par_num: 2, line_num: 1, left: 100, top: 250, width: 420, height: 34, text: '而且跨到下一页时也要' },
+        ],
+      },
+      { width: 1224, height: 1584 },
+    )
+    const ocrPage2 = extractSiyuanOcrPage(
+      { ...page0, index: 1 },
+      {
+        ocrJSON: [
+          { level: 5, block_num: 1, par_num: 1, line_num: 1, left: 100, top: 200, width: 420, height: 30, text: '自然衔接成一个完整段落。' },
+        ],
+      },
+      { width: 1224, height: 1584 },
+    )
+    expect(ocrPage1.lines).toHaveLength(2)
+    const doc = buildSDT([ocrPage1, ocrPage2])
+    expect(doc.content).toHaveLength(1)
+    const mergedText = doc.content[0].content!.map((c: any) => c.text).join('')
+    expect(mergedText).toBe('这是一句很长的中文句子，在扫描页中不应该被截断而且跨到下一页时也要自然衔接成一个完整段落。')
+  })
 })

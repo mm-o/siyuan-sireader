@@ -223,22 +223,27 @@ function groupStreamLines(lines: LineInfo[], paragraphGap: number): LineInfo[][]
     }
     const prev = current[current.length - 1]
     const gap = line.rect[1] - prev.rect[3]
+    const prevEnded = SENTENCE_END.test(prev.text.trimEnd())
     const sizeRatio = prev.size && line.size ? line.size / prev.size : 1
-    const sameSize = sizeRatio > 0.88 && sizeRatio < 1.14
+    // Scanned OCR box heights jitter ±15–25% across lines; be stricter only after sentence end
+    const sameSize = prevEnded
+      ? (sizeRatio > 0.85 && sizeRatio < 1.18)
+      : (sizeRatio > 0.74 && sizeRatio < 1.35)
 
-    const maxGap = medianGap > 0
+    const baseMaxGap = medianGap > 0
       ? Math.max(medianGap * 1.45, prev.height * (paragraphGap - 1))
       : prev.height * (paragraphGap - 1)
-    const close = gap >= -prev.height * 0.3 && gap <= maxGap
+    const maxGap = prevEnded ? baseMaxGap : baseMaxGap * 1.35
+    const close = gap >= -prev.height * 0.35 && gap <= maxGap
 
     const charW = Math.max(4, prev.height * 0.65)
     // Detect first-line indent on the new line relative to column left edge
-    const isNewIndent = (line.rect[0] - colLeft) > charW * 1.35 && (line.rect[0] - prev.rect[0]) > charW * 1.1
+    const isNewIndent = (line.rect[0] - colLeft) > charW * 1.45 && (line.rect[0] - prev.rect[0]) > charW * 1.15
     const startsList = LIST_START.test(line.text.trimStart())
 
     const prevWidth = prev.rect[2] - prev.rect[0]
-    const prevEnded = SENTENCE_END.test(prev.text.trimEnd())
-    const prevLooksShort = bodyWidth > 0 && prevWidth < bodyWidth * (prevEnded ? 0.84 : 0.6)
+    // Never chop an unfinished sentence at 60% width; only break mid-sentence if the line is very short (e.g. standalone label)
+    const prevLooksShort = bodyWidth > 0 && prevWidth < bodyWidth * (prevEnded ? 0.84 : 0.35)
 
     if (sameSize && close && !isNewIndent && !startsList && !prevLooksShort) {
       current.push(line)
@@ -408,7 +413,29 @@ export function assembleSDT(pages: readonly BuiltSdtPage[], options: { title?: s
       })
       continue
     }
-    for (const block of page.blocks) content.push(block)
+    for (let bi = 0; bi < page.blocks.length; bi++) {
+      const block = page.blocks[bi]
+      // Merge unfinished paragraph across page boundary while preserving per-TextNode anchors
+      if (bi === 0 && block.type === 'p' && (!block.flowClass || block.flowClass === 'body') && content.length > 0) {
+        const prevBlock = content[content.length - 1]
+        if (prevBlock.type === 'p' && (!prevBlock.flowClass || prevBlock.flowClass === 'body') && Array.isArray(prevBlock.content) && Array.isArray(block.content)) {
+          const prevText = prevBlock.content.map(c => (c as TextNode).text || '').join('').trimEnd()
+          const nextText = block.content.map(c => (c as TextNode).text || '').join('').trimStart()
+          if (prevText && nextText && !SENTENCE_END.test(prevText) && !LIST_START.test(nextText)) {
+            const needSpace = LATIN_JOIN.test(prevText[prevText.length - 1]) && LATIN_JOIN.test(nextText[0])
+            const mergedChildren: Array<ContentBlockNode | TextNode> = [...prevBlock.content]
+            if (needSpace) mergedChildren.push({ text: ' ' })
+            mergedChildren.push(...block.content)
+            content[content.length - 1] = {
+              ...prevBlock,
+              content: mergedChildren,
+            }
+            continue
+          }
+        }
+      }
+      content.push(block)
+    }
     const lastBlock = content.length - 1
     const lastText = (content[lastBlock]?.content?.[0] as TextNode | undefined)?.text || ''
     catalogPages.push({

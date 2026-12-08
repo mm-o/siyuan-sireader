@@ -108,11 +108,11 @@ const scoped = (name: string) => viewer?.forDocument(documentId).tryGet(name)
 const annotationId = (annotation: any) => annotation.nm || JSON.stringify(annotation.ref)
 const metadata = new Map<string, any>()
 let embeddedIds = new Set<string>()
-const recordOf = (annotation: any) => {
+const recordOf = (annotation: any, targetDocId = documentId) => {
   const id = annotationId(annotation)
-  const record = pdfAnnotationRecord(annotation, viewer.documents.getPageIndex(annotation.ref.page, documentId), metadata.get(id))
+  const record = pdfAnnotationRecord(annotation, viewer.documents.getPageIndex(annotation.ref.page, targetDocId), metadata.get(id))
   if (!record) return null
-  const parent = annotation.reply?.to && scoped('annotation')?.get(annotation.reply.to)
+  const parent = annotation.reply?.to && viewer?.forDocument(targetDocId).tryGet('annotation')?.get(annotation.reply.to)
   if (parent) Object.assign(record, { inReplyToId: annotationId(parent) })
   if (embeddedIds.has(id)) record.flags.push('readOnly')
   return record
@@ -226,15 +226,23 @@ async function changeMetadata(annotation: any, updates: any) {
 
 // 标注上挂的链接如果指向思源块（siyuan://blocks/<id> 或裸块 id），就当成本地绑定，卡片可打开块、悬停预览。
 const blockIdOf = (target: any) => /^(?:siyuan:\/\/blocks\/)?(\d{14}-[0-9a-z]{7})$/i.exec(String(target?.uri || '').trim())?.[1]
-const nativeMarks = () => ownsActiveDocument() ? (scoped('annotation')?.list() || []).map(recordOf).filter(Boolean) : []
-const annotationById = (id: string) => scoped('annotation')?.list().find((item: any) => annotationId(item) === id)
+// 重排模式下侧边栏标注始终读取原书（initialDocumentId），确保原书全部标注（含扫描版框选/全书批注）持续可见。
+const marksDocId = () => (sdtReflow.isReflowDoc() && initialDocumentId) ? initialDocumentId : documentId
+const marksAnnotation = () => viewer?.forDocument(marksDocId()).tryGet('annotation')
+const nativeMarks = () => {
+  if (!ownsActiveDocument()) return []
+  const targetDocId = marksDocId()
+  return (marksAnnotation()?.list() || []).map((item: any) => recordOf(item, targetDocId)).filter(Boolean)
+}
+const annotationById = (id: string) => marksAnnotation()?.list().find((item: any) => annotationId(item) === id)
 const annotationActions = {
   list: nativeMarks,
   get: (id: string) => {
     const item = annotationById(id)
-    return item && recordOf(item)
+    return item && recordOf(item, marksDocId())
   },
   select: (id: string) => {
+    if (sdtReflow.isReflowDoc()) return
     const annotation = annotationById(id)
     if (annotation) scoped('annotation').selection.select([annotation.ref])
   },
@@ -242,8 +250,19 @@ const annotationActions = {
   focus: (id: string): boolean => {
     const annotation = annotationById(id)
     if (!annotation) return false
+    const targetDocId = marksDocId()
+    const pageIndex = viewer.documents.getPageIndex(annotation.ref.page, targetDocId)
+    if (sdtReflow.isReflowDoc()) {
+      const reflowPage = sdtReflow.reflowPageOf(pageIndex)
+      if (reflowPage >= 0) {
+        scoped('stage')?.goToPage(reflowPage, { behavior: 'instant' })
+        return true
+      }
+      // 标注落在当前重排窗口之外：退出重排并精准定位到原书该标注
+      void sdtReflow.toggle().then(() => { annotationActions.focus(id) })
+      return true
+    }
     scoped('annotation')?.selection.select([annotation.ref])
-    const pageIndex = viewer.documents.getPageIndex(annotation.ref.page, documentId)
     const rect = annotation.rect && pdfBox(annotation.rect)
     // 书签只有 1×1 占位矩形，reveal 会顺手改缩放；那种情况只滚到页，保持当前比例。
     if (rect && rect.width > 2 && rect.height > 2) scoped('stage')?.reveal(pageIndex, { rect, align: { x: 'center', y: 0.3 } })
@@ -267,18 +286,25 @@ const annotationActions = {
       if (updates.custom) await changeMetadata(annotation, updates.custom)
       return
     }
-    try { await scoped('annotation').update(annotation.ref, patch) }
+    try { await marksAnnotation().update(annotation.ref, patch) }
     catch (error) { metadata.set(id, previous); throw error }
   },
   async delete(id: string) {
     if (readOnly.value) return
     const annotation = annotationById(id)
-    if (annotation) await scoped('annotation').delete(annotation.ref)
+    if (annotation) {
+      await marksAnnotation().delete(annotation.ref)
+      if (sdtReflow.isReflowDoc()) {
+        const key = sourceKey()
+        if (key) await deleteEmbedPdfAnnotation(key, id)
+        window.dispatchEvent(new Event('sireader:marks-updated'))
+      }
+    }
   },
   async create(record: any) {
     if (readOnly.value) return
     if (record.custom) metadata.set(record.id, record.custom)
-    await scoped('annotation').create(record.pageIndex, legacyPdfDraft(record))
+    await marksAnnotation().create(record.pageIndex, legacyPdfDraft(record))
   },
 }
 
@@ -340,16 +366,18 @@ async function restoreAnnotations(annotation: any, key: string, alias: string, s
 async function attachDocument(id: string, signal: AbortSignal, targetPage?: number) {
   detachDocument()
   documentId = id
-  metadata.clear()
-  embeddedIds = new Set()
+  const isReflow = sdtReflow.isReflowDoc(id)
+  if (!isReflow) {
+    metadata.clear()
+    embeddedIds = new Set()
+  }
   const stage = scoped('stage')
   const annotation = scoped('annotation')
   const render = scoped('render')
   const bookUrl = props.bookUrl || ''
   const key = sourceKey()
-  const isReflow = sdtReflow.isReflowDoc(id)
   const nativeIds = isReflow ? new Set<string>() : await restoreAnnotations(annotation, key, bookUrl, signal)
-  embeddedIds = nativeIds
+  if (!isReflow) embeddedIds = nativeIds
   const saved = !isReflow && targetPage === undefined && key ? await readEmbedPdfProgress(key, key === bookUrl ? [] : [bookUrl]) : null
   signal.throwIfAborted()
   const pageIndex = targetPage ?? (saved?.pageNumber ? saved.pageNumber - 1 : 0)
@@ -523,6 +551,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   if (offLinkLoaded) subscriptions.push(offLinkLoaded)
   emit('read-only', readOnly.value || !ownsActiveDocument())
   emit('ready', viewer, { documentId: id, bookUrl, storageKey: key, linkBookUrl: props.bookUrl || bookUrl, pageMap: sdtReflow.getPageMap() || [] })
+  window.dispatchEvent(new Event('sireader:marks-updated'))
 }
 
 const sdtReflow = usePdfReflow({
