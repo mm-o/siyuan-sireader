@@ -1,5 +1,5 @@
-import createWasmModule from '@/libs/sherpa-onnx/sherpa-onnx-wasm'
-import { createOfflineTts } from '@/libs/sherpa-onnx/sherpa-onnx-tts'
+import createWasmModule from './sherpa-onnx/sherpa-onnx-wasm'
+import { createOfflineTts } from './sherpa-onnx/sherpa-onnx-tts'
 import type { OfflineTTSModelManifest } from './offlineTTSModels'
 
 type WorkerTTS = { sampleRate: number; generate: (config: { text: string; sid?: number; speed?: number }) => { samples: Float32Array; sampleRate: number }; free: () => void }

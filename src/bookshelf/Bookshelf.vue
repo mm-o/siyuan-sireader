@@ -174,6 +174,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { showMessage, Menu } from 'siyuan'
 import { diagnosticLog } from '@/core/diagnostics'
 import { bookInGroup, bookshelfManager, SORTS, STATUS_OPTIONS, RATING_OPTIONS, VIEW_MODES, VIEW_MODE_ICONS, MODAL_TITLES, STAR_OPTIONS, createDefaultGroupRules, createDefaultEditForm, filterGroupsByKeyword, getNextViewMode, buildFilterSections, buildEditFields, buildGroupFields, buildDetailFields, hasBookBulkPatch, normalizeCloudPath, siyuanCloudUrl, mergeCloudNodes, listCloudNodes, searchCloudNodes, cloudNodesToItems, isCloudBookPath, bookshelfSortValue, compareBookshelfValues, type BookBulkPatch, type SortType, type Book, type BookStatus, type BookFormat, type GroupConfig, type BookshelfViewMode, type BookshelfModalMode, type SiyuanCloudNode } from '@/bookshelf/bookshelf'
+import { formatBookProgress, getBookCoverUrl, matchBookQuery } from '@/bookshelf/shared'
 import View from '@/bookshelf/View.vue'
 import DockShell from '@/components/ui/DockShell.vue'
 import { isMobile } from '@/utils/mobile'
@@ -262,14 +263,7 @@ const getSortKey = (item: any, type: string) => item.type === 'group'
   ? (type === 'name' ? item.data.name : type === 'time' ? (item.data as any).created || 0 : item.data.order)
   : bookshelfSortValue(item.data, type)
 const groupedBook = (book: Book) => groups.value.some(g => g.type === 'folder' && bookInGroup(book, g))
-const matchBook = (book: Book, kw = keyword.value.toLowerCase()) => {
-  const tokens = kw.split(/\s+/).filter(Boolean)
-  if (!tokens.length) return true
-  const groupNames = (book.groups || []).map(id => groups.value.find(group => group.id === id)?.name || '')
-  const meta = Object.values((book as any).meta || {}).filter(value => typeof value === 'string')
-  const haystack = [book.title, book.author || '', book.path || '', book.url || '', book.status || '', (book as any).format || '', ...(book.tags || []), ...groupNames, ...meta].join('\n').toLowerCase()
-  return tokens.every(token => haystack.includes(token))
-}
+const matchBook = (book: Book, kw = keyword.value) => matchBookQuery(book, kw, groups.value)
 
 const displayItems = computed(() => {
   const kw = keyword.value.toLowerCase()

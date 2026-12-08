@@ -403,11 +403,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Menu, showMessage } from 'siyuan'
 import {
-  bookInGroup, bookshelfManager, FORMAT_OPTIONS, STATUS_OPTIONS, STATUS_MAP,
+  bookInGroup, bookshelfManager, bookshelfSortValue, compareBookshelfValues, FORMAT_OPTIONS, STATUS_OPTIONS, STATUS_MAP,
   type Book, type BookFormat, type GroupConfig,
 } from '@/bookshelf/bookshelf'
-import { httpSourceManager } from '@/utils/HttpSources'
-import { callWereadAgentDirect } from '@/weread/agent'
+import { computeReadingSummary, formatBookProgress, getBookCoverUrl, matchBookQuery } from '@/bookshelf/shared'
+import { fetchWereadOverview } from '@/weread/agent'
 import View from '@/bookshelf/View.vue'
 import ShelfWall from './ShelfWall.vue'
 import StatPanel, { type StatsPayload } from './StatPanel.vue'
@@ -483,71 +483,14 @@ const VIEWS = computed<Array<{ value: ViewMode; label: string; icon: string }>>(
 ])
 const TARGETS = [15, 30, 60, 90]
 
-const pad = (n: number) => String(n).padStart(2, '0')
-const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-
 /* ---------- 数据 ---------- */
 
 const loadWeread = async () => {
   try {
-    await httpSourceManager.init()
-    const src: any = httpSourceManager.getSource('weread-agent')
-    const key = src?.auth?.password || src?.auth?.cookies || ''
-    if (!key) return
-    const [shelfRes, nb, overall, month, week] = await Promise.allSettled([
-      callWereadAgentDirect(key, '/shelf/sync', {}),
-      callWereadAgentDirect(key, '/user/notebooks', { count: 50 }),
-      callWereadAgentDirect(key, '/readdata/detail', { mode: 'overall' }),
-      callWereadAgentDirect(key, '/readdata/detail', { mode: 'monthly' }),
-      callWereadAgentDirect(key, '/readdata/detail', { mode: 'weekly' }),
-    ])
-    if (shelfRes.status === 'fulfilled') {
-      const d: any = shelfRes.value
-      const raw = Array.isArray(d?.books) ? d.books : []
-      wereadBooks.value = raw.map((b: any, i: number) => ({
-        url: `weread://${b.bookId || i}`,
-        title: b.title || b.bookName || '',
-        author: b.author || '',
-        cover: b.cover || '',
-        format: 'epub',
-        path: '',
-        size: 0,
-        added: Number(b.updateTime || 0) * 1000,
-        read: Number(b.readUpdateTime || 0) * 1000,
-        status: Number(b.finishReading) === 1 ? 'finished' : 'reading',
-        progress: 0,
-        time: 0,
-        tags: [],
-        groups: [],
-        meta: { source: 'weread' },
-      })) as unknown as Book[]
-      wereadMeta.value.shelf = wereadBooks.value.length
-      wereadMeta.value.albums = Array.isArray(d?.albums) ? d.albums.length : 0
-      wereadMeta.value.archive = Array.isArray(d?.archive) ? d.archive.length : 0
-    }
-    if (nb.status === 'fulfilled') {
-      const n: any = nb.value
-      wereadMeta.value.notes = Number(n?.totalNoteCount || n?.noteCount || 0) || (Array.isArray(n?.books) ? n.books.length : 0)
-    }
-    if (overall.status === 'fulfilled') {
-      const o: any = overall.value
-      wereadMeta.value.readTime = Number(o?.totalReadTime || 0)
-      wereadMeta.value.readDays = Number(o?.readDays || 0)
-      wereadMeta.value.readBooks = Number(o?.readBookCount || o?.readBooks || 0)
-      wereadMeta.value.finishedBooks = Number(o?.finishBookCount || o?.finishBooks || 0)
-      const cats = Array.isArray(o?.preferCategory) ? o.preferCategory : []
-      wereadMeta.value.categories = cats
-        .map((x: any) => ({ name: String(x?.categoryName || x?.name || ''), books: Number(x?.bookCount || 0), seconds: Number(x?.readTime || x?.time || 0) }))
-        .filter((x: any) => x.name)
-        .slice(0, 6)
-      const longest = Array.isArray(o?.readLongest) ? o.readLongest : []
-      wereadMeta.value.longest = longest
-        .map((x: any) => ({ name: String(x?.title || x?.bookName || ''), seconds: Number(x?.readTime || x?.time || 0) }))
-        .filter((x: any) => x.name)
-        .slice(0, 5)
-    }
-    if (month.status === 'fulfilled') wereadMeta.value.monthTime = Number((month.value as any)?.totalReadTime || 0)
-    if (week.status === 'fulfilled') wereadMeta.value.weekTime = Number((week.value as any)?.totalReadTime || 0)
+    const res = await fetchWereadOverview()
+    if (!res) return
+    wereadBooks.value = res.books as Book[]
+    wereadMeta.value = res.meta
   } catch (e) {
     console.warn('[overview] weread unavailable', e)
   }
@@ -577,35 +520,14 @@ const reload = async () => {
 
 /* ---------- 汇总 ---------- */
 
+const summary = computed(() => computeReadingSummary(daily.value))
 const monthLabel = computed(() => `${new Date().getMonth() + 1}${t('monthUnit', '月')}`)
 const monthText = computed(() => {
-  const now = new Date()
-  const prefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
-  const sec = Object.entries(daily.value).filter(([k]) => k.startsWith(prefix)).reduce((s, [, v]) => s + (v.total || 0), 0)
-  const m = Math.floor(sec / 60)
+  const m = Math.floor(summary.value.monthSeconds / 60)
   return m >= 60 ? `${Math.floor(m / 60)} ${t('hourUnit', '小时')}` : `${m} ${t('minuteUnit', '分钟')}`
 })
-
-const weekSeconds = computed(() => {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  let sum = 0
-  for (let i = 0; i < 7; i++) sum += daily.value[dateKey(new Date(today.getTime() - i * 86400000))]?.total || 0
-  return sum
-})
-
-const streak = computed(() => {
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  let count = 0
-  for (let i = 0; i < 400; i++) {
-    const key = dateKey(new Date(today.getTime() - i * 86400000))
-    if ((daily.value[key]?.total || 0) > 0) count++
-    else if (i > 0) break
-  }
-  return count
-})
-
+const weekSeconds = computed(() => summary.value.weekSeconds)
+const streak = computed(() => summary.value.streak)
 const topBooks = computed(() => [...books.value].filter(b => (b.time || 0) > 0).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 5))
 
 const percent = computed(() => Math.max(0, Math.min(100, (todaySeconds.value / Math.max(60, dailyTarget.value * 60)) * 100)))
@@ -622,11 +544,7 @@ const weekText = computed(() => {
   const m = Math.floor(weekSeconds.value / 60)
   return m >= 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m}m`
 })
-const avgText = computed(() => {
-  const days = Object.values(daily.value).filter(d => (d.total || 0) > 0).length || 1
-  const total = Object.values(daily.value).reduce((s, d) => s + (d.total || 0), 0)
-  return fmt(total / days)
-})
+const avgText = computed(() => fmt(summary.value.avgSeconds))
 const restText = computed(() => `${Math.ceil(Math.max(0, dailyTarget.value * 60 - todaySeconds.value) / 60)} ${t('minuteUnit', '分钟')}`)
 
 /* ---------- 分组 ---------- */
@@ -700,31 +618,22 @@ const resetFilter = () => {
 }
 
 const filtered = computed(() => {
-  const q = keyword.value.trim().toLowerCase()
   const group = currentGroup.value
   return allBooks.value.filter(b => {
     if (group && !bookInGroup(b, group)) return false
     if (statusFilter.value && b.status !== statusFilter.value) return false
     if (formatFilter.value.length && !formatFilter.value.includes(b.format as BookFormat)) return false
     if (rating.value && (b.rating || 0) < rating.value) return false
-    if (!q) return true
-    return [b.title, b.author, ...(b.tags || [])].join(' ').toLowerCase().includes(q)
+    return matchBookQuery(b, keyword.value, groups.value)
   })
 })
 
+const SORT_FIELD: Record<SortKey, string> = { read: 'time', added: 'added', time: 'readTime', rating: 'rating', name: 'name' }
 const sorted = computed(() => {
-  const list = [...filtered.value]
-  const dir = reverse.value ? 1 : -1
-  list.sort((a, b) => {
-    switch (sortBy.value) {
-      case 'name': return dir * String(a.title || '').localeCompare(String(b.title || ''), 'zh')
-      case 'added': return dir * ((a.added || 0) - (b.added || 0))
-      case 'time': return dir * ((a.time || 0) - (b.time || 0))
-      case 'rating': return dir * ((a.rating || 0) - (b.rating || 0))
-      default: return dir * ((a.read || 0) - (b.read || 0))
-    }
-  })
-  return list
+  const field = SORT_FIELD[sortBy.value]
+  return [...filtered.value].sort((a, b) =>
+    compareBookshelfValues(bookshelfSortValue(a, field), bookshelfSortValue(b, field), field, reverse.value),
+  )
 })
 
 const sorts = computed<Array<{ value: SortKey; label: string }>>(() => [
@@ -758,8 +667,8 @@ const rowHeight = computed(() => {
 /* ---------- 视图 ---------- */
 
 const statusMap = computed(() => ({ unread: t('unread', '未读'), reading: t('reading', '在读'), finished: t('finished', '读完') }))
-const getCoverUrl = (book: Book | string) => bookshelfManager.getCoverUrl(book)
-const getProgress = (book: Book) => book.status === 'finished' ? '100%' : book.progress ? `${Math.round(book.progress)}%` : ''
+const getCoverUrl = getBookCoverUrl
+const getProgress = formatBookProgress
 const listProps = computed(() => ({
   items: sorted.value.map(b => ({ type: 'book' as const, data: b })),
   mode: viewMode.value === 'grid' ? 'grid' : viewMode.value === 'list' ? 'list' : 'compact',

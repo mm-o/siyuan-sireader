@@ -352,3 +352,92 @@ const extension: HttpSourceExtension = {
 }
 
 export const registerWereadAgentSources = (manager: HttpSourceManager) => manager.registerExtension(extension)
+
+export interface WereadOverviewData {
+  books: any[]
+  meta: {
+    shelf: number
+    albums: number
+    archive: number
+    notes: number
+    readTime: number
+    readDays: number
+    monthTime: number
+    weekTime: number
+    readBooks: number
+    finishedBooks: number
+    categories: Array<{ name: string; books: number; seconds: number }>
+    longest: Array<{ name: string; seconds: number }>
+  }
+}
+
+/** Fetch WeRead shelf + reading stats snapshot for the Overview page (returns null when unconfigured). */
+export async function fetchWereadOverview(): Promise<WereadOverviewData | null> {
+  const { httpSourceManager } = await import('@/online/HttpSources')
+  await httpSourceManager.init()
+  const src: any = httpSourceManager.getSource('weread-agent')
+  const key = src?.auth?.password || src?.auth?.cookies || ''
+  if (!key) return null
+
+  const [shelfRes, nb, overall, month, week] = await Promise.allSettled([
+    callWereadAgentDirect(key, '/shelf/sync', {}),
+    callWereadAgentDirect(key, '/user/notebooks', { count: 50 }),
+    callWereadAgentDirect(key, '/readdata/detail', { mode: 'overall' }),
+    callWereadAgentDirect(key, '/readdata/detail', { mode: 'monthly' }),
+    callWereadAgentDirect(key, '/readdata/detail', { mode: 'weekly' }),
+  ])
+
+  const meta: WereadOverviewData['meta'] = {
+    shelf: 0, albums: 0, archive: 0, notes: 0,
+    readTime: 0, readDays: 0, monthTime: 0, weekTime: 0,
+    readBooks: 0, finishedBooks: 0, categories: [], longest: [],
+  }
+  let books: any[] = []
+
+  if (shelfRes.status === 'fulfilled') {
+    const d: any = shelfRes.value
+    const raw = Array.isArray(d?.books) ? d.books : []
+    books = raw.map((b: any, i: number) => ({
+      url: `weread://${b.bookId || i}`,
+      title: b.title || b.bookName || '',
+      author: b.author || '',
+      cover: b.cover || '',
+      format: 'epub',
+      path: '',
+      size: 0,
+      added: Number(b.updateTime || 0) * 1000,
+      read: Number(b.readUpdateTime || 0) * 1000,
+      status: Number(b.finishReading) === 1 ? 'finished' : 'reading',
+      progress: 0,
+      time: 0,
+      tags: [],
+      groups: [],
+      meta: { source: 'weread' },
+    }))
+    meta.shelf = books.length
+    meta.albums = Array.isArray(d?.albums) ? d.albums.length : 0
+    meta.archive = Array.isArray(d?.archive) ? d.archive.length : 0
+  }
+  if (nb.status === 'fulfilled') {
+    const n: any = nb.value
+    meta.notes = Number(n?.totalNoteCount || n?.noteCount || 0) || (Array.isArray(n?.books) ? n.books.length : 0)
+  }
+  if (overall.status === 'fulfilled') {
+    const o: any = overall.value
+    meta.readTime = Number(o?.totalReadTime || 0)
+    meta.readDays = Number(o?.readDays || 0)
+    meta.readBooks = Number(o?.readBookCount || o?.readBooks || 0)
+    meta.finishedBooks = Number(o?.finishBookCount || o?.finishBooks || 0)
+    meta.categories = (Array.isArray(o?.preferCategory) ? o.preferCategory : [])
+      .map((x: any) => ({ name: String(x?.categoryName || x?.name || ''), books: Number(x?.bookCount || 0), seconds: Number(x?.readTime || x?.time || 0) }))
+      .filter((x: any) => x.name)
+      .slice(0, 6)
+    meta.longest = (Array.isArray(o?.readLongest) ? o.readLongest : [])
+      .map((x: any) => ({ name: String(x?.title || x?.bookName || ''), seconds: Number(x?.readTime || x?.time || 0) }))
+      .filter((x: any) => x.name)
+      .slice(0, 5)
+  }
+  if (month.status === 'fulfilled') meta.monthTime = Number((month.value as any)?.totalReadTime || 0)
+  if (week.status === 'fulfilled') meta.weekTime = Number((week.value as any)?.totalReadTime || 0)
+  return { books, meta }
+}

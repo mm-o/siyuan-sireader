@@ -37,9 +37,9 @@ Top-level feature domains (each owns its UI, composables, logic, and helpers):
 
 - [`src/pdf`](../src/pdf): PDF reading, native EmbedPDF annotations, and SDT reflow (`EmbedPdfReader.vue`, `SdtReader.vue`, `usePdfReflow.ts`, `reflow.ts`, `actions.ts`, `annotationImport.ts`, pure `sdt/`).
 - [`src/epub`](../src/epub): EPUB reading (`reader.ts`, `types.ts`, `helpers.ts` — active state, typography CSS, text extraction, chapter text, search).
-- [`src/tts`](../src/tts): TTS engine, player, offline sherpa-onnx worker/models, and mini UI (`TTSMini.vue`, `TTSEngine.ts`, `TTSPlayer.ts`, `OfflineTTS.ts`, `offlineTTS.worker.ts`, `offlineTTSModels.ts`).
+- [`src/tts`](../src/tts): TTS engine, player, offline sherpa-onnx worker/models/JS bindings (`TTSMini.vue`, `TTSEngine.ts`, `TTSPlayer.ts`, `OfflineTTS.ts`, `offlineTTS.worker.ts`, `offlineTTSModels.ts`, `sherpa-onnx/`).
 - [`src/marks`](../src/marks): annotations, mark cards/panels, export/copy/note insertion, and Quick Notes (`MarkCard.vue`, `MarkPanel.vue`, `ReaderMarks.vue`, `QuickNotes.vue`, `useReaderMarks.ts`, `MarkManager.ts`, `markPreview.ts`, `copy.ts`, `noteInsert.ts`, `quickNotes.ts`, `quickNotesWindow.ts`).
-- [`src/bookshelf`](../src/bookshelf): sidebar bookshelf, 「思阅」full-page overview (`overview/`), book import/opening, and bookshelf manager (`Bookshelf.vue`, `View.vue`, `bookshelf.ts`, `useBookImport.ts`, `bookOpen.ts`).
+- [`src/bookshelf`](../src/bookshelf): sidebar bookshelf, 「思阅」full-page overview (`overview/`), shared query/summary helpers (`shared.ts`), book import/opening, and bookshelf manager (`Bookshelf.vue`, `View.vue`, `bookshelf.ts`, `useBookImport.ts`, `bookOpen.ts`).
 - [`src/online`](../src/online): online book sources, search, and online reader (`BookSearch.vue`, `OnlineReader.vue`, `HttpSources.ts`).
 - [`src/weread`](../src/weread): WeRead agent, context bridge, sync, and UI.
 
