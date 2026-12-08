@@ -691,15 +691,16 @@ function sdtPointToFlatOffset(
 
 /**
  * Map a set of top-down rects `[x0, y0, x1, y1]` on a generated reflow page
- * back to an exact `SDTPosition` (`{ start: [blockIdx, childIdx, offset], end: [...] }`).
+ * back to an exact `SDTPosition` (`{ start: [blockIdx, childIdx, offset], end: [...] }`)
+ * together with the matched plain `text`.
  */
 export function mapReflowRectsToSdtRange(
   page: ReflowLayoutPage | undefined,
   rects: number[][],
-): SDTPosition | null {
+): (SDTPosition & { text: string }) | null {
   if (!page?.lines.length || !rects.length) return null
 
-  const hits: Array<{ blockIndex: number; start: number; end: number; children: ReflowLineSpan['children'] }> = []
+  const hits: Array<{ blockIndex: number; start: number; end: number; text: string; children: ReflowLineSpan['children'] }> = []
 
   for (const [rx0, ry0, rx1, ry1] of rects) {
     const rMidY = (ry0 + ry1) / 2
@@ -725,6 +726,7 @@ export function mapReflowRectsToSdtRange(
           blockIndex: line.blockIndex,
           start: line.startOffset + sIdx,
           end: line.startOffset + eIdx,
+          text: line.text.slice(sIdx, eIdx),
           children: line.children,
         })
       }
@@ -738,6 +740,7 @@ export function mapReflowRectsToSdtRange(
   return {
     start: flatOffsetToSdtPoint(first.blockIndex, first.children, first.start, false),
     end: flatOffsetToSdtPoint(last.blockIndex, last.children, last.end, true),
+    text: hits.map(h => h.text).join(''),
   }
 }
 

@@ -569,6 +569,7 @@ const sdtReflow = usePdfReflow({
   },
   annotationId,
   getAnnotationText: (id: string) => String(metadata.get(id)?.text || ''),
+  setAnnotationMeta: (id: string, meta: any) => { metadata.set(id, meta) },
   onFailure,
 })
 

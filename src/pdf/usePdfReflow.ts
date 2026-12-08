@@ -43,6 +43,7 @@ export interface PdfReflowContext {
   getThemePalette: () => { bg: string; fg: string }
   annotationId: (annotation: any) => string
   getAnnotationText?: (id: string) => string
+  setAnnotationMeta?: (id: string, meta: any) => void
   onFailure: (error: unknown) => void
 }
 
@@ -222,17 +223,48 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     const reflowPageIdx = typeof record.pageIndex === 'number' ? record.pageIndex : 0
     const layoutPage = layoutPages[reflowPageIdx]
     const fallbackSourcePage = pageMap[reflowPageIdx] ?? 0
+    const isTextAnnot = TEXT_ANNOT_SUBTYPES.has(native?.subtype || record.subtype)
 
     // Map text annotations back to exact original PDF coordinates via the page's immutable batch SDT
     let mappedPos: { pageIndex: number; rects: number[][]; nextPageRects?: number[][] } | null = null
-    if (TEXT_ANNOT_SUBTYPES.has(native?.subtype || record.subtype) && layoutPage?.sdt) {
+    let mappedText = ''
+    if (isTextAnnot && layoutPage?.sdt) {
       const reflowPos = embedPdfAnnotationToPdfPosition(native || record, reflowPageIdx)
-      const sdtRange = reflowPos ? mapReflowRectsToSdtRange(layoutPage, reflowPos.rects) : null
+      let sdtRange = reflowPos ? mapReflowRectsToSdtRange(layoutPage, reflowPos.rects) : null
+
+      // Fallback: if geometric hit missed (e.g. slight rect offset), match by selected text on this reflow page
+      const rawQuote = String(record.custom?.text || '').replace(/\s+/g, '')
+      if (!sdtRange && rawQuote.length >= 2) {
+        const hitRects: number[][] = []
+        for (const line of layoutPage.lines) {
+          const compact = line.text.replace(/\s+/g, '')
+          const idx = compact.indexOf(rawQuote)
+          if (idx < 0) continue
+          let nonWs = 0
+          let sIdx = -1
+          let eIdx = -1
+          for (let ci = 0; ci < line.text.length; ci++) {
+            if (/\s/.test(line.text[ci])) continue
+            if (nonWs === idx) sIdx = ci
+            nonWs++
+            if (nonWs === idx + rawQuote.length) { eIdx = ci + 1; break }
+          }
+          if (sIdx >= 0 && eIdx > sIdx) {
+            const x0 = line.charXs[sIdx] ?? line.x
+            const x1 = line.charXs[eIdx] ?? (line.x + line.width)
+            if (x1 > x0) hitRects.push([x0, line.yTop, x1, line.yTop + line.height])
+          }
+        }
+        if (hitRects.length) sdtRange = mapReflowRectsToSdtRange(layoutPage, hitRects)
+      }
+
       if (sdtRange) {
+        mappedText = sdtRange.text
         mappedPos = mapperFor(layoutPage.sdt).sdtToSourcePosition(sdtRange)
       }
     }
 
+    const selectedText = String(record.custom?.text || mappedText || '').trim()
     const targets: Array<{ pageIndex: number; rects?: number[][]; suffix: string }> = []
     if (mappedPos) {
       targets.push({ pageIndex: mappedPos.pageIndex, rects: mappedPos.rects, suffix: '' })
@@ -244,16 +276,40 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       targets.push({ pageIndex: fallbackSourcePage, suffix: '' })
     }
 
+    const toRecordBox = (r: number[]) => ({
+      origin: { x: r[0], y: r[1] },
+      size: { width: Math.max(1, r[2] - r[0]), height: Math.max(1, r[3] - r[1]) },
+    })
+
     const createdIds: string[] = []
     for (const target of targets) {
       const srcId = `sireader-reflow:${record.id}${target.suffix}`
       createdIds.push(srcId)
-      const quadPoints = target.rects ? pdfPositionToEmbedPdfQuads(target.rects) : undefined
+      const quadPoints = target.rects?.length ? pdfPositionToEmbedPdfQuads(target.rects) : undefined
+      const segmentRects = target.rects?.length ? target.rects.map(toRecordBox) : undefined
+      const boundingRect = target.rects?.length
+        ? toRecordBox([
+            Math.min(...target.rects.map(r => r[0])),
+            Math.min(...target.rects.map(r => r[1])),
+            Math.max(...target.rects.map(r => r[2])),
+            Math.max(...target.rects.map(r => r[3])),
+          ])
+        : record.rect
+      const custom = {
+        ...(record.custom || {}),
+        ...(selectedText ? { text: selectedText } : {}),
+      }
+
+      // Register metadata under `srcId` so the sidebar Marks panel immediately shows the selected text
+      ctx.setAnnotationMeta?.(srcId, custom)
+
       const srcRecord = {
         ...record,
         id: srcId,
         pageIndex: target.pageIndex,
-        ...(quadPoints ? { quadPoints } : {}),
+        rect: boundingRect,
+        ...(segmentRects ? { segmentRects } : {}),
+        custom,
       }
 
       if (storageKey) {
@@ -276,6 +332,13 @@ export function usePdfReflow(ctx: PdfReflowContext) {
             nm: srcId,
             quadPoints,
             color: native?.color || record.color || '#ffe066',
+            ...(native?.contents ? { contents: native.contents } : {}),
+          }).catch(() => {})
+        }
+        else if (type === 'update') {
+          await srcAnnot.update(existing.ref, {
+            ...(native?.color ? { color: native.color } : {}),
+            ...(native?.contents !== undefined ? { contents: native.contents } : {}),
           }).catch(() => {})
         }
       }
