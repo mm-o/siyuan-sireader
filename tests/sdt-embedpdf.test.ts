@@ -11,7 +11,7 @@ import {
   type EmbedPdfPageInfo,
   type EmbedPdfTextLayout,
   type EmbedPdfTextSnapshot,
-} from '../src/core/sdt'
+} from '../src/pdf/sdt'
 
 const page0: EmbedPdfPageInfo = {
   index: 0,

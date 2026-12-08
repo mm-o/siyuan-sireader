@@ -218,7 +218,7 @@ export default defineConfig(({
       viteStaticCopy({
         targets: [
           { src: ['./THIRD_PARTY_NOTICES.md', './LICENSE'], dest: './' },
-          { src: ['./src/components/pdf/EmbedPdfReader.vue', './src/components/Reader.vue', './vite.config.ts', './package.json', './plugin.json'], dest: './sources/integration/' },
+          { src: ['./src/pdf/EmbedPdfReader.vue', './src/components/Reader.vue', './vite.config.ts', './package.json', './plugin.json'], dest: './sources/integration/' },
           {
             src: "./README*.md",
             dest: "./",

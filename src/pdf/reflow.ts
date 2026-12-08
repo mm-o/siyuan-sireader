@@ -12,7 +12,7 @@ import {
   type EmbedPdfPageInfo,
   type SDTDocument,
   type SireaderDocCapability,
-} from '@/core/sdt'
+} from './sdt'
 
 export { embedPdfAnnotationToPdfPosition, pdfPositionToEmbedPdfQuads }
 

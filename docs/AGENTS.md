@@ -36,15 +36,14 @@ Use this file as the first-stop map before opening large Vue files.
 - [`src/components`](../src/components): Vue UI for reader, bookshelf, settings, search, stats, translation, annotations, TTS.
 - [`src/components/bookshelf`](../src/components/bookshelf): bookshelf presentation components.
 - [`src/components/overview`](../src/components/overview): 「思阅」full-page bookshelf tab (entry point `Overview.vue`). Sub-files: `StatPanel.vue` (statistics cards), `ShelfWall.vue` (spine wall rendering + geometry constants), `ImportPanel.vue` (import flows), `SheetModal.vue` (dialog shell). All copy goes through `t(key, fallback)` resolved against `props.i18n`; locale entries are `overview_*` keys in `src/i18n/*.json`.
-- [`src/components/pdf`](../src/components/pdf): PDF reading and reflow UI (`EmbedPdfReader.vue` hosts EmbedPDF viewer; `SdtReader.vue` renders semantic DOM reflow overlaid on EmbedPDF's Stage area).
 - [`src/components/ui`](../src/components/ui): shared UI shell/splash components.
-- [`src/composables`](../src/composables): settings, stats, license, reader marks, import hooks, and `usePdfReflow.ts` (EmbedPDF-native SDT reflow controller).
-- [`src/core`](../src/core): core reader, storage, bookshelf, EPUB/TXT/SDT, mark, license logic.
+- [`src/composables`](../src/composables): settings, stats, license, reader marks, import hooks.
+- [`src/core`](../src/core): core reader, storage, bookshelf, EPUB/TXT, mark, license logic.
 - [`src/core/epub`](../src/core/epub): EPUB reader/search/types.
-- [`src/core/sdt`](../src/core/sdt): pure, zero-DOM Structured Document Text (SDT) engine (`schema.ts`, `range.ts`, `textMap.ts`, `positionMapper.ts`, `build.ts`, `embedPdf.ts`, `index.ts`).
 - [`src/core/txt`](../src/core/txt): TXT import and reading helpers.
-- [`src/services`](../src/services): TTS, translation, runtime assets, and [`src/services/pdf/reflow.ts`](../src/services/pdf/reflow.ts) (incremental EmbedPDF extraction + SiYuan OCR fallback).
-- [`src/utils`](../src/utils): book opening, copy/import helpers, dictionary, keyboard, mobile, source utilities, and [`src/utils/pdf`](../src/utils/pdf) (`actions.ts`, `annotationImport.ts`, `locale.ts`, `theme.ts`).
+- [`src/pdf`](../src/pdf): self-contained PDF feature module (`EmbedPdfReader.vue`, `SdtReader.vue`, `usePdfReflow.ts`, `reflow.ts`, `actions.ts`, `annotationImport.ts`, and pure zero-DOM `sdt/` engine).
+- [`src/services`](../src/services): TTS, translation, runtime assets.
+- [`src/utils`](../src/utils): book opening, copy/import helpers, dictionary, keyboard, mobile, source utilities, and [`src/utils/pluginBridge.ts`](../src/utils/pluginBridge.ts) (external plugin eco bridge, lifecycle events, and recent-books widget).
 - [`src/weread`](../src/weread): WeRead agent, context bridge, opening logic, and UI.
 - [`src/i18n`](../src/i18n): locale JSON copied into the plugin package.
 - [`docs`](.): supplementary documentation.
@@ -103,16 +102,16 @@ PDF data also lives in the normal per-book JSON record. Active PDF state should 
 ## Reader Modes
 
 - EPUB/MOBI/AZW3-like flow: [`src/core/epub`](../src/core/epub)
-- PDF flow: [`src/components/pdf/EmbedPdfReader.vue`](../src/components/pdf/EmbedPdfReader.vue) + [`src/components/pdf/SdtReader.vue`](../src/components/pdf/SdtReader.vue)
+- PDF flow: [`src/pdf`](../src/pdf) (`EmbedPdfReader.vue` + `SdtReader.vue`)
 
 ### PDF & SDT Reflow Architecture (EmbedPDF Native)
 
-PDF reflow follows Zotero's Structured Document Text (SDT) model — **no second PDF file, no `mupdf`, no `scribe-layout`, no `@embedpdf/engine` patching**:
+All PDF code lives inside the single self-contained [`src/pdf/`](../src/pdf) directory, following Zotero's Structured Document Text (SDT) model — **no second PDF file, no `mupdf`, no `scribe-layout`, no `@embedpdf/engine` patching**:
 
-1. **Zero-patch Engine Access**: [`src/core/sdt/embedPdf.ts`](../src/core/sdt/embedPdf.ts) registers `sireaderDocPlugin()` via EmbedPDF's official `plugins` config, exposing the live `DocumentHandle` (`pages.list()`, `page(ref).text.get()`, `page(ref).text.layout()`, `page(ref).render.image()`).
-2. **Unified Text + SiYuan OCR Extraction**: [`src/services/pdf/reflow.ts`](../src/services/pdf/reflow.ts) extracts `[currentPage-2..currentPage+5]` first for instant open, then streams remaining pages incrementally using O(1)-per-page `buildSdtPage()` + `assembleSDT()` ([`src/core/sdt/build.ts`](../src/core/sdt/build.ts)). Pages with `< 15` non-whitespace chars automatically render via EmbedPDF and call SiYuan `/api/asset/ocr` (temp PNG deleted immediately in `finally`), converting TSV boxes into the same PDF page space.
-3. **Stage-Aligned DOM Reflow**: [`src/composables/usePdfReflow.ts`](../src/composables/usePdfReflow.ts) tracks EmbedPDF's center Stage (`[style*="--epdf-canvas"]`) via `ResizeObserver` and mounts [`SdtReader.vue`](../src/components/pdf/SdtReader.vue) over it, keeping EmbedPDF's top toolbar, outline/comments sidebars, and theme intact.
-4. **Single-Source Annotations**: All annotations live solely in EmbedPDF's native page coordinates (top-left origin, y-down). [`PDFPositionMapper`](../src/core/sdt/positionMapper.ts) projects DOM selections → EmbedPDF `quadPoints` (`scoped('annotation').create(...)`) and projects existing EmbedPDF highlights → `<mark>` overlays in `SdtReader.vue`.
+1. **Zero-patch Engine Access**: [`src/pdf/sdt/embedPdf.ts`](../src/pdf/sdt/embedPdf.ts) registers `sireaderDocPlugin()` via EmbedPDF's official `plugins` config, exposing the live `DocumentHandle` (`pages.list()`, `page(ref).text.get()`, `page(ref).text.layout()`, `page(ref).render.image()`).
+2. **Unified Text + SiYuan OCR Extraction**: [`src/pdf/reflow.ts`](../src/pdf/reflow.ts) extracts `[currentPage-2..currentPage+5]` first for instant open, then streams remaining pages incrementally using O(1)-per-page `buildSdtPage()` + `assembleSDT()` ([`src/pdf/sdt/build.ts`](../src/pdf/sdt/build.ts)). Pages with `< 15` non-whitespace chars automatically render via EmbedPDF and call SiYuan `/api/asset/ocr` (temp PNG deleted immediately in `finally`), converting TSV boxes into the same PDF page space.
+3. **Stage-Aligned DOM Reflow**: [`src/pdf/usePdfReflow.ts`](../src/pdf/usePdfReflow.ts) tracks EmbedPDF's center Stage (`[style*="--epdf-canvas"]`) via `ResizeObserver` and mounts [`SdtReader.vue`](../src/pdf/SdtReader.vue) over it, keeping EmbedPDF's top toolbar, outline/comments sidebars, and theme intact.
+4. **Single-Source Annotations**: All annotations live solely in EmbedPDF's native page coordinates (top-left origin, y-down). [`PDFPositionMapper`](../src/pdf/sdt/positionMapper.ts) projects DOM selections → EmbedPDF `quadPoints` (`scoped('annotation').create(...)`) and projects existing EmbedPDF highlights → `<mark>` overlays in `SdtReader.vue`.
 - TXT flow: [`src/core/txt`](../src/core/txt)
 - Online reading: [`src/components/OnlineReader.vue`](../src/components/OnlineReader.vue), [`src/utils/HttpSources.ts`](../src/utils/HttpSources.ts)
 - WeRead: [`src/weread`](../src/weread)
@@ -252,8 +251,7 @@ robocopy dist E:\Siyuan\data\plugins\siyuan-sireader /E
 | 要改什么 | 改这里 |
 |---|---|
 | 阅读器界面 / 工具栏 | `src/components/Reader.vue` |
-| PDF 渲染与批注 | `src/components/pdf/EmbedPdfReader.vue` + `src/utils/pdf/` + `src/core/storage.ts` |
-| PDF 重排（SDT + OCR） | `src/core/sdt/` + `src/services/pdf/reflow.ts` + `src/composables/usePdfReflow.ts` + `src/components/pdf/SdtReader.vue` |
+| PDF 阅读 / 批注 / SDT 重排 | `src/pdf/`（全部 PDF 代码集中于此）+ `src/core/storage.ts` |
 | 侧栏书架列表与右键菜单 | `src/components/Bookshelf.vue` |
 | 书架网格/列表/紧凑渲染 | `src/components/bookshelf/View.vue` |
 | 「思阅」整页（顶栏、底部卡、弹窗） | `src/components/overview/Overview.vue` |
@@ -362,7 +360,7 @@ For most tasks, read in this order:
 Examples:
 
 - Reader bug: `Reader.vue` -> relevant EmbedPDF wrapper, `src/core/epub`, or `src/core/txt` module -> `jump.ts` / `keyboard.ts`.
-- PDF/EmbedPDF bug: read `docs/embedpdf.md` first, then `src/components/pdf/EmbedPdfReader.vue`, `src/composables/usePdfReflow.ts`, `src/core/sdt/`, `Reader.vue`, `storage.ts`, and `dataMigration.ts`.
+- PDF/EmbedPDF bug: read `docs/embedpdf.md` first, then `src/pdf/` (`EmbedPdfReader.vue`, `usePdfReflow.ts`, `sdt/`), `Reader.vue`, `storage.ts`, and `dataMigration.ts`.
 - Import/open bug: `bookOpen.ts` -> `bookshelf.ts` -> `storage.ts`.
 - Settings bug: `useSetting.ts` -> impacted component.
 - Annotation bug: `MarkManager.ts` -> `MarkPanel.vue` / `useReaderMarks.ts` -> format-specific code.

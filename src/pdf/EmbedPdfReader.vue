@@ -29,18 +29,16 @@ import { bookshelfManager } from '@/core/bookshelf'
 import { alignLegacyPdfAnnotations, needsLegacyPdfTextAlign } from '@/core/dataMigration'
 import { createLatestSaver, deleteEmbedPdfAnnotation, readEmbedPdfAnnotations, readEmbedPdfProgress, trackPending, upsertEmbedPdfAnnotation } from '@/core/storage'
 import { showTooltip } from '@/core/MarkManager'
-import { buildEmbedPdfLook } from '@/utils/pdf/theme'
+import { buildEmbedPdfLook, capturePdfAnnotationImage, embedPdfLocale, initEmbedPdfViewer, legacyPdfDraft, makePdfSelectionMark, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationToolOptions, pdfAnnotationTransfer, pdfMarkFromAnnotation, pdfBox, sendPdfMarkToDoc } from './actions'
 import { copyMark } from '@/utils/copy'
-import { embedPdfLocale } from '@/utils/pdf/locale'
 import { isMobile } from '@/utils/mobile'
-import { capturePdfAnnotationImage, initEmbedPdfViewer, legacyPdfDraft, makePdfSelectionMark, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationToolOptions, pdfAnnotationTransfer, pdfMarkFromAnnotation, pdfBox, sendPdfMarkToDoc } from '@/utils/pdf/actions'
-import { settingsManager, type ReaderSettings, type ReadTheme } from '@/composables/useSetting'
-import { usePdfReflow } from '@/composables/usePdfReflow'
+import { PRESET_THEMES, settingsManager, type ReaderSettings, type ReadTheme } from '@/composables/useSetting'
+import { usePdfReflow } from './usePdfReflow'
 import { readerIconPaths } from '@/utils/icon'
-import { sireaderDocPlugin } from '@/core/sdt'
+import { sireaderDocPlugin } from './sdt'
 import { pdfQuickSendCommandId, pdfViewerCommand } from '@/utils/keyboard'
 import SdtReader from './SdtReader.vue'
-import Translate from '../Translate.vue'
+import Translate from '@/components/Translate.vue'
 
 const insidePdfViewer = (node: any) => {
   let current = node
@@ -85,7 +83,7 @@ const zoom = () => {
   const value = props.settings?.pdfZoomLevel
   return typeof value === 'number' && value > 0 ? { level: value } : { mode: typeof value === 'string' ? value : 'fit-width' }
 }
-const look = () => buildEmbedPdfLook(props.theme, props.customTheme)
+const look = () => buildEmbedPdfLook((props.theme === 'custom' ? props.customTheme : PRESET_THEMES[props.theme || '']) || {})
 // 页面纸和图案是位图，EmbedPDF 只换自己的界面：往阅读器的 shadow 里挂一张样式表，
 // 用上游同一个 var() 钩子 + !important 压过它渲染时写的内联背景，换页/缩放自动生效。
 const pageSheet = typeof CSSStyleSheet === 'undefined' ? null : new CSSStyleSheet()

@@ -1,12 +1,12 @@
 import { ref, type Ref } from 'vue'
 import { diagnosticLog } from '@/core/diagnostics'
-import type { PDFPosition, SDTDocument } from '@/core/sdt'
+import type { PDFPosition, SDTDocument } from './sdt'
 import {
   buildSdtFromEmbedPdf,
   embedPdfAnnotationToPdfPosition,
   pdfPositionToEmbedPdfQuads,
   type SdtProgress,
-} from '@/services/pdf/reflow'
+} from './reflow'
 
 export interface SdtHighlightInput {
   id: string

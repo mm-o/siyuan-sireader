@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildSDT, type MuPdfPageInput } from '../src/core/sdt/build'
-import { PDFPositionMapper } from '../src/core/sdt/positionMapper'
-import { decodeTextMap, encodeTextMap, type RunDatum } from '../src/core/sdt/textMap'
-import { compareRefs, walkContentRangeLeafBlocks } from '../src/core/sdt/range'
+import { buildSDT, type MuPdfPageInput } from '../src/pdf/sdt/build'
+import { PDFPositionMapper } from '../src/pdf/sdt/positionMapper'
+import { decodeTextMap, encodeTextMap, type RunDatum } from '../src/pdf/sdt/textMap'
+import { compareRefs, walkContentRangeLeafBlocks } from '../src/pdf/sdt/range'
 
 /** One line of synthetic text with per-character boxes. */
 function makeLine(text: string, top: number, size = 12, left = 72): MuPdfPageInput['lines'][number] {

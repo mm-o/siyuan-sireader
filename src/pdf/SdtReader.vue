@@ -61,10 +61,10 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { mapperFor } from '@/core/sdt'
-import type { PDFPosition, SDTDocument, SDTPosition } from '@/core/sdt/schema'
-import type { SdtHighlightInput } from '@/composables/usePdfReflow'
-import type { SdtProgress } from '@/services/pdf/reflow'
+import { mapperFor } from './sdt'
+import type { PDFPosition, SDTDocument, SDTPosition } from './sdt/schema'
+import type { SdtHighlightInput } from './usePdfReflow'
+import type { SdtProgress } from './reflow'
 
 const props = withDefaults(defineProps<{
   doc: SDTDocument

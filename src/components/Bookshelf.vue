@@ -181,7 +181,7 @@ import { exportBookLink, asClipboardCtx } from '@/utils/copy'
 import { createDocInfo, searchDocs } from '@/composables/useSetting'
 import { useBookImport } from '@/composables/useBookImport'
 import { useLicense } from '@/core/license'
-import { importPdfAnnotationsForBook } from '@/utils/pdf/annotationImport'
+import { importPdfAnnotationsForBook } from '@/pdf/annotationImport'
 
 type ImportMode = 'file' | 'link' | 'cloud'
 type GroupType = 'folder' | 'smart'

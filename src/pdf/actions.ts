@@ -1,7 +1,7 @@
 import { LicenseManager } from '@/core/license'
 import pluginInfo from '@/../plugin.json'
 import { inlineLinkText, sendMarkToDoc } from '@/utils/copy'
-import type { InitOptions } from '@embedpdf/viewer'
+import type { InitOptions, ThemeConfig } from '@embedpdf/viewer'
 
 const PDF_PLUGIN_DIR = `/plugins/${pluginInfo.name}/embedpdf`
 const PDF_PLUGIN_RUNTIME_URL = `${PDF_PLUGIN_DIR}/viewer.js`
@@ -244,4 +244,54 @@ export function pdfAnnotationRecord(native: any, pageIndex: number, custom?: any
     fontSize: native.fontSize, fontColor: native.fontColor, backgroundColor: native.interiorColor,
     flags: ['hidden', 'noView', 'readOnly'].filter(flag => native[flag]),
   }
+}
+
+/* ---------- EmbedPDF Locale & Theme Helpers ---------- */
+
+export type EmbedPdfLocale = 'en' | 'es' | 'nl' | 'de' | 'fr' | 'zh-CN' | 'zh-TW' | 'ja' | 'sv' | 'pt-BR'
+
+const localeByLanguage: Array<[RegExp, EmbedPdfLocale]> = [
+  [/^en(?:[-_]|$)/i, 'en'],
+  [/^es(?:[-_]|$)/i, 'es'],
+  [/^nl(?:[-_]|$)/i, 'nl'],
+  [/^de(?:[-_]|$)/i, 'de'],
+  [/^fr(?:[-_]|$)/i, 'fr'],
+  [/^zh[-_]?(?:tw|cht)(?:[-_]|$)/i, 'zh-TW'],
+  [/^zh(?:[-_]|$)/i, 'zh-CN'],
+  [/^ja(?:[-_]|$)/i, 'ja'],
+  [/^sv(?:[-_]|$)/i, 'sv'],
+  [/^pt[-_]br(?:[-_]|$)/i, 'pt-BR'],
+]
+
+export const embedPdfLocale = (language = '', pluginName = ''): EmbedPdfLocale => {
+  const match = localeByLanguage.find(([pattern]) => pattern.test(language.trim()))
+  return match?.[1] || (pluginName === 'SiReader' ? 'en' : 'zh-CN')
+}
+
+const cssVar = (name: string, fallback = '') => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+const resolveColor = (value = '') => value.startsWith('var(') ? cssVar(value.slice(4, -1)) : value
+const luminance = (color = '') => {
+  const hex = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1] || ''
+  const rgb = hex.length === 3 ? [...hex].map(char => Number.parseInt(char + char, 16)) : [0, 2, 4].map(index => Number.parseInt(hex.slice(index, index + 2), 16))
+  return hex ? (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 : -1
+}
+
+export const buildEmbedPdfLook = (read: { bg?: string; color?: string } = {}) => {
+  const bg = read.bg || '#ffffff', color = read.color || '#202124'
+  const dark = luminance(resolveColor(bg)) < 128
+  const themeConfig: ThemeConfig = {
+    preference: dark ? 'dark' : 'light',
+    tokens: {
+      canvas: bg,
+      'page-background': bg,
+      surface: bg,
+      'surface-raised': bg,
+      text: color,
+      'page-shadow': dark ? '0 4px 14px rgb(0 0 0 / 0.45)' : '0 6px 18px rgb(0 0 0 / 0.18)',
+      radius: cssVar('--b3-border-radius', '6px'),
+    },
+  }
+  const paint = dark ? 'filter:invert(1) hue-rotate(180deg)' : 'mix-blend-mode:multiply'
+  const pageCss = `[style*="--epdf-page-background"]{background:${bg} !important;${paint}}`
+  return { theme: themeConfig, pageCss }
 }

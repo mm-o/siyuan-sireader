@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { dispatchReaderLifecycle, installLifecycleIntegration, splitFocusByLocalDate } from '@/integrations/lifecycle'
-import { registerRecentBooksWidget } from '@/integrations/recentBooksWidget'
+import { dispatchReaderLifecycle, installLifecycleIntegration, registerRecentBooksWidget, splitFocusByLocalDate } from '@/utils/pluginBridge'
 
 afterEach(() => {
   vi.useRealTimers()

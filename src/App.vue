@@ -30,8 +30,7 @@ import { bookshelfManager } from '@/core/bookshelf'
 import { getOrAddAssetBook, openOnlineReaderTab, openOrActivateBook, openReaderTab } from '@/utils/bookOpen'
 import { requestLinkJump } from '@/utils/jump'
 import { normalizeSiyuanCloudUrl } from '@/core/storage'
-import { installLifecycleIntegration, resolveLocalDate } from '@/integrations/lifecycle'
-import { registerRecentBooksWidget } from '@/integrations/recentBooksWidget'
+import { installLifecycleIntegration, registerRecentBooksWidget, resolveLocalDate } from '@/utils/pluginBridge'
 
 const plugin = usePlugin()
 const { settings, isLoaded } = useSetting(plugin)

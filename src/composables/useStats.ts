@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import type { Plugin } from 'siyuan'
 import { bookshelfManager } from '@/core/bookshelf'
-import { resolveLocalDate, splitFocusByLocalDate } from '@/integrations/lifecycle'
+import { resolveLocalDate, splitFocusByLocalDate } from '@/utils/pluginBridge'
 
 const emptyStats = () => ({ readingTime: 0, sessionStart: 0, currentBook: '', lastSaved: 0, focused: false })
 const getEventBookUrl = (e: CustomEvent) => e.detail?.bookUrl || e.detail?.book?.url || ''

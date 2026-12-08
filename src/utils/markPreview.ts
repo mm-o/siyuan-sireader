@@ -2,7 +2,7 @@
 
 import { sameBookUrl } from '@/core/bookshelf'
 import { extractText } from '@/services/TTSExtractor'
-import { openPdf } from '@/utils/pdf/actions'
+import { openPdf } from '@/pdf/actions'
 import { pdfPageFromCfi } from '@/utils/jump'
 
 type PreviewContext = {
