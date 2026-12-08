@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildSDT, type MuPdfPageInput } from '../src/pdf/sdt/build'
+import { buildSDT, type SdtPageInput } from '../src/pdf/sdt/build'
 import { PDFPositionMapper } from '../src/pdf/sdt/positionMapper'
 import { decodeTextMap, encodeTextMap, type RunDatum } from '../src/pdf/sdt/textMap'
 import { compareRefs, walkContentRangeLeafBlocks } from '../src/pdf/sdt/range'
 
 /** One line of synthetic text with per-character boxes. */
-function makeLine(text: string, top: number, size = 12, left = 72): MuPdfPageInput['lines'][number] {
+function makeLine(text: string, top: number, size = 12, left = 72): SdtPageInput['lines'][number] {
   const chars = Array.from(text).map((char, index) => ({
     char,
     quad: [left + index * size * 0.6, top, left + (index + 1) * size * 0.6, top + size],
@@ -17,7 +17,7 @@ function makeLine(text: string, top: number, size = 12, left = 72): MuPdfPageInp
   }
 }
 
-function makePage(index: number, texts: string[]): MuPdfPageInput {
+function makePage(index: number, texts: string[]): SdtPageInput {
   return {
     pageIndex: index,
     viewRect: [0, 0, 612, 792],

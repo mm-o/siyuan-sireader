@@ -7,11 +7,6 @@ export interface ReflowPdfOptions {
   marginY?: number
   fontSize?: number
   lineHeight?: number
-  /**
-   * When false (default — works identically on Desktop Electron AND Web browsers),
-   * renders crisp Retina canvas pages using native OS CJK fonts + invisible Identity-H/ToUnicode PDF text layer.
-   */
-  useVectorCjk?: boolean
   /** Optional theme palette (CSS variables are automatically resolved for Canvas 2D). */
   backgroundColor?: string
   textColor?: string
@@ -145,8 +140,8 @@ function getMeasureCtx(): CanvasRenderingContext2D | null {
   return sharedMeasureCtx
 }
 
-function createMeasurer(useVectorCjk: boolean): MeasureContext {
-  const ctx = !useVectorCjk ? getMeasureCtx() : null
+function createMeasurer(): MeasureContext {
+  const ctx = getMeasureCtx()
   if (ctx) {
     let activeFont = ''
     return {
@@ -267,9 +262,8 @@ export function layoutSdtBlocksToPages(
   const marginY = options.marginY ?? 42
   const baseSize = options.fontSize ?? 11
   const baseLineHeight = options.lineHeight ?? 1.62
-  const useVectorCjk = options.useVectorCjk ?? false
   const contentBottom = pageHeight - marginY - 14
-  const measurer = createMeasurer(useVectorCjk)
+  const measurer = createMeasurer()
 
   const pages: ReflowLayoutPage[] = []
   let currentLines: ReflowLineSpan[] = []
@@ -536,7 +530,6 @@ export async function encodeReflowPagesToPdf(
 ): Promise<Uint8Array> {
   const pageWidth = options.pageWidth ?? 595
   const pageHeight = options.pageHeight ?? 842
-  const useVectorCjk = options.useVectorCjk ?? false
   const bgColor = resolveCanvasColor(options.backgroundColor, '#ffffff')
   const fgColor = resolveCanvasColor(options.textColor, '#1f2329')
 
@@ -558,7 +551,7 @@ export async function encodeReflowPagesToPdf(
   const pixelH = Math.round(pageHeight * dpr)
   let batchCanvas: HTMLCanvasElement | null = null
   let batchCtx: CanvasRenderingContext2D | null = null
-  if (!useVectorCjk && typeof document !== 'undefined') {
+  if (typeof document !== 'undefined') {
     batchCanvas = document.createElement('canvas')
     batchCanvas.width = pixelW
     batchCanvas.height = pixelH

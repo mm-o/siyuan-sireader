@@ -1,7 +1,6 @@
 import { putFile, removeFile } from '@/api'
 import { diagnosticLog } from '@/core/diagnostics'
 import {
-  assembleSDT,
   buildSdtPage,
   embedPdfAnnotationToPdfPosition,
   extractEmbedPdfPage,
@@ -10,7 +9,6 @@ import {
   pdfPositionToEmbedPdfQuads,
   type BuiltSdtPage,
   type EmbedPdfPageInfo,
-  type SDTDocument,
   type SireaderDocCapability,
 } from './sdt'
 
@@ -59,23 +57,11 @@ export async function recognizePdfPage(blob: Blob, signal: AbortSignal) {
   }
 }
 
-export interface SdtProgress {
-  done: number
-  total: number
-  ocrPages: number
-  stage: 'extracting' | 'ocr' | 'ready'
-  currentPage?: number
-}
-
-export interface SdtBuildCallbacks {
-  onUpdate: (doc: SDTDocument, progress: SdtProgress) => void
-  onError?: (pageIndex: number, error: unknown) => void
-}
-
 /**
  * Extract a contiguous page range `[from, to]` from EmbedPDF's live `DocumentHandle`
- * (via `sireaderDoc`), fetching text/layout in parallel and falling back to SiYuan OCR
- * sequentially only for scanned pages.
+ * (via `sireaderDoc`), reusing `cache` for already-extracted/OCR'd pages, fetching
+ * uncached text/layout in parallel, and falling back to SiYuan OCR sequentially only
+ * for scanned pages.
  */
 export async function extractEmbedPdfPageRange(
   docPlugin: SireaderDocCapability,
@@ -83,9 +69,13 @@ export async function extractEmbedPdfPageRange(
   from: number,
   to: number,
   signal: AbortSignal,
-  onProgress?: (info: { pageIndex: number; done: number; total: number; stage: 'extracting' | 'ocr' }) => void,
-  onError?: (pageIndex: number, error: unknown) => void,
+  options: {
+    cache?: Map<number, BuiltSdtPage>
+    onProgress?: (info: { pageIndex: number; done: number; total: number; stage: 'extracting' | 'ocr' }) => void
+    onError?: (pageIndex: number, error: unknown) => void
+  } = {},
 ): Promise<{ pages: BuiltSdtPage[]; ocrPages: number }> {
+  const { cache, onProgress, onError } = options
   const start = Math.max(0, from)
   const end = Math.min(rawPages.length - 1, to)
   const indices: number[] = []
@@ -93,17 +83,21 @@ export async function extractEmbedPdfPageRange(
   const total = indices.length
   if (!total) return { pages: [], ocrPages: 0 }
 
-  onProgress?.({ pageIndex: start, done: 0, total, stage: 'extracting' })
+  const uncached = indices.filter(idx => !cache?.has(idx))
+  if (uncached.length) {
+    onProgress?.({ pageIndex: uncached[0], done: 0, total, stage: 'extracting' })
+  }
 
-  // Step 1: Fetch text/layout for all pages in the batch in parallel (fast worker IPC)
-  const extractedRaw = await Promise.all(indices.map(async (idx) => {
+  // Step 1: Fetch text/layout for all uncached pages in parallel (fast worker IPC)
+  const rawByIdx = new Map<number, { pageInfo: EmbedPdfPageInfo; text: any; layout: any; error: unknown }>()
+  await Promise.all(uncached.map(async (idx) => {
     const pageInfo = rawPages[idx]
     try {
       const { text, layout } = await docPlugin.extractPageText(pageInfo.ref)
-      return { idx, pageInfo, text, layout, error: null as unknown }
+      rawByIdx.set(idx, { pageInfo, text, layout, error: null })
     }
     catch (error) {
-      return { idx, pageInfo, text: null, layout: null, error }
+      rawByIdx.set(idx, { pageInfo, text: null, layout: null, error })
     }
   }))
   signal.throwIfAborted()
@@ -113,9 +107,17 @@ export async function extractEmbedPdfPageRange(
   let done = 0
   let ocrPages = 0
 
-  for (const item of extractedRaw) {
+  for (const idx of indices) {
     signal.throwIfAborted()
-    const { idx, pageInfo, text, layout, error } = item
+    const cached = cache?.get(idx)
+    if (cached) {
+      pages.push(cached)
+      done++
+      continue
+    }
+
+    const item = rawByIdx.get(idx)!
+    const { pageInfo, text, layout, error } = item
     let built: BuiltSdtPage = {
       pageIndex: pageInfo.index,
       viewRect: [0, 0, pageInfo.size.width, pageInfo.size.height],
@@ -142,6 +144,7 @@ export async function extractEmbedPdfPageRange(
       else {
         built = buildSdtPage(extractEmbedPdfPage(pageInfo, text, layout), { label: pageInfo.label ?? undefined })
       }
+      cache?.set(idx, built)
     }
     catch (err) {
       if (signal.aborted) throw err
@@ -152,107 +155,4 @@ export async function extractEmbedPdfPageRange(
   }
 
   return { pages, ocrPages }
-}
-
-/**
- * Incrementally extract pages directly from EmbedPDF's live `DocumentHandle` (via `sireaderDoc`),
- * automatically falling back to SiYuan Note OCR for scanned pages.
- *
- * Performance:
- * - Each page is parsed & built ONCE (`buildSdtPage`), then assembled in O(pages + blocks)
- *   via `assembleSDT`, avoiding O(N^2) rebuilds on large PDFs.
- * - Prioritizes `[startPage - 2, startPage + 5]` first for near-instant open.
- */
-export async function buildSdtFromEmbedPdf(
-  docPlugin: SireaderDocCapability,
-  options: { title?: string; startPage?: number; signal?: AbortSignal },
-  callbacks: SdtBuildCallbacks,
-): Promise<SDTDocument> {
-  const signal = options.signal || new AbortController().signal
-  signal.throwIfAborted()
-
-  const snapshot = await docPlugin.listPages()
-  const rawPages: EmbedPdfPageInfo[] = (snapshot?.pages || []).map((p: any, i: number) => ({
-    index: typeof p.index === 'number' ? p.index : i,
-    ref: p.ref,
-    size: p.size || { width: 612, height: 792 },
-    rotation: Number(p.rotation) || 0,
-    userUnit: Number(p.userUnit) || 1,
-    label: p.label ?? String(i + 1),
-  }))
-
-  const total = rawPages.length
-  if (!total) {
-    const empty = assembleSDT([], { title: options.title })
-    callbacks.onUpdate(empty, { done: 0, total: 0, ocrPages: 0, stage: 'ready' })
-    return empty
-  }
-
-  // Pre-allocate empty BuiltSdtPage slots so source page indices always align 1:1
-  const builtPages: BuiltSdtPage[] = rawPages.map(p => ({
-    pageIndex: p.index,
-    viewRect: [0, 0, p.size.width, p.size.height],
-    rotation: p.rotation || 0,
-    userUnit: p.userUnit || 1,
-    label: p.label ?? String(p.index + 1),
-    blocks: [],
-  }))
-
-  const center = Math.max(0, Math.min(total - 1, options.startPage ?? 0))
-  const winFrom = Math.max(0, center - 2)
-  const winTo = Math.min(total - 1, center + 5)
-  const order: number[] = []
-  for (let i = winFrom; i <= winTo; i++) order.push(i)
-  for (let i = winTo + 1; i < total; i++) order.push(i)
-  for (let i = winFrom - 1; i >= 0; i--) order.push(i)
-
-  let done = 0
-  let ocrPages = 0
-  const windowSize = winTo - winFrom + 1
-  let latestDoc: SDTDocument | null = null
-
-  const emitDoc = (stage: SdtProgress['stage'], currentPage?: number) => {
-    latestDoc = assembleSDT(builtPages, { title: options.title })
-    callbacks.onUpdate(latestDoc, { done, total, ocrPages, stage, currentPage })
-    return latestDoc
-  }
-
-  for (const idx of order) {
-    signal.throwIfAborted()
-    const pageInfo = rawPages[idx]
-    try {
-      const { text, layout } = await docPlugin.extractPageText(pageInfo.ref)
-      signal.throwIfAborted()
-
-      if (isScannedTextSnapshot(text)) {
-        ocrPages++
-        if (latestDoc) {
-          callbacks.onUpdate(latestDoc, { done, total, ocrPages, stage: 'ocr', currentPage: idx + 1 })
-        }
-        const longEdge = Math.max(pageInfo.size.width, pageInfo.size.height)
-        const scale = Math.min(1.8, 1400 / Math.max(1, longEdge))
-        const blob = await docPlugin.renderPageImage(pageInfo.ref, {
-          width: Math.max(1, Math.round(pageInfo.size.width * scale)),
-          includeAnnotations: false,
-        })
-        signal.throwIfAborted()
-        const { result, image } = await recognizePdfPage(blob, signal)
-        builtPages[idx] = buildSdtPage(extractSiyuanOcrPage(pageInfo, result, image), { label: pageInfo.label ?? undefined })
-      }
-      else {
-        builtPages[idx] = buildSdtPage(extractEmbedPdfPage(pageInfo, text, layout), { label: pageInfo.label ?? undefined })
-      }
-    }
-    catch (error) {
-      if (signal.aborted) throw error
-      callbacks.onError?.(idx, error)
-    }
-
-    done++
-    if (done === windowSize || done === total || (done > windowSize && done % 8 === 0)) {
-      emitDoc(done === total ? 'ready' : 'extracting', idx + 1)
-    }
-  }
-
-  return emitDoc('ready')
 }

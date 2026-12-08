@@ -65,6 +65,8 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   let sourceDocId = ''
   let reflowDocId = ''
   let rawPages: EmbedPdfPageInfo[] = []
+  /** Per-book cache of already-extracted / OCR'd source pages (0 ms on revisit/re-jump). */
+  const pageCache = new Map<number, BuiltSdtPage>()
   let windowStart = 0
   let windowEnd = -1
   let pageMap: number[] = []
@@ -97,7 +99,6 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       marginY: 42,
       fontSize: baseSize,
       lineHeight: 1.62,
-      useVectorCjk: false,
       backgroundColor: palette.bg,
       textColor: palette.fg,
     }
@@ -312,10 +313,13 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         from,
         to,
         signal,
-        ({ pageIndex, stage }) => {
-          if (stage === 'ocr') ctx.setStatus(`${ctx.getLoadingLabel()} ${pageIndex + 1}/${rawPages.length} · OCR 识别中…`)
+        {
+          cache: pageCache,
+          onProgress: ({ pageIndex, stage }) => {
+            if (stage === 'ocr') ctx.setStatus(`${ctx.getLoadingLabel()} ${pageIndex + 1}/${rawPages.length} · OCR 识别中…`)
+          },
+          onError: (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
         },
-        (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
       )
       signal.throwIfAborted()
 
@@ -428,11 +432,14 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       from,
       to,
       signal,
-      ({ pageIndex, done, total, stage: s }) => {
-        const suffix = s === 'ocr' ? ' · OCR 识别中…' : ''
-        ctx.setStatus(`${ctx.getLoadingLabel()} ${done + 1}/${total}（第 ${pageIndex + 1} 页）${suffix}`)
+      {
+        cache: pageCache,
+        onProgress: ({ pageIndex, done, total, stage: s }) => {
+          const suffix = s === 'ocr' ? ' · OCR 识别中…' : ''
+          ctx.setStatus(`${ctx.getLoadingLabel()} ${done + 1}/${total}（第 ${pageIndex + 1} 页）${suffix}`)
+        },
+        onError: (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
       },
-      (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
     )
     signal.throwIfAborted()
 
@@ -559,6 +566,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     sourceDocId = ''
     reflowDocId = ''
     rawPages = []
+    pageCache.clear()
     windowStart = 0
     windowEnd = -1
     pageMap = []

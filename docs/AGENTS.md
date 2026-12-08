@@ -35,7 +35,7 @@ Use this file as the first-stop map before opening large Vue files.
 
 Top-level feature domains (each owns its UI, composables, logic, and helpers):
 
-- [`src/pdf`](../src/pdf): PDF reading, native EmbedPDF annotations, and SDT reflow (`EmbedPdfReader.vue`, `SdtReader.vue`, `usePdfReflow.ts`, `reflow.ts`, `actions.ts`, `annotationImport.ts`, pure `sdt/`).
+- [`src/pdf`](../src/pdf): PDF reading, native EmbedPDF annotations, and native SDT reflow PDF (`EmbedPdfReader.vue`, `usePdfReflow.ts`, `pdfBuilder.ts`, `reflow.ts`, `actions.ts`, `annotationImport.ts`, pure `sdt/`).
 - [`src/epub`](../src/epub): EPUB reading (`reader.ts`, `types.ts`, `helpers.ts` — active state, typography CSS, text extraction, chapter text, search).
 - [`src/tts`](../src/tts): TTS engine, player, offline sherpa-onnx worker/models/JS bindings (`TTSMini.vue`, `TTSEngine.ts`, `TTSPlayer.ts`, `OfflineTTS.ts`, `offlineTTS.worker.ts`, `offlineTTSModels.ts`, `sherpa-onnx/`).
 - [`src/marks`](../src/marks): annotations, mark cards/panels, export/copy/note insertion, and Quick Notes (`MarkCard.vue`, `MarkPanel.vue`, `ReaderMarks.vue`, `QuickNotes.vue`, `useReaderMarks.ts`, `MarkManager.ts`, `markPreview.ts`, `copy.ts`, `noteInsert.ts`, `quickNotes.ts`, `quickNotesWindow.ts`).
@@ -106,16 +106,16 @@ PDF data also lives in the normal per-book JSON record. Active PDF state should 
 ## Reader Modes
 
 - EPUB/MOBI/AZW3-like flow: [`src/core/epub`](../src/core/epub)
-- PDF flow: [`src/pdf`](../src/pdf) (`EmbedPdfReader.vue` + `SdtReader.vue`)
+- PDF flow: [`src/pdf`](../src/pdf) (`EmbedPdfReader.vue` + `usePdfReflow.ts` + `pdfBuilder.ts`)
 
 ### PDF & SDT Reflow Architecture (EmbedPDF Native)
 
-All PDF code lives inside the single self-contained [`src/pdf/`](../src/pdf) directory, following Zotero's Structured Document Text (SDT) model — **no second PDF file, no `mupdf`, no `scribe-layout`, no `@embedpdf/engine` patching**:
+All PDF code lives inside the single self-contained [`src/pdf/`](../src/pdf) directory, following Zotero's Structured Document Text (SDT) model — **zero `mupdf`, zero `scribe-layout`, zero DOM overlay, zero `@embedpdf/engine` patching**:
 
-1. **Zero-patch Engine Access**: [`src/pdf/sdt/embedPdf.ts`](../src/pdf/sdt/embedPdf.ts) registers `sireaderDocPlugin()` via EmbedPDF's official `plugins` config, exposing the live `DocumentHandle` (`pages.list()`, `page(ref).text.get()`, `page(ref).text.layout()`, `page(ref).render.image()`).
-2. **Unified Text + SiYuan OCR Extraction**: [`src/pdf/reflow.ts`](../src/pdf/reflow.ts) extracts `[currentPage-2..currentPage+5]` first for instant open, then streams remaining pages incrementally using O(1)-per-page `buildSdtPage()` + `assembleSDT()` ([`src/pdf/sdt/build.ts`](../src/pdf/sdt/build.ts)). Pages with `< 15` non-whitespace chars automatically render via EmbedPDF and call SiYuan `/api/asset/ocr` (temp PNG deleted immediately in `finally`), converting TSV boxes into the same PDF page space.
-3. **Stage-Aligned DOM Reflow**: [`src/pdf/usePdfReflow.ts`](../src/pdf/usePdfReflow.ts) tracks EmbedPDF's center Stage (`[style*="--epdf-canvas"]`) via `ResizeObserver` and mounts [`SdtReader.vue`](../src/pdf/SdtReader.vue) over it, keeping EmbedPDF's top toolbar, outline/comments sidebars, and theme intact.
-4. **Single-Source Annotations**: All annotations live solely in EmbedPDF's native page coordinates (top-left origin, y-down). [`PDFPositionMapper`](../src/pdf/sdt/positionMapper.ts) projects DOM selections → EmbedPDF `quadPoints` (`scoped('annotation').create(...)`) and projects existing EmbedPDF highlights → `<mark>` overlays in `SdtReader.vue`.
+1. **Zero-patch Engine Access**: [`src/pdf/sdt/embedPdf.ts`](../src/pdf/sdt/embedPdf.ts) registers `sireaderDocPlugin()` via EmbedPDF's official `plugins` config (`create(ctx)` returning `{ api }`), exposing the live `DocumentHandle` (`pages.list()`, `page(ref).text.get()`, `page(ref).text.layout()`, `page(ref).render.image()`), plus unified visual-row grouping for mixed CJK/Latin font runs and OCR boxes.
+2. **Cached Parallel Text + SiYuan OCR Extraction**: [`src/pdf/reflow.ts`](../src/pdf/reflow.ts) (`extractEmbedPdfPageRange`) extracts a small window `[startPage-1..startPage+4]` in parallel with a per-book `BuiltSdtPage` cache (0 ms on revisit). Pages with `< 15` non-whitespace chars automatically render via EmbedPDF and call SiYuan `/api/asset/ocr` (temp PNG deleted immediately in `finally`), converted into PDF page space and merged via Zotero-style right-margin/indent heuristics ([`src/pdf/sdt/build.ts`](../src/pdf/sdt/build.ts)).
+3. **Zero-Dep Native Reflow PDF & In-Place Extension**: [`src/pdf/pdfBuilder.ts`](../src/pdf/pdfBuilder.ts) renders each batch's immutable `SDTDocument` into a genuine PDF 1.4 byte stream (reused 2.25x Retina canvas + binary `toBlob` + `Identity-H`/`ToUnicode` invisible text layer), opened directly in EmbedPDF via `documents.open({ kind: 'bytes' })` so 100% of native EmbedPDF tools (annotations, search, zoom, ink, stamps, export) work natively. Scrolling near window edges appends/prepends new batches **in-place** via EmbedPDF's built-in `pageEdit.insertFromBytes`.
+4. **Bidirectional Single-Source Annotations**: Sidebar marks always bind to `initialDocumentId` (keeping all original-book annotations visible during reflow). Clicking a sidebar mark calls `jumpToSourcePage` + `revealInReflow` without exiting reflow. [`PDFPositionMapper`](../src/pdf/sdt/positionMapper.ts) + `pdfBuilder.ts` project highlights bidirectionally between reflow pages and original PDF coordinates (with text fallback for scanned/offset highlights).
 - TXT flow: [`src/core/txt`](../src/core/txt)
 - Online reading: [`src/components/OnlineReader.vue`](../src/components/OnlineReader.vue), [`src/utils/HttpSources.ts`](../src/utils/HttpSources.ts)
 - WeRead: [`src/weread`](../src/weread)

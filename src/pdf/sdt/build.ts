@@ -34,11 +34,6 @@ export interface SdtPageInput {
   lines: SdtLineInput[]
 }
 
-/** @deprecated Use `SdtCharInput` / `SdtLineInput` / `SdtPageInput`. */
-export type MuPdfChar = SdtCharInput
-export type MuPdfLine = SdtLineInput
-export type MuPdfPageInput = SdtPageInput
-
 export interface BuildOptions {
   title?: string
   /** Blocks whose top/bottom is within this fraction of page height are candidates for header/footer. */
@@ -72,13 +67,13 @@ const median = (values: number[]) => percentile(values, 0.5)
 interface LineInfo {
   rect: number[]
   text: string
-  chars: MuPdfChar[]
+  chars: SdtCharInput[]
   rects: number[][]
   size: number
   height: number
 }
 
-function describeLine(line: MuPdfLine): LineInfo | null {
+function describeLine(line: SdtLineInput): LineInfo | null {
   // Keep whitespace chars so Latin words don't glue together; textMap skips whitespace automatically.
   const chars = line.chars.filter(item => !!item.char)
   if (!chars.some(item => item.char.trim().length > 0)) return null
@@ -493,7 +488,7 @@ export function assembleSDT(pages: readonly BuiltSdtPage[], options: { title?: s
 /**
  * Convert extracted PDF pages into a Structured Document Text tree.
  */
-export function buildSDT(pages: MuPdfPageInput[], options: BuildOptions = {}): SDTDocument {
+export function buildSDT(pages: SdtPageInput[], options: BuildOptions = {}): SDTDocument {
   const sizes: number[] = []
   for (const page of pages) {
     for (const line of page.lines) {

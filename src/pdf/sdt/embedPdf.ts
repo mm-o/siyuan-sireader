@@ -145,26 +145,36 @@ export function isScannedTextSnapshot(snapshot: EmbedPdfTextSnapshot | null | un
   return snapshot.text.replace(/\s+/g, '').length < minChars
 }
 
-function groupCharsIntoLines(chars: SdtCharInput[], pageWidth: number): SdtLineInput[] {
-  const valid = chars.filter((ch) => {
-    if (!ch.char || ch.char === '\n' || ch.char === '\r') return false
-    const [x0, y0, x1, y1] = ch.quad
-    return x1 > x0 && y1 > y0
+interface VisualRow<T> {
+  top: number
+  bottom: number
+  midY: number
+  avgH: number
+  items: T[]
+}
+
+/**
+ * Shared visual-row grouper for both EmbedPDF glyph runs and SiYuan OCR TSV boxes.
+ * Merges elements that overlap vertically or share a baseline center, regardless of
+ * stream order or font-run splits.
+ */
+function groupByVisualRows<T>(
+  items: readonly T[],
+  boundsOf: (item: T) => { x0: number; y0: number; y1: number },
+): VisualRow<T>[] {
+  const sorted = [...items].sort((a, b) => {
+    const ba = boundsOf(a)
+    const bb = boundsOf(b)
+    return ba.y0 - bb.y0 || ba.x0 - bb.x0
   })
-  if (!valid.length) return []
+  const rows: VisualRow<T>[] = []
 
-  // Group glyphs by visual row (handles embedded-OCR PDFs where CJK & Latin/digit runs
-  // arrive in separate font runs, out of X-order, or with stray \n between runs).
-  const sorted = [...valid].sort((a, b) => a.quad[1] - b.quad[1] || a.quad[0] - b.quad[0])
-  interface VisualRow { top: number; bottom: number; midY: number; avgH: number; chars: SdtCharInput[] }
-  const rows: VisualRow[] = []
-
-  for (const ch of sorted) {
-    const [, y0, , y1] = ch.quad
+  for (const item of sorted) {
+    const { y0, y1 } = boundsOf(item)
     const h = Math.max(1, y1 - y0)
     const midY = (y0 + y1) / 2
 
-    let best: VisualRow | null = null
+    let best: VisualRow<T> | null = null
     let bestScore = -1
     for (let ri = rows.length - 1; ri >= 0; ri--) {
       const row = rows[ri]
@@ -183,21 +193,33 @@ function groupCharsIntoLines(chars: SdtCharInput[], pageWidth: number): SdtLineI
     }
 
     if (best) {
-      best.chars.push(ch)
+      best.items.push(item)
       best.top = Math.min(best.top, y0)
       best.bottom = Math.max(best.bottom, y1)
-      best.avgH = (best.avgH * (best.chars.length - 1) + h) / best.chars.length
+      best.avgH = (best.avgH * (best.items.length - 1) + h) / best.items.length
       best.midY = (best.top + best.bottom) / 2
     }
     else {
-      rows.push({ top: y0, bottom: y1, midY, avgH: h, chars: [ch] })
+      rows.push({ top: y0, bottom: y1, midY, avgH: h, items: [item] })
     }
   }
+  return rows
+}
+
+function groupCharsIntoLines(chars: SdtCharInput[], pageWidth: number): SdtLineInput[] {
+  const valid = chars.filter((ch) => {
+    if (!ch.char || ch.char === '\n' || ch.char === '\r') return false
+    const [x0, y0, x1, y1] = ch.quad
+    return x1 > x0 && y1 > y0
+  })
+  if (!valid.length) return []
+
+  const rows = groupByVisualRows(valid, ch => ({ x0: ch.quad[0], y0: ch.quad[1], y1: ch.quad[3] }))
 
   // Within each visual row, sort left-to-right and split only on true column gutters.
   const lines: SdtLineInput[] = []
   for (const row of rows) {
-    row.chars.sort((a, b) => a.quad[0] - b.quad[0])
+    row.items.sort((a, b) => a.quad[0] - b.quad[0])
     let seg: SdtCharInput[] = []
     let segLeft = 0
     let segRight = 0
@@ -216,7 +238,7 @@ function groupCharsIntoLines(chars: SdtCharInput[], pageWidth: number): SdtLineI
       seg = []
     }
 
-    for (const ch of row.chars) {
+    for (const ch of row.items) {
       const [x0, y0, x1, y1] = ch.quad
       const h = Math.max(1, y1 - y0)
       if (!seg.length) {
@@ -329,34 +351,8 @@ export function extractSiyuanOcrPage(
     boxes.push({ x0, y0, w, h, text: raw })
   }
 
-  // Group OCR boxes by visual row overlap (instead of trusting Tesseract block_num/line_num,
-  // which frequently splits a single Chinese sentence into multiple fragments).
-  boxes.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0)
-  interface VisualRow { top: number; bottom: number; items: OcrBox[] }
-  const visualRows: VisualRow[] = []
-  for (const box of boxes) {
-    const bBottom = box.y0 + box.h
-    let best: VisualRow | null = null
-    let bestOverlap = 0
-    for (let ri = visualRows.length - 1; ri >= 0; ri--) {
-      const vr = visualRows[ri]
-      if (box.y0 > vr.bottom + box.h * 0.6) break
-      const overlap = Math.min(vr.bottom, bBottom) - Math.max(vr.top, box.y0)
-      const minH = Math.max(1, Math.min(vr.bottom - vr.top, box.h))
-      if (overlap >= minH * 0.35 && overlap > bestOverlap) {
-        bestOverlap = overlap
-        best = vr
-      }
-    }
-    if (best) {
-      best.items.push(box)
-      best.top = Math.min(best.top, box.y0)
-      best.bottom = Math.max(best.bottom, bBottom)
-    }
-    else {
-      visualRows.push({ top: box.y0, bottom: bBottom, items: [box] })
-    }
-  }
+  // Group OCR boxes by visual row overlap using the shared row grouper.
+  const visualRows = groupByVisualRows(boxes, box => ({ x0: box.x0, y0: box.y0, y1: box.y0 + box.h }))
 
   const lines: SdtLineInput[] = []
   for (const vr of visualRows) {
