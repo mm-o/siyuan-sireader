@@ -31,7 +31,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { translators } from '@/services/translator'
+import { translators } from '@/utils/translator'
 
 const props = defineProps<{ text: string; onAddToAnnotation?: (translation: string) => void | Promise<void>; i18n?: any }>()
 

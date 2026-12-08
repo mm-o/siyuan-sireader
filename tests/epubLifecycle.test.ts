@@ -5,7 +5,7 @@ import ts from 'typescript'
 afterEach(() => vi.unstubAllGlobals())
 
 test('fixed EPUBs bypass flow configuration and injected typography', () => {
-  const source = readFileSync('src/core/epub/reader.ts', 'utf8')
+  const source = readFileSync('src/epub/reader.ts', 'utf8')
   const ast = ts.createSourceFile('reader.ts', source, ts.ScriptTarget.Latest, true)
   for (const name of ['configureView', 'applyCustomCSS']) {
     const node = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === name)!
@@ -59,7 +59,7 @@ test('paginator disconnects every observed target when destroyed', () => {
 })
 
 test('reader stops layout and settings listeners before awaiting persistence', async () => {
-  const source = readFileSync('src/core/epub/reader.ts', 'utf8')
+  const source = readFileSync('src/epub/reader.ts', 'utf8')
   const ast = ts.createSourceFile('reader.ts', source, ts.ScriptTarget.Latest, true)
   const reader = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'FoliateReader') as ts.ClassDeclaration
   const method = reader.members.find(node => node.name?.getText(ast) === 'destroy')!.getText(ast)
@@ -82,7 +82,7 @@ test('reader stops layout and settings listeners before awaiting persistence', a
 })
 
 test('mark deletion cleans the reader before waiting for block synchronization', () => {
-  const source = readFileSync('src/core/MarkManager.ts', 'utf8')
+  const source = readFileSync('src/marks/MarkManager.ts', 'utf8')
   const method = source.match(/async deleteMark\(idOrKey:string\|any\):Promise<boolean>\{([\s\S]*?)\n  \}\r?\n\s*async addBookmark/)?.[1]
   expect(method).toBeTruthy()
   expect(method).toContain('void this.queueAutoSyncDelete(m)')
@@ -102,8 +102,8 @@ test('epub reader exposes a bottom percentage jump control', () => {
 })
 
 test('EPUB font settings match Readest without flattening book typography', () => {
-  const reader = readFileSync('src/core/epub/reader.ts', 'utf8')
-  const typography = readFileSync('src/core/epub/typography.ts', 'utf8')
+  const reader = readFileSync('src/epub/reader.ts', 'utf8')
+  const typography = readFileSync('src/epub/helpers.ts', 'utf8')
   const settings = readFileSync('src/composables/useSetting.ts', 'utf8')
   const ui = readFileSync('src/components/Settings.vue', 'utf8')
   expect(settings).toContain('overrideFont?: boolean')

@@ -82,7 +82,7 @@ async function handleEcoRequest(event: Event) {
   let groups: EcoGroup[] = []
   let error = ''
   try {
-    const { bookshelfManager } = await import('@/core/bookshelf')
+    const { bookshelfManager } = await import('@/bookshelf/bookshelf')
     const state = await bookshelfManager.getBookshelfState({ currentGroup: group || null })
     books = state.books.map((book: any): EcoBook => ({
       id: String(book?.url || book?.id || ''),
@@ -107,9 +107,9 @@ async function handleEcoOpen(event: Event) {
   if (!id) return
   try {
     const [{ bookshelfManager }, { usePlugin }, { openOrActivateBook }] = await Promise.all([
-      import('@/core/bookshelf'),
+      import('@/bookshelf/bookshelf'),
       import('@/main'),
-      import('@/utils/bookOpen'),
+      import('@/bookshelf/bookOpen'),
     ])
     const book = await bookshelfManager.getBook(id)
     if (!book) return

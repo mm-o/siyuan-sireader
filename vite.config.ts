@@ -109,7 +109,7 @@ function buildPluginWorker(outDir: string, targetDir: string, entry: string) {
           sourcemap: false,
           minify: true,
           reportCompressedSize: false,
-          lib: { entry: resolve(__dirname, `src/services/${entry}.worker.ts`), name: 'SiReaderWorker', formats: ['iife'], fileName: () => `${entry}.worker.js` },
+          lib: { entry: resolve(__dirname, `src/tts/${entry}.worker.ts`), name: 'SiReaderWorker', formats: ['iife'], fileName: () => `${entry}.worker.js` },
         },
       })
       console.log(`[build] ${entry}.worker.js  ${Date.now() - startedAt}ms`)
@@ -182,6 +182,10 @@ export default defineConfig(({
 
     resolve: {
       alias: {
+        // 兼容独立仓库 private-sources 中的旧路径导入
+        "@/utils/HttpSources": resolve(__dirname, "src/online/HttpSources.ts"),
+        "@/composables/useBookImport": resolve(__dirname, "src/bookshelf/useBookImport.ts"),
+        "@/core/bookshelf": resolve(__dirname, "src/bookshelf/bookshelf.ts"),
         "@": resolve(__dirname, "src"),
         ...(process.env.VITEST ? { siyuan: resolve(__dirname, "tests/stubs/siyuan.ts") } : {}),
       },

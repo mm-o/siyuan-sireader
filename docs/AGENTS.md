@@ -24,27 +24,31 @@ Use this file as the first-stop map before opening large Vue files.
 - App bootstrap and Vue mount: [`src/main.ts`](../src/main.ts)
 - Root app shell and tab registration: [`src/App.vue`](../src/App.vue)
 - Main reader UI: [`src/components/Reader.vue`](../src/components/Reader.vue)
-- Bookshelf UI: [`src/components/Bookshelf.vue`](../src/components/Bookshelf.vue)
-- Bookshelf split view: [`src/components/bookshelf/View.vue`](../src/components/bookshelf/View.vue)
+- Bookshelf UI: [`src/bookshelf/Bookshelf.vue`](../src/bookshelf/Bookshelf.vue)
+- Bookshelf split view: [`src/bookshelf/View.vue`](../src/bookshelf/View.vue)
 - Shared shell UI: [`src/components/ui/DockShell.vue`](../src/components/ui/DockShell.vue)
-- 「思阅」整页书架: [`src/components/overview/Overview.vue`](../src/components/overview/Overview.vue)
+- 「思阅」整页书架: [`src/bookshelf/overview/Overview.vue`](../src/bookshelf/overview/Overview.vue)
 - Build config: [`vite.config.ts`](../vite.config.ts)
 - Plugin manifest: [`plugin.json`](../plugin.json)
 
-## Directory Map
+## Directory Map (Feature-First Architecture)
 
-- [`src/components`](../src/components): Vue UI for reader, bookshelf, settings, search, stats, translation, annotations, TTS.
-- [`src/components/bookshelf`](../src/components/bookshelf): bookshelf presentation components.
-- [`src/components/overview`](../src/components/overview): 「思阅」full-page bookshelf tab (entry point `Overview.vue`). Sub-files: `StatPanel.vue` (statistics cards), `ShelfWall.vue` (spine wall rendering + geometry constants), `ImportPanel.vue` (import flows), `SheetModal.vue` (dialog shell). All copy goes through `t(key, fallback)` resolved against `props.i18n`; locale entries are `overview_*` keys in `src/i18n/*.json`.
-- [`src/components/ui`](../src/components/ui): shared UI shell/splash components.
-- [`src/composables`](../src/composables): settings, stats, license, reader marks, import hooks.
-- [`src/core`](../src/core): core reader, storage, bookshelf, EPUB/TXT, mark, license logic.
-- [`src/core/epub`](../src/core/epub): EPUB reader/search/types.
-- [`src/core/txt`](../src/core/txt): TXT import and reading helpers.
-- [`src/pdf`](../src/pdf): self-contained PDF feature module (`EmbedPdfReader.vue`, `SdtReader.vue`, `usePdfReflow.ts`, `reflow.ts`, `actions.ts`, `annotationImport.ts`, and pure zero-DOM `sdt/` engine).
-- [`src/services`](../src/services): TTS, translation, runtime assets.
-- [`src/utils`](../src/utils): book opening, copy/import helpers, dictionary, keyboard, mobile, source utilities, and [`src/utils/pluginBridge.ts`](../src/utils/pluginBridge.ts) (external plugin eco bridge, lifecycle events, and recent-books widget).
-- [`src/weread`](../src/weread): WeRead agent, context bridge, opening logic, and UI.
+Top-level feature domains (each owns its UI, composables, logic, and helpers):
+
+- [`src/pdf`](../src/pdf): PDF reading, native EmbedPDF annotations, and SDT reflow (`EmbedPdfReader.vue`, `SdtReader.vue`, `usePdfReflow.ts`, `reflow.ts`, `actions.ts`, `annotationImport.ts`, pure `sdt/`).
+- [`src/epub`](../src/epub): EPUB reading (`reader.ts`, `types.ts`, `helpers.ts` — active state, typography CSS, text extraction, chapter text, search).
+- [`src/tts`](../src/tts): TTS engine, player, offline sherpa-onnx worker/models, and mini UI (`TTSMini.vue`, `TTSEngine.ts`, `TTSPlayer.ts`, `OfflineTTS.ts`, `offlineTTS.worker.ts`, `offlineTTSModels.ts`).
+- [`src/marks`](../src/marks): annotations, mark cards/panels, export/copy/note insertion, and Quick Notes (`MarkCard.vue`, `MarkPanel.vue`, `ReaderMarks.vue`, `QuickNotes.vue`, `useReaderMarks.ts`, `MarkManager.ts`, `markPreview.ts`, `copy.ts`, `noteInsert.ts`, `quickNotes.ts`, `quickNotesWindow.ts`).
+- [`src/bookshelf`](../src/bookshelf): sidebar bookshelf, 「思阅」full-page overview (`overview/`), book import/opening, and bookshelf manager (`Bookshelf.vue`, `View.vue`, `bookshelf.ts`, `useBookImport.ts`, `bookOpen.ts`).
+- [`src/online`](../src/online): online book sources, search, and online reader (`BookSearch.vue`, `OnlineReader.vue`, `HttpSources.ts`).
+- [`src/weread`](../src/weread): WeRead agent, context bridge, sync, and UI.
+
+Shared platform & base layers:
+
+- [`src/components`](../src/components): global shell/entry UI (`Reader.vue`, `ReaderToc.vue`, `Settings.vue`, `Stats.vue`, `Translate.vue`, `ui/DockShell.vue`, `ui/ReaderSplash.vue`).
+- [`src/composables`](../src/composables): global settings (`useSetting.ts`) and reading stats (`useStats.ts`).
+- [`src/core`](../src/core): shared storage, database, migrations, license, diagnostics, and TXT (`database.ts`, `storage.ts`, `dataMigration.ts`, `legacyDbMigration.ts`, `license.ts`, `diagnostics.ts`, `pageScripts.ts`, `txt/`).
+- [`src/utils`](../src/utils): global utilities (`dictionary.ts`, `icon.ts`, `keyboard.ts`, `jump.ts`, `mobile.ts`, `pluginBridge.ts`, `runtimeAssets.ts`, `translator.ts`).
 - [`src/i18n`](../src/i18n): locale JSON copied into the plugin package.
 - [`docs`](.): supplementary documentation.
 - [`patches`](../patches): patched dependency files used by pnpm.
@@ -250,20 +254,17 @@ robocopy dist E:\Siyuan\data\plugins\siyuan-sireader /E
 
 | 要改什么 | 改这里 |
 |---|---|
-| 阅读器界面 / 工具栏 | `src/components/Reader.vue` |
+| 阅读器主壳 / 工具栏 | `src/components/Reader.vue` |
 | PDF 阅读 / 批注 / SDT 重排 | `src/pdf/`（全部 PDF 代码集中于此）+ `src/core/storage.ts` |
-| 侧栏书架列表与右键菜单 | `src/components/Bookshelf.vue` |
-| 书架网格/列表/紧凑渲染 | `src/components/bookshelf/View.vue` |
-| 「思阅」整页（顶栏、底部卡、弹窗） | `src/components/overview/Overview.vue` |
-| 「思阅」统计卡片 | `src/components/overview/StatPanel.vue` |
-| 书脊墙绘制与几何 | `src/components/overview/ShelfWall.vue` |
-| 导入来源与流程 | `src/components/overview/ImportPanel.vue`（复用 `useBookImport`） |
-| 书籍打开逻辑 | `src/utils/bookOpen.ts` |
-| 书库读写 | `src/core/bookshelf.ts` → `src/core/database.ts` |
-| 设置项 | `src/composables/useSetting.ts` |
+| EPUB 阅读 / 排版 / 搜索 | `src/epub/` |
+| TTS 朗读（在线 / 离线） | `src/tts/` |
+| 批注 / 摘录 / 快捷笔记 | `src/marks/` |
+| 书架 / 「思阅」整页 / 导入 / 打开 | `src/bookshelf/`（含 `overview/`） |
+| 书库底层存储与迁移 | `src/core/database.ts` + `src/core/storage.ts` |
+| 设置项 | `src/composables/useSetting.ts` + `src/components/Settings.vue` |
 | 微信读书 | `src/weread/` |
-| 在线书源 | `src/utils/HttpSources.ts` + `src/components/BookSearch.vue` |
-| 词典 / 翻译 | `src/utils/dictionary*` / `src/services/` |
+| 在线书源与搜索 | `src/online/` |
+| 词典 / 翻译 / 外部插件桥 | `src/utils/dictionary.ts` / `src/utils/translator.ts` / `src/utils/pluginBridge.ts` |
 
 ### 核心 API 速查（`bookshelfManager`）
 

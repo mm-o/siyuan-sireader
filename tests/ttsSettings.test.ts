@@ -4,13 +4,13 @@ import { ref } from 'vue'
 const storage = vi.hoisted(() => ({ settings: null as any }))
 vi.mock('siyuan', () => ({ showMessage: vi.fn(), fetchSyncPost: vi.fn() }), { virtual: true })
 vi.mock('@/api', () => ({ readDir: vi.fn(async () => []), searchDocs: vi.fn(async () => []) }), { virtual: true })
-vi.mock('@/core/bookshelf', () => ({ bookshelfManager: { getSetting: vi.fn(async () => storage.settings), patchSetting: vi.fn(async () => {}) } }), { virtual: true })
+vi.mock('@/bookshelf/bookshelf', () => ({ bookshelfManager: { getSetting: vi.fn(async () => storage.settings), patchSetting: vi.fn(async () => {}) } }), { virtual: true })
 vi.mock('@/core/storage', () => ({ normalizeSiyuanCloudUrl: (value: string) => value, removeManagedFileTransactionally: vi.fn(), writeManagedFile: vi.fn(), diffLeaves: vi.fn(() => ({})) }), { virtual: true })
-vi.mock('@/services/OfflineTTS', () => ({
+vi.mock('@/tts/OfflineTTS', () => ({
   OFFICIAL_TTS_MODELS_URL: 'https://example.com/tts-models',
   OfflineTTSManager: class { list = vi.fn(async () => [{ id: 'kokoro-82m-zh-en', name: 'Kokoro', kind: 'kokoro', installed: false }, { id: 'zh-CN-xiao-ya', name: 'Piper', kind: 'piper-vits', installed: false }]); voices = vi.fn(() => []); }
 }), { virtual: true })
-vi.mock('@/services/TTSEngine', () => ({ loadLocalVoices: vi.fn(async () => []), loadOnlineVoices: vi.fn(async () => []) }), { virtual: true })
+vi.mock('@/tts/TTSEngine', () => ({ loadLocalVoices: vi.fn(async () => []), loadOnlineVoices: vi.fn(async () => []) }), { virtual: true })
 
 describe('TTS setting defaults', () => {
   beforeEach(() => {

@@ -1,6 +1,6 @@
 import type { Plugin } from 'siyuan'
 import { getFrontend } from 'siyuan'
-import { bookshelfManager } from '@/core/bookshelf'
+import { bookshelfManager } from '@/bookshelf/bookshelf'
 
 export const isMobile = () => getFrontend().endsWith('mobile')
 

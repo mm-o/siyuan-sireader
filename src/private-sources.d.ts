@@ -1,5 +1,5 @@
 declare module '@private-sources' {
-  import type { HttpSourceConfig, HttpSourceManager } from '@/utils/HttpSources'
+  import type { HttpSourceConfig, HttpSourceManager } from '@/online/HttpSources'
 
   export function registerPrivateSources(manager: HttpSourceManager): void
   export function createPrivateSearchAccess(context?: { reload?: () => void }): {

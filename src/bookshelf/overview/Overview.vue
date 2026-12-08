@@ -1,0 +1,1286 @@
+<template>
+  <div ref="rootRef" class="ov-root">
+    <header class="ov-top">
+      <div class="ov-brand">
+        <svg class="ov-logo"><use href="#siyuan-reader-icon" xlink:href="#siyuan-reader-icon" /></svg>
+        <b>{{ t('brand', '思阅') }}</b>
+        <span class="ov-month">{{ monthLabel }} · {{ monthText }}</span>
+      </div>
+
+      <div class="ov-source">
+        <button type="button" :class="{ on: sourceFilter === 'local' }" @click="sourceFilter = 'local'">
+          {{ t('local', '本地') }}<em>{{ books.length }}</em>
+        </button>
+        <button
+          type="button"
+          :class="{ on: sourceFilter === 'weread' }"
+          :disabled="!wereadBooks.length"
+          :title="wereadBooks.length ? t('wereadConnected', '微信读书云端书架') : t('wereadDisconnected', '未连接微信读书')"
+          @click="sourceFilter = 'weread'"
+        >
+          {{ t('weread', '微信读书') }}<em>{{ wereadBooks.length }}</em>
+        </button>
+      </div>
+
+      <span class="ov-sp" />
+
+      <div class="ov-search">
+        <svg><use href="#iconSearch" xlink:href="#iconSearch" /></svg>
+        <input v-model="keyword" :placeholder="t('searchPlaceholder', '搜索书名 / 作者 / 标签')" />
+        <button v-if="keyword" class="ov-clear" type="button" @click="keyword = ''">
+          <svg><use href="#iconClose" xlink:href="#iconClose" /></svg>
+        </button>
+      </div>
+
+      <button class="ov-iconbtn ariaLabel" type="button" data-position="south" data-tooltip-encoding="none" :aria-label="t('refresh', '刷新')" @click="reload">
+        <svg><use href="#lucide-refresh-cw" xlink:href="#lucide-refresh-cw" /></svg>
+      </button>
+      <button class="ov-batch-btn" :class="{ on: batchOn }" type="button" @click="toggleBatch">
+        <svg><use href="#iconCheck" xlink:href="#iconCheck" /></svg>{{ t('batch', '批量') }}
+      </button>
+      <button class="ov-import" type="button" @click="panelOpen = true">
+        <svg><use href="#iconDownload" xlink:href="#iconDownload" /></svg>{{ t('import', '导入') }}
+      </button>
+    </header>
+
+    <StatPanel
+      v-model:open="statOpen"
+      :i18n="props.i18n"
+      :stats="stats"
+      :daily="daily"
+      :today-seconds="todaySeconds"
+      :week-seconds="weekSeconds"
+      :total-seconds="totalSeconds"
+      :streak="streak"
+      :top-books="topBooks"
+      :weread="wereadMeta"
+      @open="openBook"
+    />
+
+    <div class="ov-toolbar">
+      <div class="ov-seg">
+        <button
+          v-for="opt in statusOptions"
+          :key="opt.value"
+          type="button"
+          :class="{ on: statusFilter === opt.value }"
+          @click="statusFilter = opt.value"
+        >{{ opt.label }}<em>{{ opt.count }}</em></button>
+      </div>
+
+      <div class="ov-sorts">
+        <button
+          v-for="s in sorts"
+          :key="s.value"
+          type="button"
+          class="ov-sort"
+          :class="{ on: sortBy === s.value }"
+          @click="pickSort(s.value)"
+        >
+          {{ s.label }}
+          <svg v-if="sortBy === s.value" class="ov-sort-arrow" :style="{ transform: reverse ? 'rotate(180deg)' : 'none' }">
+            <use href="#iconDown" xlink:href="#iconDown" />
+          </svg>
+        </button>
+      </div>
+
+      <span class="ov-sp" />
+
+      <button class="ov-chip" :class="{ on: filterCount > 0 }" type="button" @click="sheet = 'filter'">
+        <svg><use href="#lucide-sliders-horizontal" xlink:href="#lucide-sliders-horizontal" /></svg>
+        {{ t('filter', '筛选') }}<span v-if="filterCount" class="ov-dot">{{ filterCount }}</span>
+      </button>
+
+      <div class="ov-views">
+        <button
+          v-for="v in VIEWS"
+          :key="v.value"
+          type="button"
+          class="ov-view ariaLabel"
+          :class="{ on: viewMode === v.value }"
+          data-position="south"
+          data-tooltip-encoding="none"
+          :aria-label="v.label"
+          @click="viewMode = v.value"
+        >
+          <svg><use :href="v.icon" :xlink:href="v.icon" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <div v-if="batchOn" class="ov-bulk">
+      <b>{{ t('selectedPrefix', '已选') }} {{ selected.length }} {{ t('bookUnit', '本') }}</b>
+      <button type="button" class="ov-bulk-btn" @click="bulkPatch({ status: 'reading' })">{{ t('markReading', '标为在读') }}</button>
+      <button type="button" class="ov-bulk-btn" @click="bulkPatch({ status: 'finished' })">{{ t('markFinished', '标为读完') }}</button>
+      <button type="button" class="ov-bulk-btn" @click="bulkPatch({ status: 'unread' })">{{ t('markUnread', '标为未读') }}</button>
+      <span class="ov-sep-line" />
+      <button v-for="n in 5" :key="n" type="button" class="ov-bulk-btn" @click="bulkPatch({ rating: n })">{{ '★'.repeat(n) }}</button>
+      <span class="ov-sep-line" />
+      <select v-if="groups.length" class="ov-bulk-select" @change="onBulkGroup">
+        <option value="">{{ t('addToGroup', '加入分组…') }}</option>
+        <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
+      </select>
+      <button type="button" class="ov-bulk-btn is-danger" @click="bulkRemove">{{ t('delete', '删除') }}</button>
+      <span class="ov-sp" />
+      <button type="button" class="ov-bulk-btn" @click="selectAll">{{ t('selectAll', '全选') }}</button>
+      <button type="button" class="ov-bulk-btn" @click="toggleBatch">{{ t('exitBatch', '退出') }}</button>
+    </div>
+
+    <div class="ov-groups">
+      <span class="ov-groups-label">{{ t('groups', '分组') }}</span>
+      <button type="button" class="ov-gchip" :class="{ on: !activeGroup }" @click="activeGroup = ''">
+        {{ t('all', '全部') }}<em>{{ allBooks.length }}</em>
+      </button>
+      <button
+        v-for="g in groups"
+        :key="g.id"
+        type="button"
+        class="ov-gchip"
+        :class="{ on: activeGroup === g.id, 'is-smart': g.type === 'smart' }"
+        @click="activeGroup = g.id"
+        @contextmenu="showGroupMenu(g, $event)"
+        @dblclick="openRenameGroup(g)"
+      >
+        <svg><use :href="g.type === 'smart' ? '#lucide-zap' : '#iconFolder'" :xlink:href="g.type === 'smart' ? '#lucide-zap' : '#iconFolder'" /></svg>
+        {{ g.name }}<em>{{ groupCounts[g.id] || 0 }}</em>
+      </button>
+      <span class="ov-sp" />
+      <button type="button" class="ov-gadd" @click="openCreateGroup">
+        <svg><use href="#iconAdd" xlink:href="#iconAdd" /></svg>{{ t('newGroup', '新建分组') }}
+      </button>
+    </div>
+
+    <div
+      class="ov-wall-wrap"
+      :class="{ 'is-scroll': viewMode === 'shelf', 'is-drag': dragging }"
+      @dragover.prevent="dragging = true"
+      @dragleave="dragging = false"
+      @drop.prevent="onDrop"
+    >
+      <div class="ov-wall-head">
+        <b>{{ activeGroupName }}</b>
+        <span>{{ sorted.length }} {{ t('bookUnit', '本') }} · {{ sortLabel }}</span>
+        <span class="ov-sp" />
+        <span v-if="batchOn" class="ov-hint">{{ t('batchHint', '点击书籍即可勾选') }}</span>
+      </div>
+      <template v-if="sorted.length">
+        <ShelfWall
+          v-if="viewMode === 'shelf'"
+          :books="sorted"
+          :row-height="rowHeight"
+          :focus-url="focused?.url || ''"
+          :selected="selected"
+          @focus="focused = $event"
+          @open="onBookOpen"
+          @menu="showMenu"
+        />
+        <component :is="View" v-else :key="viewMode" v-bind="listProps" @book-click="onViewClick" @book-menu="showMenu" />
+      </template>
+      <div v-else class="ov-empty">
+        <p>{{ keyword ? t('emptySearch', '没有找到匹配的书') : t('emptyGroup', '这一组还没有书') }}</p>
+        <button v-if="!keyword" class="ov-primary" type="button" @click="panelOpen = true">{{ t('importFirst', '导入第一本书') }}</button>
+      </div>
+    </div>
+
+    <div class="ov-bottom">
+      <section class="ov-card ov-now">
+        <div class="ov-cover" :style="{ background: displayBook ? coverGradient(displayBook) : 'var(--ov-track)' }">
+          <img v-if="displayBook && coverSrc(displayBook)" :src="coverSrc(displayBook)" :alt="displayBook.title" loading="lazy" />
+        </div>
+        <div class="ov-now-info">
+          <div class="ov-k">{{ displayBook ? t('currentReading', '当前在读') : t('noReading', '还没有在读书') }}</div>
+          <div class="ov-now-title" :title="displayBook?.title">{{ displayBook?.title || t('pickOne', '挑一本开始吧') }}</div>
+          <div class="ov-now-sub">
+            <template v-if="displayBook">
+              <span class="ov-tag" :class="statusClass(displayBook.status)">{{ statusText(displayBook.status) }}</span>
+              <span v-if="displayBook.progress">{{ Math.round(displayBook.progress) }}%</span>
+              <span v-if="authorOf(displayBook)">· {{ authorOf(displayBook) }}</span>
+            </template>
+            <span v-else>{{ t('fromShelf', '从上面的书架里点一本') }}</span>
+          </div>
+        </div>
+        <div class="ov-now-actions">
+          <button v-if="displayBook" class="ov-iconbtn" type="button" :aria-label="t('detail', '详情')" @click="openDetail(displayBook)">
+            <svg><use href="#iconInfo" xlink:href="#iconInfo" /></svg>
+          </button>
+          <button v-if="displayBook" class="ov-primary" type="button" @click="openBook(displayBook)">
+            {{ displayBook.status === 'finished' ? t('reRead', '重新阅读') : t('continueRead', '继续阅读') }}
+            <svg><use href="#iconRight" xlink:href="#iconRight" /></svg>
+          </button>
+          <div v-if="displayBook" class="ov-pager">
+            <button type="button" :aria-label="t('prevBook', '上一本')" @click="step(-1)"><svg><use href="#iconLeft" xlink:href="#iconLeft" /></svg></button>
+            <b>{{ focusedCode }}</b><span>/ {{ sorted.length }}</span>
+            <button type="button" :aria-label="t('nextBook', '下一本')" @click="step(1)"><svg><use href="#iconRight" xlink:href="#iconRight" /></svg></button>
+          </div>
+        </div>
+        <div v-if="displayBook" class="ov-now-bar">
+          <span :style="{ width: `${Math.max(3, displayBook.progress || 0)}%`, background: progressColor(displayBook) }" />
+        </div>
+      </section>
+
+      <section class="ov-card ov-goal">
+        <div class="ov-goal-left">
+          <div class="ov-ring" :style="{ background: ring }">
+            <div class="ov-ring-inner"><b>{{ Math.round(percent) }}<em>%</em></b></div>
+          </div>
+          <div class="ov-goal-text">
+            <div class="ov-k">{{ t('todayGoal', '今日目标') }} {{ dailyTarget }} {{ t('minuteUnit', '分钟') }}</div>
+            <div class="ov-goal-value">{{ todayText }}</div>
+            <div class="ov-goal-sub">
+              <span v-if="percent < 100">{{ t('remainPrefix', '还差') }} {{ restText }}</span>
+              <span v-else class="ov-ok">{{ t('achieved', '已达成') }}</span>
+              <span class="ov-sep">·</span>
+              <span>{{ t('streakPrefix', '连续') }} {{ streak }} {{ t('dayUnit', '天') }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="ov-goal-right">
+          <div class="ov-bar-track"><span :style="{ width: `${percent}%` }" /></div>
+          <div class="ov-goal-meta">
+            <span>{{ t('weekLabel', '本周') }} {{ weekText }}</span>
+            <span>{{ t('avgLabel', '日均') }} {{ avgText }}</span>
+            <span>{{ t('annotationLabel', '标注') }} {{ stats.annotationCount || 0 }}</span>
+          </div>
+          <div class="ov-targets">
+            <button v-for="m in TARGETS" :key="m" type="button" class="ov-target" :class="{ on: dailyTarget === m }" @click="setTarget(m)">{{ m }}m</button>
+            <button type="button" class="ov-target ov-target--note" @click="emit('open-notes')">{{ t('takeNote', '记笔记') }}</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <SheetModal v-if="panelOpen" :title="t('importTitle', '添加内容')" size="lg" :i18n="props.i18n" @close="panelOpen = false">
+      <ImportPanel :groups="groups" :i18n="props.i18n" @close="panelOpen = false" @done="onImported" />
+    </SheetModal>
+
+    <SheetModal v-if="groupDialog" :title="groupDialog.mode === 'create' ? t('newGroup', '新建分组') : t('renameGroup', '重命名分组')" size="sm" :i18n="props.i18n" @close="groupDialog = null">
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('groupName', '名称') }}</span>
+        <input v-model="groupDialog.name" class="b3-text-field ov-input" :placeholder="t('groupNamePlaceholder', '分组名称')" @keyup.enter="saveGroupDialog" />
+      </div>
+      <template #footer>
+        <button class="b3-button b3-button--outline" type="button" @click="groupDialog = null">{{ t('cancel', '取消') }}</button>
+        <span class="ov-sp" />
+        <button class="b3-button b3-button--text" type="button" :disabled="!groupDialog.name.trim()" @click="saveGroupDialog">
+          {{ groupDialog.mode === 'create' ? t('create', '创建') : t('save', '保存') }}
+        </button>
+      </template>
+    </SheetModal>
+
+    <SheetModal v-if="sheet === 'detail' && detailBook" :title="t('detailTitle', '书籍详情')" size="sm" :i18n="props.i18n" @close="sheet = null">
+      <div class="ov-detail">
+        <div class="ov-detail-cover" :style="{ background: coverGradient(detailBook) }">
+          <img v-if="coverSrc(detailBook)" :src="coverSrc(detailBook)" :alt="detailBook.title" />
+        </div>
+        <div class="ov-detail-meta">
+          <div class="ov-detail-title">{{ detailBook.title }}</div>
+          <div class="ov-detail-author">{{ authorOf(detailBook) || t('unknownAuthor', '未知作者') }}</div>
+          <div class="ov-detail-tags">
+            <span class="ov-tag" :class="statusClass(detailBook.status)">{{ statusText(detailBook.status) }}</span>
+            <span v-if="detailBook.progress">{{ Math.round(detailBook.progress) }}%</span>
+          </div>
+        </div>
+      </div>
+      <div class="ov-detail-rows">
+        <div><span>{{ t('format', '格式') }}</span><b>{{ (detailBook.format || '-').toUpperCase() }}</b></div>
+        <div><span>{{ t('size', '大小') }}</span><b>{{ sizeText(detailBook.size || 0) }}</b></div>
+        <div><span>{{ t('progress', '进度') }}</span><b>{{ detailBook.status === 'finished' ? '100%' : `${Math.round(detailBook.progress || 0)}%` }}</b></div>
+        <div><span>{{ t('totalTime', '累计时长') }}</span><b>{{ fmtMin(detailBook.time || 0) }}</b></div>
+        <div><span>{{ t('ratingLabel', '评分') }}</span><b>{{ detailBook.rating ? `${detailBook.rating} ★` : t('notRated', '未评') }}</b></div>
+        <div><span>{{ t('annotation', '标注') }}</span><b>{{ detailBook.annotationCount || 0 }}</b></div>
+        <div><span>{{ t('addedAt', '添加') }}</span><b>{{ dateText(detailBook.added || 0) }}</b></div>
+        <div><span>{{ t('lastRead', '最近阅读') }}</span><b>{{ dateText(detailBook.read || 0) }}</b></div>
+      </div>
+      <div v-if="(detailBook.tags || []).length" class="ov-frow">
+        <span class="ov-lb">{{ t('tags', '标签') }}</span>
+        <div class="ov-chips"><span v-for="tg in detailBook.tags" :key="tg" class="ov-tagbtn">#{{ tg }}</span></div>
+      </div>
+      <template #footer>
+        <button class="b3-button b3-button--outline" type="button" @click="sheet = null">{{ t('close', '关闭') }}</button>
+        <span class="ov-sp" />
+        <button class="b3-button b3-button--text" type="button" @click="openBook(detailBook)">{{ t('openRead', '打开阅读') }}</button>
+      </template>
+    </SheetModal>
+
+    <SheetModal v-if="sheet === 'edit' && editBook" :title="t('editTitle', '编辑书籍')" :subtitle="editBook.title" size="md" :i18n="props.i18n" @close="sheet = null">
+      <div class="ov-edit-head">
+        <div class="ov-edit-cover" :style="{ background: coverGradient(editBook) }">
+          <img v-if="editForm.cover || coverSrc(editBook)" :src="editForm.cover || coverSrc(editBook)" :alt="editBook.title" />
+        </div>
+        <div class="ov-edit-meta">
+          <div class="ov-detail-title">{{ editForm.title || editBook.title }}</div>
+          <div class="ov-detail-author">{{ editForm.author || t('unknownAuthor', '未知作者') }}</div>
+          <div class="ov-detail-tags">
+            <span>{{ (editBook.format || '-').toUpperCase() }}</span>
+            <span v-if="editBook.size">· {{ sizeText(editBook.size) }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('title', '书名') }}</span>
+        <input v-model="editForm.title" class="b3-text-field ov-input" :placeholder="t('title', '书名')" />
+      </div>
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('author', '作者') }}</span>
+        <input v-model="editForm.author" class="b3-text-field ov-input" :placeholder="t('author', '作者')" />
+      </div>
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('cover', '封面') }}</span>
+        <input v-model="editForm.cover" class="b3-text-field ov-input" :placeholder="t('coverPlaceholder', '图片地址或 assets 路径，留空用默认封面')" />
+      </div>
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('statusLabel', '状态') }}</span>
+        <div class="ov-chips">
+          <button
+            v-for="s in STATUS_LIST"
+            :key="s.value"
+            type="button"
+            class="ov-tagbtn"
+            :class="{ on: editForm.status === s.value }"
+            @click="editForm.status = s.value"
+          >{{ s.label }}</button>
+        </div>
+      </div>
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('ratingLabel', '评分') }}</span>
+        <div class="ov-chips">
+          <button type="button" class="ov-tagbtn" :class="{ on: !editForm.rating }" @click="editForm.rating = 0">{{ t('notRated', '未评') }}</button>
+          <button v-for="n in 5" :key="n" type="button" class="ov-tagbtn" :class="{ on: editForm.rating === n }" @click="editForm.rating = n">{{ '★'.repeat(n) }}</button>
+        </div>
+      </div>
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('tags', '标签') }}</span>
+        <input v-model="editForm.tags" class="b3-text-field ov-input" :placeholder="t('tagsPlaceholder', '用逗号分隔，如：技术, 心理')" />
+      </div>
+      <div v-if="groups.length" class="ov-frow">
+        <span class="ov-lb">{{ t('groups', '分组') }}</span>
+        <div class="ov-chips">
+          <button type="button" class="ov-tagbtn" :class="{ on: !editForm.groups.length }" @click="editForm.groups = []">{{ t('noGroupOption', '不分组') }}</button>
+          <button
+            v-for="g in groups"
+            :key="g.id"
+            type="button"
+            class="ov-tagbtn"
+            :class="{ on: editForm.groups.includes(g.id) }"
+            @click="toggleEditGroup(g.id)"
+          >{{ g.name }}</button>
+        </div>
+      </div>
+      <template #footer>
+        <span class="ov-muted">{{ t('saveHint', '修改后立即生效') }}</span>
+        <span class="ov-sp" />
+        <button class="b3-button b3-button--outline" type="button" @click="sheet = null">{{ t('cancel', '取消') }}</button>
+        <button class="b3-button b3-button--text" type="button" :disabled="saving" @click="saveEdit">{{ saving ? t('saving', '保存中…') : t('save', '保存') }}</button>
+      </template>
+    </SheetModal>
+
+    <SheetModal v-if="sheet === 'filter'" :title="t('filterTitle', '筛选')" :subtitle="`${filtered.length} / ${allBooks.length}`" :i18n="props.i18n" @close="sheet = null">
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('format', '格式') }}</span>
+        <div class="ov-chips">
+          <button v-for="f in FORMATS" :key="f.value" type="button" class="ov-tagbtn" :class="{ on: formatFilter.includes(f.value) }" @click="toggleFormat(f.value)">
+            {{ f.label }}<em>{{ allBooks.filter(b => b.format === f.value).length }}</em>
+          </button>
+        </div>
+      </div>
+      <div class="ov-frow">
+        <span class="ov-lb">{{ t('ratingLabel', '评分') }}</span>
+        <div class="ov-chips">
+          <button v-for="r in RATINGS" :key="r.value" type="button" class="ov-tagbtn" :class="{ on: rating === r.value }" @click="rating = r.value">{{ r.label }}</button>
+        </div>
+      </div>
+      <template #footer>
+        <button class="ov-ghost" type="button" @click="resetFilter">{{ t('reset', '重置') }}</button>
+        <span class="ov-sp" />
+        <button class="b3-button b3-button--text" type="button" @click="sheet = null">{{ t('done', '完成') }}</button>
+      </template>
+    </SheetModal>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Menu, showMessage } from 'siyuan'
+import {
+  bookInGroup, bookshelfManager, FORMAT_OPTIONS, STATUS_OPTIONS, STATUS_MAP,
+  type Book, type BookFormat, type GroupConfig,
+} from '@/bookshelf/bookshelf'
+import { httpSourceManager } from '@/utils/HttpSources'
+import { callWereadAgentDirect } from '@/weread/agent'
+import View from '@/bookshelf/View.vue'
+import ShelfWall from './ShelfWall.vue'
+import StatPanel, { type StatsPayload } from './StatPanel.vue'
+import SheetModal from './SheetModal.vue'
+import ImportPanel from './ImportPanel.vue'
+
+const props = defineProps<{ i18n?: any }>()
+const emit = defineEmits<{ read: [book: Book]; 'open-notes': [] }>()
+
+/** 复用项目 i18n：缺失时回退中文 */
+const t = (key: string, fallback: string) => props.i18n?.['overview_' + key] || props.i18n?.[key] || fallback
+const toastErr = (prefix: string, e: unknown) => {
+  showMessage(`${prefix}：${e instanceof Error ? e.message : String(e)}`, 2200, 'error')
+}
+
+type ViewMode = 'shelf' | 'grid' | 'list' | 'compact'
+type SortKey = 'read' | 'added' | 'time' | 'rating' | 'name'
+
+const books = ref<Book[]>([])
+const wereadBooks = ref<Book[]>([])
+const wereadMeta = ref({
+  shelf: 0, albums: 0, archive: 0, notes: 0,
+  readTime: 0, readDays: 0, monthTime: 0, weekTime: 0,
+  readBooks: 0, finishedBooks: 0,
+  categories: [] as Array<{ name: string; books: number; seconds: number }>,
+  longest: [] as Array<{ name: string; seconds: number }>,
+})
+const sourceFilter = ref<'local' | 'weread'>('local')
+const groups = ref<GroupConfig[]>([])
+const groupCounts = ref<Record<string, number>>({})
+const activeGroup = ref('')
+const statOpen = ref(false)
+const keyword = ref('')
+const statusFilter = ref<'' | 'reading' | 'unread' | 'finished'>('')
+const formatFilter = ref<BookFormat[]>([])
+const rating = ref(0)
+const sortBy = ref<SortKey>('read')
+const reverse = ref(false)
+const viewMode = ref<ViewMode>('shelf')
+const sheet = ref<null | 'filter' | 'detail' | 'edit'>(null)
+const panelOpen = ref(false)
+const detailBook = ref<Book | null>(null)
+const editBook = ref<Book | null>(null)
+const saving = ref(false)
+const editForm = ref({ title: '', author: '', cover: '', tags: '', groups: [] as string[], rating: 0, status: 'unread' as 'unread' | 'reading' | 'finished' })
+const focused = ref<Book | null>(null)
+const rootRef = ref<HTMLElement>()
+const viewWidth = ref(0)
+const dailyTarget = ref(30)
+const selected = ref<string[]>([])
+const batchOn = ref(false)
+const dragging = ref(false)
+const groupDialog = ref<null | { mode: 'create' | 'rename'; id: string; name: string }>(null)
+
+const stats = ref<StatsPayload>({ total: 0, byStatus: { unread: 0, reading: 0, finished: 0 }, byFormat: {}, byRating: {} })
+const daily = ref<Record<string, { total: number; books: Array<{ url: string; duration: number }> }>>({})
+const todaySeconds = ref(0)
+const totalSeconds = ref(0)
+
+const STATUS_LIST = STATUS_OPTIONS.map(([value, label]) => ({ value, label: STATUS_MAP[value] || label }))
+const FORMATS: Array<{ value: BookFormat; label: string }> = FORMAT_OPTIONS.map(value => ({ value, label: value.toUpperCase() }))
+const RATINGS = computed(() => [
+  { value: 0, label: t('ratingAny', '不限') },
+  { value: 3, label: t('rating3', '3 星以上') },
+  { value: 4, label: t('rating4', '4 星以上') },
+  { value: 5, label: t('rating5', '5 星') },
+])
+const VIEWS = computed<Array<{ value: ViewMode; label: string; icon: string }>>(() => [
+  { value: 'shelf', label: t('viewShelf', '书脊'), icon: '#lucide-library' },
+  { value: 'grid', label: t('viewGrid', '网格'), icon: '#lucide-layout-grid' },
+  { value: 'list', label: t('viewList', '列表'), icon: '#lucide-list' },
+  { value: 'compact', label: t('viewCompact', '紧凑'), icon: '#lucide-align-justify' },
+])
+const TARGETS = [15, 30, 60, 90]
+
+const pad = (n: number) => String(n).padStart(2, '0')
+const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+
+/* ---------- 数据 ---------- */
+
+const loadWeread = async () => {
+  try {
+    await httpSourceManager.init()
+    const src: any = httpSourceManager.getSource('weread-agent')
+    const key = src?.auth?.password || src?.auth?.cookies || ''
+    if (!key) return
+    const [shelfRes, nb, overall, month, week] = await Promise.allSettled([
+      callWereadAgentDirect(key, '/shelf/sync', {}),
+      callWereadAgentDirect(key, '/user/notebooks', { count: 50 }),
+      callWereadAgentDirect(key, '/readdata/detail', { mode: 'overall' }),
+      callWereadAgentDirect(key, '/readdata/detail', { mode: 'monthly' }),
+      callWereadAgentDirect(key, '/readdata/detail', { mode: 'weekly' }),
+    ])
+    if (shelfRes.status === 'fulfilled') {
+      const d: any = shelfRes.value
+      const raw = Array.isArray(d?.books) ? d.books : []
+      wereadBooks.value = raw.map((b: any, i: number) => ({
+        url: `weread://${b.bookId || i}`,
+        title: b.title || b.bookName || '',
+        author: b.author || '',
+        cover: b.cover || '',
+        format: 'epub',
+        path: '',
+        size: 0,
+        added: Number(b.updateTime || 0) * 1000,
+        read: Number(b.readUpdateTime || 0) * 1000,
+        status: Number(b.finishReading) === 1 ? 'finished' : 'reading',
+        progress: 0,
+        time: 0,
+        tags: [],
+        groups: [],
+        meta: { source: 'weread' },
+      })) as unknown as Book[]
+      wereadMeta.value.shelf = wereadBooks.value.length
+      wereadMeta.value.albums = Array.isArray(d?.albums) ? d.albums.length : 0
+      wereadMeta.value.archive = Array.isArray(d?.archive) ? d.archive.length : 0
+    }
+    if (nb.status === 'fulfilled') {
+      const n: any = nb.value
+      wereadMeta.value.notes = Number(n?.totalNoteCount || n?.noteCount || 0) || (Array.isArray(n?.books) ? n.books.length : 0)
+    }
+    if (overall.status === 'fulfilled') {
+      const o: any = overall.value
+      wereadMeta.value.readTime = Number(o?.totalReadTime || 0)
+      wereadMeta.value.readDays = Number(o?.readDays || 0)
+      wereadMeta.value.readBooks = Number(o?.readBookCount || o?.readBooks || 0)
+      wereadMeta.value.finishedBooks = Number(o?.finishBookCount || o?.finishBooks || 0)
+      const cats = Array.isArray(o?.preferCategory) ? o.preferCategory : []
+      wereadMeta.value.categories = cats
+        .map((x: any) => ({ name: String(x?.categoryName || x?.name || ''), books: Number(x?.bookCount || 0), seconds: Number(x?.readTime || x?.time || 0) }))
+        .filter((x: any) => x.name)
+        .slice(0, 6)
+      const longest = Array.isArray(o?.readLongest) ? o.readLongest : []
+      wereadMeta.value.longest = longest
+        .map((x: any) => ({ name: String(x?.title || x?.bookName || ''), seconds: Number(x?.readTime || x?.time || 0) }))
+        .filter((x: any) => x.name)
+        .slice(0, 5)
+    }
+    if (month.status === 'fulfilled') wereadMeta.value.monthTime = Number((month.value as any)?.totalReadTime || 0)
+    if (week.status === 'fulfilled') wereadMeta.value.weekTime = Number((week.value as any)?.totalReadTime || 0)
+  } catch (e) {
+    console.warn('[overview] weread unavailable', e)
+  }
+}
+
+const load = async () => {
+  const list = await bookshelfManager.getBooks()
+  books.value = list
+  stats.value = await bookshelfManager.getStats(list)
+  todaySeconds.value = await bookshelfManager.getTodayReading()
+  const saved = await bookshelfManager.getSetting('reader_stats', { readingTime: 0 })
+  totalSeconds.value = Number(saved?.readingTime || 0)
+  daily.value = await bookshelfManager.getDailyReading(new Date().getFullYear())
+  dailyTarget.value = Number(await bookshelfManager.getSetting('overview_daily_target', 30)) || 30
+  const display = await bookshelfManager.getGroupDisplayState()
+  groups.value = display.groups || []
+  groupCounts.value = display.counts || {}
+  void loadWeread()
+  if (activeGroup.value && !groups.value.some(g => g.id === activeGroup.value)) activeGroup.value = ''
+  selected.value = selected.value.filter(u => list.some(b => b.url === u))
+}
+
+const reload = async () => {
+  await load()
+  showMessage(t('refreshed', '书架已刷新'), 1600, 'info')
+}
+
+/* ---------- 汇总 ---------- */
+
+const monthLabel = computed(() => `${new Date().getMonth() + 1}${t('monthUnit', '月')}`)
+const monthText = computed(() => {
+  const now = new Date()
+  const prefix = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
+  const sec = Object.entries(daily.value).filter(([k]) => k.startsWith(prefix)).reduce((s, [, v]) => s + (v.total || 0), 0)
+  const m = Math.floor(sec / 60)
+  return m >= 60 ? `${Math.floor(m / 60)} ${t('hourUnit', '小时')}` : `${m} ${t('minuteUnit', '分钟')}`
+})
+
+const weekSeconds = computed(() => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  let sum = 0
+  for (let i = 0; i < 7; i++) sum += daily.value[dateKey(new Date(today.getTime() - i * 86400000))]?.total || 0
+  return sum
+})
+
+const streak = computed(() => {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  let count = 0
+  for (let i = 0; i < 400; i++) {
+    const key = dateKey(new Date(today.getTime() - i * 86400000))
+    if ((daily.value[key]?.total || 0) > 0) count++
+    else if (i > 0) break
+  }
+  return count
+})
+
+const topBooks = computed(() => [...books.value].filter(b => (b.time || 0) > 0).sort((a, b) => (b.time || 0) - (a.time || 0)).slice(0, 5))
+
+const percent = computed(() => Math.max(0, Math.min(100, (todaySeconds.value / Math.max(60, dailyTarget.value * 60)) * 100)))
+const ring = computed(() => {
+  const p = percent.value
+  return `conic-gradient(var(--b3-theme-primary) 0 ${p}%, var(--ov-track) ${p}% 100%)`
+})
+const fmt = (sec: number) => {
+  const m = Math.floor(sec / 60)
+  return m < 60 ? `${m} ${t('minuteUnit', '分钟')}` : `${Math.floor(m / 60)} ${t('hourUnit', '小时')} ${m % 60}`
+}
+const todayText = computed(() => fmt(todaySeconds.value))
+const weekText = computed(() => {
+  const m = Math.floor(weekSeconds.value / 60)
+  return m >= 60 ? `${Math.floor(m / 60)}h${m % 60}m` : `${m}m`
+})
+const avgText = computed(() => {
+  const days = Object.values(daily.value).filter(d => (d.total || 0) > 0).length || 1
+  const total = Object.values(daily.value).reduce((s, d) => s + (d.total || 0), 0)
+  return fmt(total / days)
+})
+const restText = computed(() => `${Math.ceil(Math.max(0, dailyTarget.value * 60 - todaySeconds.value) / 60)} ${t('minuteUnit', '分钟')}`)
+
+/* ---------- 分组 ---------- */
+
+const currentGroup = computed(() => groups.value.find(g => g.id === activeGroup.value) || null)
+const activeGroupName = computed(() => currentGroup.value?.name
+  || (sourceFilter.value === 'weread' ? `${t('weread', '微信读书')} · ${t('cloudSuffix', '云端')}` : t('allBooks', '全部书籍')))
+
+const openCreateGroup = () => {
+  groupDialog.value = { mode: 'create', id: '', name: `${t('newGroup', '新建分组')} ${groups.value.length + 1}` }
+}
+const openRenameGroup = (g: GroupConfig) => {
+  groupDialog.value = { mode: 'rename', id: g.id, name: g.name }
+}
+
+const saveGroupDialog = async () => {
+  const d = groupDialog.value
+  if (!d) return
+  const name = d.name.trim()
+  if (!name) return
+  try {
+    if (d.mode === 'create') await bookshelfManager.createGroup(name)
+    else {
+      const g = groups.value.find(x => x.id === d.id)
+      if (g) await bookshelfManager.upsertGroup({ ...g, name })
+    }
+    groupDialog.value = null
+    await load()
+    showMessage(d.mode === 'create' ? `${t('created', '已创建')}「${name}」` : t('renamed', '已重命名'), 1500, 'info')
+  } catch (e) {
+    toastErr(t('createFailed', '创建失败'), e)
+  }
+}
+
+const removeGroup = async (g: GroupConfig) => {
+  try {
+    await bookshelfManager.deleteGroup(g.id)
+    if (activeGroup.value === g.id) activeGroup.value = ''
+    await load()
+    showMessage(`${t('deleted', '已删除')}「${g.name}」`, 1500, 'info')
+  } catch (e) {
+    toastErr(t('deleteFailed', '删除失败'), e)
+  }
+}
+
+const showGroupMenu = (g: GroupConfig, e: MouseEvent) => {
+  e.preventDefault?.()
+  try {
+    const menu = new Menu('ov-group-menu')
+    menu.addItem({ icon: 'iconEdit', label: t('rename', '重命名'), click: () => openRenameGroup(g) })
+    menu.addItem({ icon: 'iconTrashcan', label: t('deleteGroup', '删除分组'), click: () => removeGroup(g) })
+    menu.open({ x: e.clientX, y: e.clientY })
+  } catch (err) {
+    toastErr(t('menuFailed', '菜单打开失败'), err)
+  }
+}
+
+/* ---------- 过滤排序 ---------- */
+
+const allBooks = computed(() => (sourceFilter.value === 'weread' ? wereadBooks.value : books.value))
+const filterCount = computed(() => formatFilter.value.length + (rating.value ? 1 : 0))
+
+const toggleFormat = (value: BookFormat) => {
+  const i = formatFilter.value.indexOf(value)
+  if (i >= 0) formatFilter.value.splice(i, 1)
+  else formatFilter.value.push(value)
+}
+const resetFilter = () => {
+  formatFilter.value = []
+  rating.value = 0
+}
+
+const filtered = computed(() => {
+  const q = keyword.value.trim().toLowerCase()
+  const group = currentGroup.value
+  return allBooks.value.filter(b => {
+    if (group && !bookInGroup(b, group)) return false
+    if (statusFilter.value && b.status !== statusFilter.value) return false
+    if (formatFilter.value.length && !formatFilter.value.includes(b.format as BookFormat)) return false
+    if (rating.value && (b.rating || 0) < rating.value) return false
+    if (!q) return true
+    return [b.title, b.author, ...(b.tags || [])].join(' ').toLowerCase().includes(q)
+  })
+})
+
+const sorted = computed(() => {
+  const list = [...filtered.value]
+  const dir = reverse.value ? 1 : -1
+  list.sort((a, b) => {
+    switch (sortBy.value) {
+      case 'name': return dir * String(a.title || '').localeCompare(String(b.title || ''), 'zh')
+      case 'added': return dir * ((a.added || 0) - (b.added || 0))
+      case 'time': return dir * ((a.time || 0) - (b.time || 0))
+      case 'rating': return dir * ((a.rating || 0) - (b.rating || 0))
+      default: return dir * ((a.read || 0) - (b.read || 0))
+    }
+  })
+  return list
+})
+
+const sorts = computed<Array<{ value: SortKey; label: string }>>(() => [
+  { value: 'read', label: t('sortRecentRead', '最近阅读') },
+  { value: 'added', label: t('sortRecentAdd', '最近添加') },
+  { value: 'time', label: t('sortTime', '阅读时长') },
+  { value: 'rating', label: t('sortRating', '评分') },
+  { value: 'name', label: t('sortName', '书名') },
+])
+const sortLabel = computed(() => sorts.value.find(s => s.value === sortBy.value)?.label || '')
+
+const statusOptions = computed(() => {
+  const counts = stats.value.byStatus || {}
+  return [
+    { value: '' as const, label: t('all', '全部'), count: allBooks.value.length },
+    { value: 'reading' as const, label: t('reading', '在读'), count: counts.reading || 0 },
+    { value: 'unread' as const, label: t('unread', '未读'), count: counts.unread || 0 },
+    { value: 'finished' as const, label: t('finished', '读完'), count: counts.finished || 0 },
+  ]
+})
+
+const rowHeight = computed(() => {
+  const w = viewWidth.value
+  if (w >= 1360) return 360
+  if (w >= 1120) return 336
+  if (w >= 900) return 312
+  if (w >= 720) return 288
+  return 250
+})
+
+/* ---------- 视图 ---------- */
+
+const statusMap = computed(() => ({ unread: t('unread', '未读'), reading: t('reading', '在读'), finished: t('finished', '读完') }))
+const getCoverUrl = (book: Book | string) => bookshelfManager.getCoverUrl(book)
+const getProgress = (book: Book) => book.status === 'finished' ? '100%' : book.progress ? `${Math.round(book.progress)}%` : ''
+const listProps = computed(() => ({
+  items: sorted.value.map(b => ({ type: 'book' as const, data: b })),
+  mode: viewMode.value === 'grid' ? 'grid' : viewMode.value === 'list' ? 'list' : 'compact',
+  gridStyle: { gridTemplateColumns: 'repeat(auto-fill, minmax(112px, 1fr))' },
+  statusMap: statusMap.value,
+  getCoverUrl,
+  getGroupCoverUrls: () => [] as string[],
+  getProgress,
+  i18n: props.i18n,
+  dragEnabled: false,
+}))
+
+/* ---------- 焦点与选择 ---------- */
+
+const displayBook = computed(() => focused.value || sorted.value[0] || null)
+const currentIndex = computed(() => sorted.value.findIndex(b => b.url === focused.value?.url))
+const focusedCode = computed(() => String((currentIndex.value < 0 ? 0 : currentIndex.value) + 1).padStart(2, '0'))
+
+const step = (dir: number) => {
+  const list = sorted.value
+  if (!list.length) return
+  const idx = currentIndex.value < 0 ? 0 : currentIndex.value
+  focused.value = list[(idx + dir + list.length) % list.length]
+}
+
+const toggleBatch = () => {
+  batchOn.value = !batchOn.value
+  if (!batchOn.value) selected.value = []
+}
+
+const toggleSelect = (book: Book) => {
+  const i = selected.value.indexOf(book.url)
+  if (i >= 0) selected.value.splice(i, 1)
+  else selected.value.push(book.url)
+}
+
+const selectAll = () => { selected.value = sorted.value.map(b => b.url) }
+
+const onBookOpen = (book: Book, e?: MouseEvent) => {
+  if (batchOn.value || (e && (e.ctrlKey || e.metaKey || e.shiftKey))) {
+    toggleSelect(book)
+    return
+  }
+  openBook(book)
+}
+
+const onViewClick = (book: Book, e?: MouseEvent) => onBookOpen(book, e)
+
+const openBook = async (book: Book) => {
+  if (!book?.url) return
+  if (book.url.startsWith('weread://')) {
+    window.dispatchEvent(new CustomEvent('sireader:open-weread'))
+    return
+  }
+  let target = book
+  try {
+    const real = await bookshelfManager.getBook(book.url)
+    if (!real) {
+      showMessage(t('bookMissing', '这本书已不在书架里，刷新后再试'), 2200, 'error')
+      void load()
+      return
+    }
+    target = real
+  } catch { /* 查询失败时按原对象继续 */ }
+  emit('read', target)
+}
+
+const pickSort = (value: SortKey) => {
+  if (sortBy.value === value) reverse.value = !reverse.value
+  else { sortBy.value = value; reverse.value = false }
+}
+
+watch(sorted, list => {
+  if (!list.length) { focused.value = null; return }
+  if (!focused.value || !list.some(b => b.url === focused.value!.url)) focused.value = list[0]
+}, { immediate: true })
+
+/* ---------- 右键与批量 ---------- */
+
+let activeMenu: any = null
+
+const patchBook = async (book: Book, patch: any) => {
+  try {
+    await bookshelfManager.applyBookPatch(book.url, patch, false)
+    await load()
+  } catch (e) {
+    toastErr(t('updateFailed', '操作失败'), e)
+  }
+}
+
+const bulkPatch = async (patch: any) => {
+  const urls = [...selected.value]
+  if (!urls.length) return
+  let ok = 0
+  for (const url of urls) {
+    try {
+      await bookshelfManager.applyBookPatch(url, patch, false)
+      ok++
+    } catch { /* 跳过失败项 */ }
+  }
+  selected.value = []
+  await load()
+  if (ok) showMessage(`${t('updated', '已更新')} ${ok}`, 1500, 'info')
+}
+
+const onBulkGroup = (e: Event) => {
+  const el = e.target as HTMLSelectElement
+  if (!el.value) return
+  void bulkPatch({ groups: { add: [el.value] } })
+  el.value = ''
+}
+
+const removeBook = async (book: Book) => {
+  try {
+    await bookshelfManager.removeBook(book.url)
+    await load()
+    showMessage(t('deleted', '已删除'), 1500, 'info')
+  } catch (e) {
+    toastErr(t('deleteFailed', '删除失败'), e)
+  }
+}
+
+const bulkRemove = async () => {
+  const urls = [...selected.value]
+  if (!urls.length) return
+  try {
+    await bookshelfManager.removeBooks(urls)
+    selected.value = []
+    await load()
+    showMessage(`${t('deleted', '已删除')} ${urls.length}`, 1500, 'info')
+  } catch (e) {
+    toastErr(t('deleteFailed', '删除失败'), e)
+  }
+}
+
+const copyLink = async (book: Book) => {
+  try {
+    await navigator.clipboard.writeText(book.url)
+    showMessage(t('linkCopied', '链接已复制'), 1400, 'info')
+  } catch {
+    showMessage(t('copyFailed', '复制失败'), 1800, 'error')
+  }
+}
+
+const revealFile = (book: Book) => {
+  const path = String(book.path || '')
+  if (!path) return
+  window.open(`siyuan://api/file/reveal?path=${encodeURIComponent(path)}`, '_blank')
+}
+
+/** 右键：优先原组件菜单，否则本地菜单 */
+const showMenu = (book: Book, e: MouseEvent) => {
+  e.preventDefault?.()
+  const ev = new CustomEvent('sireader:open-book-menu', {
+    detail: { url: book.url, x: e.clientX, y: e.clientY },
+    cancelable: true,
+  })
+  window.dispatchEvent(ev)
+  if (!ev.defaultPrevented) buildLocalMenu(book, e)
+}
+
+const buildLocalMenu = (book: Book, e: MouseEvent) => {
+  try { activeMenu?.close?.() } catch { /* 忽略 */ }
+  try {
+    const menu = new Menu('ov-book-menu')
+    menu.addItem({ icon: 'iconRead', label: t('openRead', '打开阅读'), click: () => openBook(book) })
+    menu.addItem({ icon: 'iconInfo', label: t('detailTitle', '书籍详情'), click: () => openDetail(book) })
+    menu.addItem({ icon: 'iconCopy', label: t('copyLink', '复制链接'), click: () => copyLink(book) })
+    if (book.path) menu.addItem({ icon: 'iconFolder', label: t('revealLocation', '打开数据所在位置'), click: () => revealFile(book) })
+    menu.addItem({ icon: 'iconEdit', label: t('editTitle', '编辑书籍'), click: () => openEdit(book) })
+    menu.addItem({ icon: 'iconCheck', label: t('addToBatch', '加入批量选择'), click: () => { batchOn.value = true; toggleSelect(book) } })
+    menu.addSeparator()
+    menu.addItem({ icon: 'iconUncheck', label: t('markUnread', '标为未读'), click: () => patchBook(book, { status: 'unread', progress: 0 }) })
+    menu.addItem({ icon: 'iconEye', label: t('markReading', '标为在读'), click: () => patchBook(book, { status: 'reading' }) })
+    menu.addItem({ icon: 'iconCheck', label: t('markFinished', '标为读完'), click: () => patchBook(book, { status: 'finished' }) })
+    menu.addSeparator()
+    menu.addItem({
+      icon: 'iconStar',
+      label: t('ratingLabel', '评分'),
+      submenu: [
+        ...[5, 4, 3, 2, 1].map(n => ({ label: '★'.repeat(n), click: () => patchBook(book, { rating: n }) })),
+        { label: t('clearRating', '清除评分'), click: () => patchBook(book, { rating: 0 }) },
+      ],
+    })
+    if (groups.value.length) {
+      menu.addItem({
+        icon: 'iconFiles',
+        label: t('moveToGroup', '移动到分组'),
+        submenu: [
+          { label: t('removeFromGroup', '移出分组'), click: () => patchBook(book, { groups: { remove: book.groups || [] } }) },
+          { type: 'separator' },
+          ...groups.value.map(g => ({ icon: 'iconFolder', label: g.name, click: () => patchBook(book, { groups: { add: [g.id] } }) })),
+        ],
+      })
+    }
+    menu.addSeparator()
+    menu.addItem({ icon: 'iconTrashcan', label: t('removeFromShelf', '从书架删除'), click: () => removeBook(book) })
+    menu.open({ x: e.clientX, y: e.clientY })
+    activeMenu = menu
+  } catch (err) {
+    toastErr(t('menuFailed', '菜单打开失败'), err)
+  }
+}
+
+/* ---------- 展示 ---------- */
+
+const statusText = (status: string) => status === 'reading' ? t('reading', '在读') : status === 'finished' ? t('finished', '读完') : t('unread', '未读')
+const statusClass = (status: string) => status === 'reading' ? 'is-reading' : status === 'finished' ? 'is-done' : ''
+const authorOf = (book: Book) => {
+  const a = String(book.author || '').trim()
+  return a && !['未知作者', 'Unknown Author', '未知', '-'].includes(a) ? a : ''
+}
+const progressColor = (book: Book) => book.status === 'finished' ? 'var(--ov-ok)' : book.status === 'unread' ? '#d7dee9' : 'var(--b3-theme-primary)'
+
+const hueOf = (title = '') => {
+  let hash = 0
+  for (let i = 0; i < title.length; i++) hash = title.charCodeAt(i) + ((hash << 5) - hash)
+  return Math.abs(hash) % 360
+}
+const coverGradient = (book: Book) => {
+  const hue = hueOf(book.title)
+  return `linear-gradient(150deg, hsl(${hue} 44% 60%), hsl(${hue} 38% 44%) 55%, hsl(${hue} 42% 29%))`
+}
+const coverSrc = (book: Book) => bookshelfManager.getCoverUrl(book) || ''
+
+const fmtMin = (sec: number) => {
+  const m = Math.floor((sec || 0) / 60)
+  return m >= 60 ? `${Math.floor(m / 60)} ${t('hourUnit', '小时')} ${m % 60}` : `${m} ${t('minuteUnit', '分钟')}`
+}
+const sizeText = (bytes: number) => {
+  if (!bytes) return '-'
+  const mb = bytes / 1048576
+  return mb >= 1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB'
+}
+const dateText = (ts: number) => {
+  if (!ts) return '-'
+  const d = new Date(ts)
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+const openDetail = (book: Book | null) => {
+  if (!book) return
+  detailBook.value = book
+  sheet.value = 'detail'
+}
+
+const openEdit = (book: Book | null) => {
+  if (!book) return
+  editBook.value = book
+  editForm.value = {
+    title: book.title || '',
+    author: book.author || '',
+    cover: book.cover || '',
+    tags: (book.tags || []).join(', '),
+    groups: [...(book.groups || [])],
+    rating: book.rating || 0,
+    status: (book.status as 'unread' | 'reading' | 'finished') || 'unread',
+  }
+  sheet.value = 'edit'
+}
+
+const toggleEditGroup = (id: string) => {
+  const i = editForm.value.groups.indexOf(id)
+  if (i >= 0) editForm.value.groups.splice(i, 1)
+  else editForm.value.groups.push(id)
+}
+
+const saveEdit = async () => {
+  if (!editBook.value || saving.value) return
+  saving.value = true
+  try {
+    await bookshelfManager.updateBookInfo(editBook.value.url, {
+      title: editForm.value.title.trim() || editBook.value.title,
+      author: editForm.value.author.trim(),
+      cover: editForm.value.cover.trim(),
+      tags: editForm.value.tags,
+      rating: editForm.value.rating,
+      status: editForm.value.status,
+      groups: [...editForm.value.groups],
+    })
+    sheet.value = null
+    await load()
+    showMessage(t('saved', '已保存'), 1400, 'info')
+  } catch (e) {
+    toastErr(t('saveFailed', '保存失败'), e)
+  } finally {
+    saving.value = false
+  }
+}
+
+const setTarget = async (minutes: number) => {
+  dailyTarget.value = minutes
+  await bookshelfManager.saveSetting('overview_daily_target', minutes)
+}
+
+const onImported = async () => {
+  panelOpen.value = false
+  await load()
+}
+
+const onDrop = async (e: DragEvent) => {
+  dragging.value = false
+  const files = Array.from(e.dataTransfer?.files || []).filter(f => /\.(epub|pdf|mobi|azw3|azw|fb2|cbz|txt)$/i.test(f.name))
+  if (!files.length) return
+  let ok = 0
+  for (const f of files) {
+    try {
+      await bookshelfManager.addLocalBook(f)
+      ok++
+    } catch (err) {
+      console.warn('[overview] drop import failed', f.name, err)
+    }
+  }
+  await load()
+  if (ok) showMessage(`${t('imported', '已导入')} ${ok}`, 1600, 'info')
+}
+
+/* ---------- 生命周期 ---------- */
+
+let timer = 0
+let observer: ResizeObserver | null = null
+const scheduleReload = () => {
+  window.clearTimeout(timer)
+  timer = window.setTimeout(() => void load(), 300)
+}
+
+onMounted(() => {
+  void load()
+  if (rootRef.value) {
+    viewWidth.value = rootRef.value.clientWidth
+    observer = new ResizeObserver(() => {
+      if (rootRef.value) viewWidth.value = rootRef.value.clientWidth
+    })
+    observer.observe(rootRef.value)
+  }
+  window.addEventListener('sireader:bookshelf-updated', scheduleReload)
+  window.addEventListener('sireader:storage-changed', scheduleReload)
+  window.addEventListener('sireader:marks-updated', scheduleReload)
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(timer)
+  observer?.disconnect()
+  observer = null
+  window.removeEventListener('sireader:bookshelf-updated', scheduleReload)
+  window.removeEventListener('sireader:storage-changed', scheduleReload)
+  window.removeEventListener('sireader:marks-updated', scheduleReload)
+})
+</script>
+
+<style scoped>
+.ov-root {
+  --ov-ok: #2aa775;
+  --ov-track: var(--b3-theme-surface-lighter, #eef1f5);
+  position: relative; display: flex; flex-direction: column; align-items: stretch;
+  height: 100%; width: 100%; min-height: 0; background: var(--b3-theme-background);
+}
+
+.ov-top { height: 52px; flex: 0 0 auto; width: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 9px; padding: 0 16px; border-bottom: 1px solid var(--b3-border-color); }
+.ov-brand { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; }
+.ov-logo { width: 17px; height: 17px; color: var(--b3-theme-primary); }
+.ov-brand b { font-size: 12.5px; font-weight: 700; color: var(--b3-theme-on-background); letter-spacing: .2px; }
+.ov-month { font-size: 10.5px; color: var(--b3-theme-on-surface-variant); white-space: nowrap; }
+
+.ov-source { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 7px; background: var(--b3-theme-surface); flex: 0 0 auto; }
+.ov-source button { display: flex; align-items: center; gap: 5px; border: 0; background: transparent; cursor: pointer; font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); padding: 3px 9px; border-radius: 4px; white-space: nowrap; }
+.ov-source button em { font-style: normal; font-size: 9px; opacity: .75; font-variant-numeric: tabular-nums; }
+.ov-source button.on { background: var(--b3-theme-background); color: var(--b3-theme-on-background); font-weight: 700; box-shadow: 0 1px 2px rgba(16, 24, 40, .09); }
+.ov-source button.on em { color: var(--b3-theme-primary); opacity: 1; }
+.ov-source button:disabled { opacity: .45; cursor: default; }
+
+.ov-sp { flex: 1; }
+
+.ov-search { flex: 0 1 240px; min-width: 110px; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 7px; background: var(--ov-track); color: var(--b3-theme-on-surface-variant); }
+.ov-search svg { width: 13px; height: 13px; flex: 0 0 auto; }
+.ov-search input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 12.5px; color: var(--b3-theme-on-background); outline: none; }
+.ov-search input::placeholder { color: var(--b3-theme-on-surface-variant); opacity: .8; }
+.ov-clear { border: 0; background: transparent; padding: 0; cursor: pointer; color: inherit; display: grid; place-items: center; }
+.ov-clear svg { width: 11px; height: 11px; }
+
+.ov-root button svg { width: 13px; height: 13px; flex: 0 0 auto; }
+
+.ov-iconbtn { width: 27px; height: 27px; flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--b3-theme-on-surface-variant); cursor: pointer; }
+.ov-iconbtn:hover { background: var(--b3-list-hover); color: var(--b3-theme-primary); }
+
+.ov-batch-btn { height: 27px; padding: 0 10px; border-radius: 7px; cursor: pointer; flex: 0 0 auto; border: 1px solid var(--b3-border-color); background: var(--b3-theme-background); font: inherit; font-size: 12.5px; color: var(--b3-theme-on-surface-variant); display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ov-batch-btn:hover { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
+.ov-batch-btn.on { border-color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); color: var(--b3-theme-primary); font-weight: 600; }
+
+.ov-import { height: 27px; padding: 0 11px; border: 0; border-radius: 7px; cursor: pointer; flex: 0 0 auto; background: var(--b3-theme-primary); color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+.ov-toolbar { height: 42px; flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid var(--b3-border-color); overflow: hidden; }
+.ov-seg { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 7px; background: var(--b3-theme-surface); flex: 0 0 auto; }
+.ov-seg button { display: flex; align-items: center; gap: 5px; border: 0; background: transparent; font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); padding: 3px 9px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.ov-seg button em { font-style: normal; font-size: 9px; opacity: .75; font-variant-numeric: tabular-nums; }
+.ov-seg button.on { background: var(--b3-theme-background); color: var(--b3-theme-on-background); font-weight: 700; box-shadow: 0 1px 2px rgba(16, 24, 40, .09); }
+.ov-seg button.on em { color: var(--b3-theme-primary); opacity: 1; }
+
+.ov-sorts { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; }
+.ov-sort { display: flex; align-items: center; gap: 3px; height: 22px; padding: 0 7px; border: 0; border-radius: 4px; background: transparent; font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); cursor: pointer; white-space: nowrap; }
+.ov-sort:hover { background: var(--b3-list-hover); }
+.ov-sort.on { color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); font-weight: 600; }
+.ov-sort-arrow { width: 9px; height: 9px; }
+
+.ov-chip { height: 24px; padding: 0 8px; border-radius: 7px; border: 1px solid var(--b3-border-color); background: var(--b3-theme-background); font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); display: flex; align-items: center; gap: 4px; white-space: nowrap; cursor: pointer; flex: 0 0 auto; }
+.ov-chip svg { width: 12px; height: 12px; }
+.ov-chip:hover { color: var(--b3-theme-primary); }
+.ov-chip.on { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); font-weight: 600; }
+.ov-dot { min-width: 13px; height: 13px; border-radius: 7px; background: var(--b3-theme-primary); color: #fff; font-size: 9px; font-weight: 700; display: grid; place-items: center; padding: 0 3px; }
+
+.ov-views { display: flex; align-items: center; gap: 1px; padding: 2px; border-radius: 7px; background: var(--b3-theme-surface); flex: 0 0 auto; }
+.ov-view { width: 24px; height: 22px; border: 0; border-radius: 4px; background: transparent; display: grid; place-items: center; color: var(--b3-theme-on-surface-variant); cursor: pointer; }
+.ov-view svg { width: 14px; height: 14px; }
+.ov-view:hover { color: var(--b3-theme-on-background); }
+.ov-view.on { background: var(--b3-theme-background); color: var(--b3-theme-primary); box-shadow: 0 1px 2px rgba(16, 24, 40, .1); }
+
+.ov-bulk { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 5px 16px; border-bottom: 1px solid var(--b3-border-color); background: var(--b3-theme-primary-lightest); flex-wrap: wrap; }
+.ov-bulk b { font-size: 10.5px; font-weight: 700; color: var(--b3-theme-primary); margin-right: 4px; }
+.ov-bulk-btn { height: 22px; padding: 0 8px; border-radius: 4px; cursor: pointer; border: 1px solid var(--b3-border-color); background: var(--b3-theme-background); font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); white-space: nowrap; }
+.ov-bulk-btn:hover { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
+.ov-bulk-btn.is-danger:hover { border-color: #d23f31; color: #d23f31; }
+.ov-sep-line { width: 1px; height: 14px; background: var(--b3-border-color); margin: 0 2px; }
+.ov-bulk-select { height: 22px; border-radius: 4px; border: 1px solid var(--b3-border-color); background: var(--b3-theme-background); font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); padding: 0 4px; }
+
+.ov-groups { height: 38px; flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 0 16px; border-bottom: 1px solid var(--b3-border-color); overflow-x: auto; overflow-y: hidden; }
+.ov-groups::-webkit-scrollbar { height: 5px; }
+.ov-groups::-webkit-scrollbar-thumb { background: var(--b3-border-color); border-radius: 4px; }
+.ov-groups-label { font-size: 9px; color: var(--b3-theme-on-surface-variant); flex: 0 0 auto; }
+.ov-gchip { flex: 0 0 auto; height: 24px; padding: 0 9px; border-radius: 4px; cursor: pointer; border: 1px solid var(--b3-border-color); background: var(--b3-theme-background); font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ov-gchip svg { width: 11px; height: 11px; opacity: .8; }
+.ov-gchip em { font-style: normal; font-size: 9px; opacity: .7; font-variant-numeric: tabular-nums; }
+.ov-gchip:hover { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
+.ov-gchip.on { border-color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); color: var(--b3-theme-primary); font-weight: 600; }
+.ov-gchip.is-smart { border-style: dashed; }
+.ov-gadd { flex: 0 0 auto; height: 24px; padding: 0 9px; border-radius: 4px; cursor: pointer; border: 1px dashed var(--b3-border-color); background: transparent; font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ov-gadd svg { width: 11px; height: 11px; }
+.ov-gadd:hover { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
+
+.ov-wall-wrap { flex: 1; min-height: 120px; padding: 0 16px; overflow: hidden; display: flex; flex-direction: column; }
+.ov-wall-wrap.is-drag { outline: 2px dashed var(--b3-theme-primary); outline-offset: -6px; border-radius: 7px; }
+.ov-wall-wrap.is-scroll { overflow-y: auto; overflow-x: hidden; }
+.ov-wall-wrap::-webkit-scrollbar { width: 6px; }
+.ov-wall-wrap::-webkit-scrollbar-thumb { background: var(--b3-border-color); border-radius: 4px; }
+.ov-wall-wrap :deep(.bs-view) { height: 100%; }
+.ov-wall-wrap :deep(.bs-list) { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 2px 22px; align-content: start; }
+.ov-wall-wrap :deep(.bs-list .b3-list-item) { margin: 0; }
+.ov-wall-head { flex: 0 0 auto; height: 24px; display: flex; align-items: center; gap: 8px; color: var(--b3-theme-on-surface-variant); font-size: 10.5px; }
+.ov-wall-head b { font-size: 10.5px; color: var(--b3-theme-on-background); font-weight: 700; }
+.ov-hint { font-size: 9px; color: var(--b3-theme-primary); }
+
+.ov-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; color: var(--b3-theme-on-surface-variant); font-size: 12.5px; }
+
+.ov-bottom { flex: 0 0 auto; display: flex; gap: 8px; margin: 0 12px 8px; }
+.ov-card { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--b3-border-color); border-radius: 10px; background: var(--b3-theme-surface); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); min-width: 0; }
+.ov-now { position: relative; flex: 1 1 44%; }
+.ov-cover { width: 32px; height: 46px; border-radius: 4px; overflow: hidden; flex: 0 0 auto; box-shadow: 0 3px 8px -3px rgba(16, 24, 40, .5); }
+.ov-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ov-now-info { min-width: 0; flex: 1; }
+.ov-k { font-size: 9px; color: var(--b3-theme-on-surface-variant); }
+.ov-now-title { margin-top: 1px; font-size: 12.5px; font-weight: 700; color: var(--b3-theme-on-background); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-now-sub { margin-top: 3px; display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); white-space: nowrap; overflow: hidden; }
+.ov-tag { height: 14px; padding: 0 4px; border-radius: 4px; background: var(--b3-theme-background); border: 1px solid var(--b3-border-color); font-size: 9px; line-height: 12px; font-weight: 600; }
+.ov-tag.is-reading { border-color: transparent; background: var(--b3-theme-primary-lightest); color: var(--b3-theme-primary); }
+.ov-tag.is-done { border-color: transparent; background: rgba(42, 167, 117, .12); color: var(--ov-ok); }
+.ov-now-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.ov-now-bar { position: absolute; left: 44px; right: 12px; bottom: 4px; height: 2px; border-radius: 4px; overflow: hidden; background: var(--ov-track); }
+.ov-now-bar span { display: block; height: 100%; border-radius: 4px; }
+
+.ov-goal { flex: 1 1 56%; gap: 14px; }
+.ov-goal-left { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+.ov-ring { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; flex: 0 0 auto; }
+.ov-ring-inner { width: 40px; height: 40px; border-radius: 50%; background: var(--b3-theme-surface); display: grid; place-items: center; }
+.ov-ring-inner b { font-size: 12.5px; font-weight: 700; color: var(--b3-theme-on-background); font-variant-numeric: tabular-nums; }
+.ov-ring-inner b em { font-style: normal; font-size: 9px; color: var(--b3-theme-on-surface-variant); margin-left: 1px; }
+.ov-goal-text { min-width: 0; }
+.ov-goal-value { margin-top: 1px; font-size: 12.5px; font-weight: 700; color: var(--b3-theme-on-background); white-space: nowrap; }
+.ov-goal-sub { margin-top: 2px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); white-space: nowrap; }
+.ov-ok { color: var(--ov-ok); font-weight: 600; }
+.ov-sep { opacity: .5; margin: 0 2px; }
+
+.ov-goal-right { flex: 1; min-width: 0; }
+.ov-bar-track { height: 8px; border-radius: 4px; background: var(--ov-track); overflow: hidden; }
+.ov-bar-track span { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, #7ea8f8, var(--b3-theme-primary)); transition: width .3s ease; }
+.ov-goal-meta { display: flex; gap: 10px; margin-top: 5px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); white-space: nowrap; }
+.ov-targets { display: flex; gap: 4px; margin-top: 6px; }
+.ov-target { height: 20px; padding: 0 7px; border-radius: 4px; cursor: pointer; border: 1px solid var(--b3-border-color); background: var(--b3-theme-background); font: inherit; font-size: 9px; color: var(--b3-theme-on-surface-variant); }
+.ov-target.on { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); font-weight: 600; }
+.ov-target--note { margin-left: auto; border-style: dashed; }
+
+.ov-primary { height: 27px; padding: 0 11px; border: 0; border-radius: 7px; cursor: pointer; background: var(--b3-theme-primary); color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ov-primary svg { width: 11px; height: 11px; }
+.ov-ghost { height: 27px; padding: 0 12px; border-radius: 7px; cursor: pointer; border: 1px solid var(--b3-border-color); background: var(--b3-theme-background); font: inherit; font-size: 12.5px; color: var(--b3-theme-on-surface-variant); }
+.ov-pager { display: flex; align-items: center; gap: 2px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); }
+.ov-pager button { width: 26px; height: 26px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; display: grid; place-items: center; }
+.ov-pager button svg { width: 14px; height: 14px; }
+.ov-pager button:hover { background: var(--b3-list-hover); }
+.ov-pager b { color: var(--b3-theme-on-background); font-weight: 700; }
+
+.ov-detail { display: flex; gap: 12px; align-items: flex-start; }
+.ov-detail-cover { width: 62px; height: 86px; border-radius: 4px; overflow: hidden; flex: 0 0 auto; box-shadow: 0 4px 12px -6px rgba(16, 24, 40, .55); }
+.ov-detail-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ov-detail-meta { min-width: 0; flex: 1; }
+.ov-detail-title { font-size: 12.5px; font-weight: 700; line-height: 1.4; color: var(--b3-theme-on-background); }
+.ov-detail-author { margin-top: 3px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); }
+.ov-detail-tags { margin-top: 6px; display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); }
+.ov-detail-rows { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--b3-border-color); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 12px; }
+.ov-detail-rows > div { display: flex; justify-content: space-between; gap: 8px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); }
+.ov-detail-rows b { color: var(--b3-theme-on-background); font-weight: 600; }
+
+.ov-edit-head { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
+.ov-edit-cover { width: 68px; height: 96px; border-radius: 4px; overflow: hidden; flex: 0 0 auto; box-shadow: 0 4px 12px -6px rgba(16, 24, 40, .55); }
+.ov-edit-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ov-edit-meta { min-width: 0; flex: 1; }
+
+.ov-input { flex: 1; min-width: 0; }
+.ov-frow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.ov-frow:first-child { margin-top: 0; }
+.ov-lb { width: 52px; flex: 0 0 auto; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); }
+.ov-chips { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.ov-tagbtn { height: 24px; padding: 0 9px; border-radius: 4px; cursor: pointer; border: 1px solid var(--b3-border-color); background: var(--b3-theme-background); font: inherit; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); display: flex; align-items: center; gap: 4px; }
+.ov-tagbtn em { font-style: normal; font-size: 9px; opacity: .7; }
+.ov-tagbtn.on { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); font-weight: 600; }
+.ov-muted { font-size: 10.5px; color: var(--b3-theme-on-surface-variant); }
+</style>

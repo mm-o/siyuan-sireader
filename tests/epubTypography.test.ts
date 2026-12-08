@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test } from 'vitest'
-import { getEpubTypographyCSS } from '../src/core/epub/typography'
+import { getEpubTypographyCSS } from '../src/epub/helpers'
 
 const settings = (text = {}, paragraph = {}) => ({
   textSettings: { fontSize: 20, letterSpacing: 0.1, ...text },

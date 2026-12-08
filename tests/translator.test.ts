@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { translateAzure, translateMyMemory, translateTransmart, translateVolcengine, translateWechat, translateYoudao } from '@/services/translator'
+import { translateAzure, translateMyMemory, translateTransmart, translateVolcengine, translateWechat, translateYoudao } from '@/utils/translator'
 
 const forwardProxy = vi.hoisted(() => vi.fn())
 vi.mock('@/api', () => ({ forwardProxy }))

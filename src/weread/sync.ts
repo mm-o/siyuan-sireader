@@ -1,7 +1,7 @@
 import * as api from '@/api'
 import { DEFAULT_WEREAD_EXPORT_TEMPLATE, type ReaderSettings } from '@/composables/useSetting'
-import { ensureNoteDocument } from '@/utils/noteInsert'
-import { imageSrcToMarkdown } from '@/utils/copy'
+import { ensureNoteDocument } from '@/marks/noteInsert'
+import { imageSrcToMarkdown } from '@/marks/copy'
 import { callWereadAgentDirect, getWereadChapterReadUrl, getWereadReadUrl, wereadBookIdOf } from './agent'
 
 const BLOCK_ATTR = 'custom-sireader-weread-sync'

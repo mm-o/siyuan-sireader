@@ -1,5 +1,5 @@
-import type { HttpBook, HttpSourceConfig, HttpSourceExtension, HttpSourceHelpers, HttpSourceManager } from '@/utils/HttpSources'
-import type { OnlineBookImportInfo } from '@/composables/useBookImport'
+import type { HttpBook, HttpSourceConfig, HttpSourceExtension, HttpSourceHelpers, HttpSourceManager } from '@/online/HttpSources'
+import type { OnlineBookImportInfo } from '@/bookshelf/useBookImport'
 import { forwardProxy } from '@/api'
 
 const GATEWAY_URL = 'https://i.weread.qq.com/api/agent/gateway'

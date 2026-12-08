@@ -3,11 +3,11 @@ import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
 import type { ReaderSettings, FontFileInfo } from '@/composables/useSetting'
 import { DEFAULT_NAV_ITEMS, isDocAssetExcluded, LINK_FORMAT_PRESETS, NOTE_MODE_LABELS, NOTE_MODE_OPTIONS, NOTE_TARGET_OPTIONS, PRESET_THEMES, SectionTitle, SettingItem, SettingRows, SettingSection, UI_CONFIG, getLicenseMedia, settingSectionIcon, useSetting, useConfirm, useDocSearch, useNotebooks, useTTSSettings } from '@/composables/useSetting'
-import { bookshelfManager } from '@/core/bookshelf'
+import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { offlineDictManager, onlineDictManager } from '@/utils/dictionary'
 import { usePlugin } from '@/main'
 import { useLicense } from '@/core/license'
-import { translators } from '@/services/translator'
+import { translators } from '@/utils/translator'
 import { exportDiagnostics } from '@/core/diagnostics'
 
 const props = defineProps<{modelValue:ReaderSettings;i18n:any;onSave:()=>Promise<void>}>()
@@ -302,7 +302,7 @@ const runtimeChecking = ref(false)
 const checkRuntime = async () => {
   runtimeChecking.value = true
   try {
-    const { SHERPA_FILES, runtimeStatus } = await import('@/services/runtimeAssets')
+    const { SHERPA_FILES, runtimeStatus } = await import('@/utils/runtimeAssets')
     const tts = await runtimeStatus('sherpa-onnx', SHERPA_FILES)
     runtimeState.value = { tts }
   } finally { runtimeChecking.value = false }

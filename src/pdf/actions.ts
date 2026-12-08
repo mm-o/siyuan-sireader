@@ -1,6 +1,6 @@
 import { LicenseManager } from '@/core/license'
 import pluginInfo from '@/../plugin.json'
-import { inlineLinkText, sendMarkToDoc } from '@/utils/copy'
+import { inlineLinkText, sendMarkToDoc } from '@/marks/copy'
 import type { InitOptions, ThemeConfig } from '@embedpdf/viewer'
 
 const PDF_PLUGIN_DIR = `/plugins/${pluginInfo.name}/embedpdf`

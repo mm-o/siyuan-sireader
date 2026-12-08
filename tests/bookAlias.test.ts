@@ -5,7 +5,7 @@ import {
   vi,
 } from 'vitest'
 
-import { isSameOpenedTab, matchLegacyBook } from '@/core/bookshelf'
+import { isSameOpenedTab, matchLegacyBook } from '@/bookshelf/bookshelf'
 
 vi.mock('@/main', () => ({ usePlugin: vi.fn() }))
 vi.mock('@/api', () => ({

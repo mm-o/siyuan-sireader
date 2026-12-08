@@ -25,12 +25,12 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Menu, showMessage } from 'siyuan'
 import DockShell from './ui/DockShell.vue'
-import { useReaderState } from '@/core/epub/state'
-import { getTocChapterText } from '@/core/epub/chapterText'
-import { exportBookLink } from '@/utils/copy'
-import { bookshelfManager } from '@/core/bookshelf'
+import { useReaderState } from '@/epub/helpers'
+import { getTocChapterText } from '@/epub/helpers'
+import { exportBookLink } from '@/marks/copy'
+import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { pdfPageFromCfi } from '@/utils/jump'
-import type { TOCItem } from '@/core/epub/types'
+import type { TOCItem } from '@/epub/types'
 
 const props = withDefaults(defineProps<{ mode?: 'toc'; i18n?: any; context?: any }>(), {
   mode: 'toc',

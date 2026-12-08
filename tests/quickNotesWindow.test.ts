@@ -4,8 +4,8 @@ import { JSDOM } from 'jsdom'
 const state = vi.hoisted(() => ({ value: null as any, url: '', getBook: vi.fn(), updateBook: vi.fn(), search: vi.fn(), destroyEditor: vi.fn(), items: [] as any[] }))
 vi.mock('vue', () => { throw new Error('Native quick notes must not load Vue') })
 vi.mock('@/core/storage', () => ({ cloneStorageValue: structuredClone, loadData: async () => state.value, saveData: async (_key: string, value: unknown) => { state.value = structuredClone(value) } }))
-vi.mock('@/core/epub/state', () => ({ getActiveBookUrl: () => state.url }))
-vi.mock('@/core/bookshelf', () => ({ bookshelfManager: { getBook: state.getBook, updateBook: state.updateBook } }))
+vi.mock('@/epub/helpers', () => ({ getActiveBookUrl: () => state.url }))
+vi.mock('@/bookshelf/bookshelf', () => ({ bookshelfManager: { getBook: state.getBook, updateBook: state.updateBook } }))
 vi.mock('@/api', () => ({ createDocInfo: (doc: any) => doc, searchDocs: state.search }))
 vi.mock('siyuan', () => ({
   showMessage: vi.fn(), openTab: vi.fn(),
@@ -35,14 +35,14 @@ beforeEach(() => {
 })
 afterEach(() => { disposers.splice(0).forEach(fn => fn()); vi.unstubAllGlobals() })
 const panel = async (onChange?: (value: any) => void) => {
-  const { createQuickNotesPanel } = await import('@/utils/quickNotesWindow')
+  const { createQuickNotesPanel } = await import('@/marks/quickNotesWindow')
   const host = document.createElement('div'); document.body.append(host)
   const notes = createQuickNotesPanel(host, plugin, { onChange }); disposers.push(notes.destroy)
   await notes.ready
   return { host, notes }
 }
 const popup = async () => {
-  const { createQuickNotesWindow } = await import('@/utils/quickNotesWindow')
+  const { createQuickNotesWindow } = await import('@/marks/quickNotesWindow')
   const notes = createQuickNotesWindow(plugin); disposers.push(notes.destroy); notes.open(); await settle()
   return notes
 }
@@ -119,7 +119,7 @@ it('handles search Escape first and scopes window Escape to the dialog', async (
 it('refreshes current book bindings, ignores stale book results and clears on reader close', async () => {
   let resolve!: (value: any) => void
   state.url = 'a'; state.getBook.mockImplementationOnce(() => new Promise(done => { resolve = done }))
-  const { createQuickNotesPanel } = await import('@/utils/quickNotesWindow')
+  const { createQuickNotesPanel } = await import('@/marks/quickNotesWindow')
   const host = document.createElement('div'), notes = createQuickNotesPanel(host, plugin); disposers.push(notes.destroy)
   state.url = 'b'; window.dispatchEvent(new Event('sireader:reader-state')); await settle()
   resolve({ url: 'a', title: 'Old book', bindDocId: 'old' }); await notes.ready
@@ -143,9 +143,9 @@ it('binds from a note row and unlinks through the document context menu', async 
 })
 
 it('synchronizes sidebar changes to an already open floating window', async () => {
-  const { createQuickNotesWindow } = await import('@/utils/quickNotesWindow'), notes = createQuickNotesWindow(plugin)
+  const { createQuickNotesWindow } = await import('@/marks/quickNotesWindow'), notes = createQuickNotesWindow(plugin)
   disposers.push(notes.destroy); notes.open(); await settle()
-  const data = await import('@/core/quickNotes')
+  const data = await import('@/marks/quickNotes')
   await data.updateQuickNotes(current => ({ ...current, documents: [...current.documents, { ...doc, id: 'external', name: 'External' }] }))
   expect(document.querySelector('[data-doc="external"]')).not.toBeNull()
 })

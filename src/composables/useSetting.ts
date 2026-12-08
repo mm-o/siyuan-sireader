@@ -4,10 +4,10 @@ import { showMessage, fetchSyncPost } from 'siyuan'
 import type { Plugin } from 'siyuan'
 import { createDocInfo, readDir, searchDocs as apiSearchDocs } from '@/api'
 export { createDocInfo } from '@/api'
-import { bookshelfManager } from '@/core/bookshelf'
+import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { normalizeSiyuanCloudUrl, removeManagedFileTransactionally, writeManagedFile, diffLeaves } from '@/core/storage'
-import { OFFICIAL_TTS_MODELS_URL, OfflineTTSManager } from '@/services/OfflineTTS'
-import type { OfflineTTSModelManifest } from '@/services/offlineTTSModels'
+import { OFFICIAL_TTS_MODELS_URL, OfflineTTSManager } from '@/tts/OfflineTTS'
+import type { OfflineTTSModelManifest } from '@/tts/offlineTTSModels'
 
 export type PageTurnStyle = 'push' | 'slide' | 'curl'
 export type ViewMode = 'single' | 'double' | 'scroll'
@@ -47,7 +47,7 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     if (confirmingRemoval.value !== model.id) return confirmingRemoval.value = model.id
     const removed = await runOffline(`remove:${model.id}`, async () => {
       if (settings.value.tts?.voice?.startsWith(`offline:${model.id}`)) {
-        const { getTTSController } = await import('@/services/TTSPlayer')
+        const { getTTSController } = await import('@/tts/TTSPlayer')
         getTTSController().destroy(); settings.value.tts.voice = 'zh-CN-XiaoxiaoNeural'; await save()
       }
       await offlineTTS.remove(model.id)
@@ -59,7 +59,7 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     loading.value = true
     try {
       await loadOffline()
-      const { loadOnlineVoices, loadLocalVoices } = await import('@/services/TTSEngine')
+      const { loadOnlineVoices, loadLocalVoices } = await import('@/tts/TTSEngine')
       const [local, online] = await Promise.allSettled([loadLocalVoices(), loadOnlineVoices()])
       voices.value = [...(local.status === 'fulfilled' ? local.value : []), ...(online.status === 'fulfilled' ? online.value : [])]
       if (!voices.value.length) showMessage(i18n.loadVoicesFailed || '加载失败', 3000, 'error')

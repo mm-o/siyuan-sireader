@@ -4,13 +4,13 @@ vi.mock('siyuan', () => ({ showMessage: vi.fn() }), { virtual: true })
 vi.mock('foliate-js/tts.js', () => ({ TTS: class { start() { return '' } } }), { virtual: true })
 vi.mock('foliate-js/text-walker.js', () => ({ textWalker: {} }), { virtual: true })
 vi.mock('foliate-js/overlayer.js', () => ({ Overlayer: { highlight: vi.fn() } }), { virtual: true })
-vi.mock('@/services/TTSEngine', () => ({
+vi.mock('@/tts/TTSEngine', () => ({
   EdgeTTSCore: class { setVoice() {} close() {} toSSMLStream = vi.fn(async () => new Uint8Array([1, 2, 3])) },
   loadLocalVoices: vi.fn(async () => []),
   toArrayBuffer: vi.fn(() => new ArrayBuffer(4)),
 }), { virtual: true })
-vi.mock('@/services/TTSExtractor', () => ({ ttsNodeFilter: {} }), { virtual: true })
-vi.mock('@/services/OfflineTTS', () => ({
+vi.mock('@/epub/helpers', () => ({ ttsNodeFilter: {} }), { virtual: true })
+vi.mock('@/tts/OfflineTTS', () => ({
   OfflineTTSManager: class { getManifest = vi.fn(async (id: string) => ({ id, name: '测试语音', kind: 'piper-vits', model: 'model.onnx', tokens: 'tokens.txt', installed: true })) },
   initializeOfflineTTS: vi.fn(async () => {}),
   synthesizeOfflineTTS: vi.fn(async () => ({ samples: new Float32Array([0.1, 0.2]), sampleRate: 22050 })),
@@ -48,7 +48,7 @@ describe('TTS reader progression', () => {
     }
     const view = { renderer: {}, tts, initTTS: vi.fn(async () => {}), next: vi.fn(async () => {}) }
     const spoken: string[] = []
-    const { EdgeTTSPlayer } = await import('@/services/TTSPlayer')
+    const { EdgeTTSPlayer } = await import('@/tts/TTSPlayer')
     const player = new EdgeTTSPlayer(view, { voice: 'en-US-test', autoTurnPage: false, highlightText: false, onBlock: (text: string) => spoken.push(text) })
 
     await player.play()
@@ -82,7 +82,7 @@ describe('TTS reader progression', () => {
       initTTS: vi.fn(async () => {}),
       next: vi.fn(async () => {}),
     }
-    const { EdgeTTSPlayer } = await import('@/services/TTSPlayer')
+    const { EdgeTTSPlayer } = await import('@/tts/TTSPlayer')
     const player = new EdgeTTSPlayer(view, { voice: 'offline:zh-CN-xiao-ya', autoTurnPage: false, highlightText: true })
 
     await player.play()

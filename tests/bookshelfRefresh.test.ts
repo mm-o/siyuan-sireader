@@ -5,7 +5,7 @@ import { expect, test, vi } from 'vitest'
 test('refresh bursts share one read, but changes during a read trigger a trailing read', async () => {
   vi.useFakeTimers()
   try {
-    const source = readFileSync('src/components/Bookshelf.vue', 'utf8')
+    const source = readFileSync('src/bookshelf/Bookshelf.vue', 'utf8')
     const body = source.slice(source.indexOf('let refreshTask:'), source.indexOf('const refresh ='))
     const script = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
     let release!: () => void

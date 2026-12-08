@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import type { Plugin } from 'siyuan'
-import { bookshelfManager } from '@/core/bookshelf'
+import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { resolveLocalDate, splitFocusByLocalDate } from '@/utils/pluginBridge'
 
 const emptyStats = () => ({ readingTime: 0, sessionStart: 0, currentBook: '', lastSaved: 0, focused: false })

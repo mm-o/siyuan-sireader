@@ -11,23 +11,23 @@ import { useSetting, settingsManager, parseBookLink, DEFAULT_NAV_ITEMS, isDocAss
 import { useStats } from '@/composables/useStats'
 import { READER_ICON_ID } from '@/utils/icon'
 import { isMobile } from '@/utils/mobile'
-import { useReaderState } from '@/core/epub/state'
+import { useReaderState } from '@/epub/helpers'
 import { listPageScripts, registerPageScript, setPageScriptEnabled, unregisterPageScript } from '@/core/pageScripts'
 import DockShell from '@/components/ui/DockShell.vue'
-import BookSearch from '@/components/BookSearch.vue'
-import BookShelf from '@/components/BookShelf.vue'
-import Overview from '@/components/overview/Overview.vue'
-import QuickNotes from '@/components/QuickNotes.vue'
-import { createQuickNotesWindow } from '@/utils/quickNotesWindow'
-import OnlineReader from '@/components/OnlineReader.vue'
+import BookSearch from '@/online/BookSearch.vue'
+import BookShelf from '@/bookshelf/Bookshelf.vue'
+import Overview from '@/bookshelf/overview/Overview.vue'
+import QuickNotes from '@/marks/QuickNotes.vue'
+import { createQuickNotesWindow } from '@/marks/quickNotesWindow'
+import OnlineReader from '@/online/OnlineReader.vue'
 import ReaderToc from '@/components/ReaderToc.vue'
-import ReaderMarks from '@/components/ReaderMarks.vue'
+import ReaderMarks from '@/marks/ReaderMarks.vue'
 import Settings from '@/components/Settings.vue'
-import TTSMini from '@/components/TTSMini.vue'
+import TTSMini from '@/tts/TTSMini.vue'
 import Weread from '@/weread/Weread.vue'
-import { getTTSController } from '@/services/TTSPlayer'
-import { bookshelfManager } from '@/core/bookshelf'
-import { getOrAddAssetBook, openOnlineReaderTab, openOrActivateBook, openReaderTab } from '@/utils/bookOpen'
+import { getTTSController } from '@/tts/TTSPlayer'
+import { bookshelfManager } from '@/bookshelf/bookshelf'
+import { getOrAddAssetBook, openOnlineReaderTab, openOrActivateBook, openReaderTab } from '@/bookshelf/bookOpen'
 import { requestLinkJump } from '@/utils/jump'
 import { normalizeSiyuanCloudUrl } from '@/core/storage'
 import { installLifecycleIntegration, registerRecentBooksWidget, resolveLocalDate } from '@/utils/pluginBridge'
@@ -353,7 +353,7 @@ const handleEbookLinkEnter = async (e: MouseEvent) => {
   const parsed = parseBookLink(url)
   if (!parsed?.bookUrl || isWereadReaderUrl(parsed.cfi || parsed.bookUrl)) return
   e.stopPropagation()
-  const { showLinkedMarkPreview } = await import('@/utils/markPreview')
+  const { showLinkedMarkPreview } = await import('@/marks/markPreview')
   showLinkedMarkPreview(parsed, link)
 }
 
@@ -363,7 +363,7 @@ const handleEbookLinkLeave = async (e: MouseEvent) => {
   const parsed = parseBookLink(url)
   if (!parsed) return
   e.stopPropagation()
-  const { scheduleHide } = await import('@/utils/markPreview')
+  const { scheduleHide } = await import('@/marks/markPreview')
   scheduleHide()
 }
 

@@ -5,7 +5,7 @@ vi.mock('@/api', () => ({ readDir: vi.fn(), putFile: vi.fn(), removeFile: vi.fn(
 vi.mock('@/main', () => ({ usePlugin: vi.fn() }))
 vi.mock('@/core/diagnostics', () => ({ diagnosticLog: vi.fn() }))
 vi.mock('@/core/license', () => ({ LicenseManager: {} }))
-vi.mock('@/utils/copy', () => ({ inlineLinkText: vi.fn(), sendMarkToDoc: vi.fn() }))
+vi.mock('@/marks/copy', () => ({ inlineLinkText: vi.fn(), sendMarkToDoc: vi.fn() }))
 
 import { usePlugin } from '@/main'
 import { putFile, removeFile, readDir } from '@/api'
@@ -20,7 +20,7 @@ test('normalizes Siyuan Cloud protocol and temporary-origin URLs to a readable s
 import { ensurePdfRecordMigrated } from '@/core/dataMigration'
 import { ReaderDatabase } from '@/core/database'
 import { diagnosticLog } from '@/core/diagnostics'
-import { BookshelfManager, mergeBookCompletion, compareBookshelfValues } from '@/core/bookshelf'
+import { BookshelfManager, mergeBookCompletion, compareBookshelfValues } from '@/bookshelf/bookshelf'
 
 test('bookshelf sorting defaults to newest-first for numeric fields', () => {
   expect(compareBookshelfValues(10, 5, 'time')).toBe(-1)

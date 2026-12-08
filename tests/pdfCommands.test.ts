@@ -3,7 +3,7 @@ import { PDF_SHORTCUT_COMMANDS, pdfViewerCommand } from '../src/utils/keyboard'
 import { legacyPdfDraft, pdfAnnotationRecord } from '../src/pdf/actions'
 
 vi.mock('@/core/license', () => ({ LicenseManager: {} }))
-vi.mock('@/utils/copy', () => ({ inlineLinkText: (text: string) => text, sendMarkToDoc: vi.fn() }))
+vi.mock('@/marks/copy', () => ({ inlineLinkText: (text: string) => text, sendMarkToDoc: vi.fn() }))
 
 test('preserves configured SiYuan shortcut IDs while dispatching native EmbedPDF commands', () => {
   expect(PDF_SHORTCUT_COMMANDS.map(([id]) => id)).toContain('scroll:next-page')

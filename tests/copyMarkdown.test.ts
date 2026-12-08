@@ -24,7 +24,7 @@ vi.mock('@/api', () => ({
   upload: vi.fn(),
 }))
 
-vi.mock('@/utils/noteInsert', () => ({
+vi.mock('@/marks/noteInsert', () => ({
   insertNote: mocks.insertNote,
 }))
 
@@ -48,7 +48,7 @@ vi.mock('@/composables/useSetting', () => ({
   settingsManager: { get: vi.fn(async () => (window as any).__sireader_settings) },
 }))
 
-vi.mock('@/core/bookshelf', () => ({
+vi.mock('@/bookshelf/bookshelf', () => ({
   bookshelfManager: {
     getBook: mocks.getBook,
     getSetting: vi.fn(async () => null),
@@ -56,7 +56,7 @@ vi.mock('@/core/bookshelf', () => ({
   },
 }))
 
-vi.mock('@/core/MarkManager', () => ({
+vi.mock('@/marks/MarkManager', () => ({
   formatAuthor: (author: any) => Array.isArray(author) ? author.join(', ') : author || '',
   getChapterName: () => 'Chapter 1',
 }))
@@ -81,7 +81,7 @@ describe('annotation markdown export', () => {
   test('builds custom template markdown without touching clipboard', async () => {
     setSettings({ linkFormat: 'TITLE={{title}}\nTEXT={{text}}\nNOTE={{note}}\nURL={{url}}', noteInsertTarget: 'clipboard' })
 
-    const { buildMarkMarkdown } = await import('@/utils/copy')
+    const { buildMarkMarkdown } = await import('@/marks/copy')
     const markdown = await buildMarkMarkdown(
       { id: 'mark-1', cfi: 'epubcfi(/6/2)', chapter: 'Chapter 1', text: 'hello world', note: 'my note' },
       { bookUrl: 'book.epub', bookInfo: { title: 'Book Title', author: 'Author' }, showMsg: vi.fn() },
@@ -98,7 +98,7 @@ describe('annotation markdown export', () => {
     mocks.appendBlock.mockResolvedValue(operations('block-1'))
     setSettings({ linkFormat: 'TITLE={{title}}\nTEXT={{text}}\nNOTE={{note}}', noteInsertTarget: 'clipboard' })
 
-    const { sendMarkToDoc } = await import('@/utils/copy')
+    const { sendMarkToDoc } = await import('@/marks/copy')
     const blockId = await sendMarkToDoc(
       { id: 'mark-1', cfi: 'epubcfi(/6/2)', chapter: 'Chapter 1', text: 'hello world', note: 'my note' },
       'doc-1',
@@ -115,7 +115,7 @@ describe('annotation markdown export', () => {
     mocks.updateBlock.mockResolvedValue([])
     setSettings({ linkFormat: 'TITLE={{title}}\nNOTE={{note}}', noteInsertTarget: 'clipboard' })
 
-    const { syncMark } = await import('@/utils/copy')
+    const { syncMark } = await import('@/marks/copy')
     await syncMark(
       { id: 'mark-1', blockId: 'block-1', cfi: 'epubcfi(/6/2)', text: 'hello world', note: 'edited note' },
       { bookUrl: 'book.epub', bookInfo: { title: 'Book Title' }, showMsg: vi.fn() },
@@ -129,7 +129,7 @@ describe('annotation markdown export', () => {
     setSettings({ annotationSyncOnAdd: true, linkFormat: 'TITLE={{title}}\nNOTE={{note}}', noteInsertTarget: 'document' })
     const marks = { updateMark: vi.fn() }
 
-    const { saveMarkEdit } = await import('@/utils/copy')
+    const { saveMarkEdit } = await import('@/marks/copy')
     const mark = { id: 'mark-2', cfi: 'epubcfi(/6/4)', text: 'hello world' }
     await saveMarkEdit(mark, { note: 'new note' }, { bookUrl: 'book.epub', bookInfo: { title: 'Book Title' }, marks, showMsg: vi.fn() })
 
@@ -147,7 +147,7 @@ describe('bound document wins over note documents', () => {
     mocks.appendBlock.mockResolvedValue(operations('block-9'))
     setSettings({ annotationSyncOnAdd: true, linkFormat: calloutFormat, noteInsertTarget: 'notebook' })
 
-    const { saveMarkEdit } = await import('@/utils/copy')
+    const { saveMarkEdit } = await import('@/marks/copy')
     const marks = { updateMark: vi.fn() }
     await saveMarkEdit(
       { id: 'mark-9', type: 'highlight', cfi: 'epubcfi(/6/2)', text: 'hello world' },
@@ -165,7 +165,7 @@ describe('bound document wins over note documents', () => {
     mocks.insertNote.mockResolvedValue(undefined)
     setSettings({ annotationSyncOnAdd: true, linkFormat: calloutFormat, noteInsertTarget: 'current', noteInsertMode: 'insertBlock' })
 
-    const { saveMarkEdit } = await import('@/utils/copy')
+    const { saveMarkEdit } = await import('@/marks/copy')
     const marks = { updateMark: vi.fn(async () => true) }
     await saveMarkEdit(
       { id: 'mark-11', type: 'highlight', cfi: 'epubcfi(/6/2)', text: 'hello world' },
@@ -189,7 +189,7 @@ describe('bound document wins over note documents', () => {
     mocks.getBook.mockResolvedValue(null)
     setSettings({ annotationSyncOnAdd: true, linkFormat: calloutFormat, noteInsertTarget: 'current' })
 
-    const { syncMark } = await import('@/utils/copy')
+    const { syncMark } = await import('@/marks/copy')
     const marks = { updateMark: vi.fn(async () => true) }
     const blockId = await syncMark(
       { id: 'mark-12', type: 'highlight', cfi: 'epubcfi(/6/2)', text: 'hello', note: 'n', insertedAt: 1 },
@@ -207,7 +207,7 @@ describe('bound document wins over note documents', () => {
     mocks.appendBlock.mockResolvedValue(operations('block-7'))
     setSettings({ annotationSyncOnAdd: true, linkFormat: calloutFormat, noteInsertTarget: 'current', noteInsertMode: 'insertBlock' })
 
-    const { saveMarkEdit } = await import('@/utils/copy')
+    const { saveMarkEdit } = await import('@/marks/copy')
     const marks = { updateMark: vi.fn(async () => true) }
     await saveMarkEdit(
       { id: 'mark-13', type: 'highlight', cfi: 'epubcfi(/6/2)', text: 'hello world' },
@@ -226,7 +226,7 @@ describe('bound document wins over note documents', () => {
     mocks.insertNote.mockResolvedValue(undefined)
     setSettings({ annotationSyncOnAdd: true, linkFormat: calloutFormat, noteInsertTarget: 'clipboard' })
 
-    const { saveMarkEdit } = await import('@/utils/copy')
+    const { saveMarkEdit } = await import('@/marks/copy')
     const marks = { updateMark: vi.fn(async () => true) }
     await saveMarkEdit(
       { id: 'mark-10', type: 'highlight', cfi: 'epubcfi(/6/2)', text: 'hello world' },
@@ -241,7 +241,7 @@ describe('bound document wins over note documents', () => {
 
   test('drops empty emphasis so a blank note does not become a divider', async () => {
     setSettings({ linkFormat: '> [书名 · 章节](链接) 文本\n>\n> **笔记**\n>\n> 图片', noteInsertTarget: 'clipboard' })
-    const { buildMarkMarkdown } = await import('@/utils/copy')
+    const { buildMarkMarkdown } = await import('@/marks/copy')
 
     const markdown = await buildMarkMarkdown(
       { id: 'mark-14', cfi: 'epubcfi(/6/2)', text: 'hello world', note: '' },
@@ -256,7 +256,7 @@ describe('bound document wins over note documents', () => {
 describe('annotation block rewrite', () => {
   test('keeps multi-line notes inside the same quote block', async () => {
     setSettings({ linkFormat: '> [!NOTE] 📑 {{title}}\n> [{{chapter}}]({{url}}) {{text}}\n> {{note}}', noteInsertTarget: 'clipboard' })
-    const { buildMarkMarkdown } = await import('@/utils/copy')
+    const { buildMarkMarkdown } = await import('@/marks/copy')
 
     const markdown = await buildMarkMarkdown(
       { id: 'mark-1', cfi: 'epubcfi(/6/2)', text: 'hello world', note: '第一条评论\n\n第二条评论' },
@@ -270,7 +270,7 @@ describe('annotation block rewrite', () => {
     mocks.getBlockKramdown.mockResolvedValue({ kramdown: '> [!NOTE] 📑 Book Title\n> [Chapter 1](link) hello world\n> {: id="block-1"}\n>' })
     setSettings({ linkFormat: '> [!NOTE] 📑 {{title}}\n> [{{chapter}}]({{url}}) {{text}}\n> {{note}}', noteInsertTarget: 'clipboard' })
 
-    const { syncMark } = await import('@/utils/copy')
+    const { syncMark } = await import('@/marks/copy')
     await syncMark(
       { id: 'mark-1', blockId: 'block-1', cfi: 'epubcfi(/6/2)', text: 'hello world', note: 'my note' },
       { bookUrl: 'book.epub', bookInfo: { title: 'Book Title' }, showMsg: vi.fn() },
@@ -283,7 +283,7 @@ describe('annotation block rewrite', () => {
 
   test('skips the write when the block already holds the same markdown', async () => {
     setSettings({ linkFormat: '> [!NOTE] 📑 {{title}}\n> [{{chapter}}]({{url}}) {{text}}\n> {{note}}', noteInsertTarget: 'clipboard' })
-    const { buildMarkMarkdown, syncMark } = await import('@/utils/copy')
+    const { buildMarkMarkdown, syncMark } = await import('@/marks/copy')
     const mark = { id: 'mark-1', blockId: 'block-1', cfi: 'epubcfi(/6/2)', text: 'hello world', note: 'my note' }
     const ctx = { bookUrl: 'book.epub', bookInfo: { title: 'Book Title' }, showMsg: vi.fn() }
     const md = await buildMarkMarkdown(mark, ctx)
@@ -299,7 +299,7 @@ describe('book link export', () => {
   const copyBook = async (linkFormat: string) => {
     mocks.getBook.mockResolvedValue({ title: '三体', author: ['刘慈欣'], bindDocId: '' })
     setSettings({ linkFormat, noteInsertTarget: 'clipboard' })
-    const { exportBookLink, asClipboardCtx } = await import('@/utils/copy')
+    const { exportBookLink, asClipboardCtx } = await import('@/marks/copy')
     await exportBookLink({}, asClipboardCtx({ bookUrl: 'book.epub', showMsg: mocks.showMsg }))
     return vi.mocked(navigator.clipboard.writeText).mock.calls.at(-1)?.[0]
   }
@@ -323,7 +323,7 @@ describe('book link export', () => {
   test('keeps the chapter in annotation links', async () => {
     mocks.getBook.mockResolvedValue({ title: '三体', author: ['刘慈欣'], bindDocId: '' })
     setSettings({ linkFormat: '> [书名 · 章节](链接) 文本', noteInsertTarget: 'clipboard' })
-    const { exportBookLink, asClipboardCtx } = await import('@/utils/copy')
+    const { exportBookLink, asClipboardCtx } = await import('@/marks/copy')
     await exportBookLink({ chapter: '第三章', cfi: '#page-7', text: '引用' }, asClipboardCtx({ bookUrl: 'book.epub', showMsg: mocks.showMsg }))
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('> [三体 · 第三章](sireader://open?url=book.epub&cfi=#page-7) 引用')

@@ -19,7 +19,7 @@ import type {
  */
 import { showMessage } from 'siyuan'
 import { readDir } from '@/api'
-import { matchLegacyBook } from './bookshelf'
+import { matchLegacyBook } from '@/bookshelf/bookshelf'
 import { diagnosticLog } from './diagnostics'
 import {
   getBookFileDataPath,

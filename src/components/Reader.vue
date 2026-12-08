@@ -62,26 +62,26 @@ import type { Plugin } from 'siyuan'
 import type { ReaderSettings } from '@/composables/useSetting'
 import { settingsManager } from '@/composables/useSetting'
 import { openDict as openDictDialog } from '@/utils/dictionary'
-import { createReader, type FoliateReader } from '@/core/epub/reader'
-import { setActiveReader, clearActiveReader } from '@/core/epub/state'
-import { COLORS, STYLES, createMarkManager, type MarkManager } from '@/core/MarkManager'
+import { createReader, type FoliateReader } from '@/epub/reader'
+import { setActiveReader, clearActiveReader } from '@/epub/helpers'
+import { COLORS, STYLES, createMarkManager, type MarkManager } from '@/marks/MarkManager'
 import { saveMobilePosition, isMobile } from '@/utils/mobile'
 import EmbedPdfReader from '@/pdf/EmbedPdfReader.vue'
-import MarkPanel from './MarkPanel.vue'
+import MarkPanel from '@/marks/MarkPanel.vue'
 import ReaderToc from './ReaderToc.vue'
-import ReaderMarks from './ReaderMarks.vue'
+import ReaderMarks from '@/marks/ReaderMarks.vue'
 import Settings from './Settings.vue'
 import ReaderSplash from './ui/ReaderSplash.vue'
 import DockShell from './ui/DockShell.vue'
 import { gotoEPUB, pdfPageFromCfi, requestLinkJump, takeLinkJump } from '@/utils/jump'
-import { copyMark as copyMarkUtil } from '@/utils/copy'
+import { copyMark as copyMarkUtil } from '@/marks/copy'
 import { capturePdfAnnotationImage, isPdfImageAnnotation, openPdf, pdfMarkForSource } from '@/pdf/actions'
 import { cloneStorageValue } from '@/core/storage'
 import { diagnosticLog } from '@/core/diagnostics'
 import { trackPending } from '@/core/storage'
 import { isUserEmbedPdfAnnotation } from '@/core/dataMigration'
 import { createKeyboardHandler, setupEpubKeyboard, shouldHandleReaderKeydown } from '@/utils/keyboard'
-import { getTTSController } from '@/services/TTSPlayer'
+import { getTTSController } from '@/tts/TTSPlayer'
 import { useLicense } from '@/core/license'
 import { upsertEmbedPdfAnnotation } from '@/core/storage'
 import { dispatchReaderLifecycle } from '@/utils/pluginBridge'
@@ -265,7 +265,7 @@ const syncEmbedPdfEvent=(event:any)=>{
   if(!reply){ if(deleting)pdfDeletedMarks.add(key); else if(pdfDeletedMarks.has(key))return }
   queuePdfSync(key,async()=>{
     try{
-      const m=await import('@/utils/copy')
+      const m=await import('@/marks/copy')
       if(deleting){
         if(!reply)return void await m.syncMarkOnDelete(target)
         // 旧版本给回复单独建过块：删回复时顺手清掉，块与标注保持一一对应。
@@ -445,7 +445,7 @@ const init=async()=>{
     ;(window as any).__sireader_bookInfo=props.bookInfo || { url: bookUrl, title: getBookName() }
     const isPdf=isPdfBook.value
     const isTemporary=!!props.bookInfo?.temporary
-    const{bookshelfManager}=await import('@/core/bookshelf')
+    const{bookshelfManager}=await import('@/bookshelf/bookshelf')
     const onProgress=async(detail?:any)=>{syncReadingProgress(detail);updateBookmarkState();!isTemporary&&await bookshelfManager.updateProgressAuto(bookUrl,reader,currentView.value)}
     const loadSource=async()=>{
       if(props.file)return props.file
@@ -580,7 +580,7 @@ const events=[
   ['sireader:close-reader-panels',closePanels],
   ['sireader:togglePdfToc',activeOnly(openToc)],
   ['sireader:toggleBookmark',activeOnly(toggleBookmark)],
-  ['sireader:quickNote',async()=>{try{if(isEmbedPdfMode.value||!currentView.value||!containerRef.value?.isConnected||!isThisActiveReader())return;const { openNoteTargetFloat } = await import('@/utils/copy');await openNoteTargetFloat(getBookUrl(),getSettings(),containerRef.value!)}catch(e:any){showMessage(e?.message||'Failed',2000,'error')}}],
+  ['sireader:quickNote',async()=>{try{if(isEmbedPdfMode.value||!currentView.value||!containerRef.value?.isConnected||!isThisActiveReader())return;const { openNoteTargetFloat } = await import('@/marks/copy');await openNoteTargetFloat(getBookUrl(),getSettings(),containerRef.value!)}catch(e:any){showMessage(e?.message||'Failed',2000,'error')}}],
   ['sireader:prevPage',activeOnly(handlePrev)],
   ['sireader:nextPage',activeOnly(handleNext)],
   ['sireader:pdf-command',activeOnly((event:CustomEvent)=>{if(isEmbedPdfMode.value)currentView.value?.executePdfCommand?.(event.detail)})],
@@ -609,7 +609,7 @@ onBeforeUnmount(()=>{
   for (const result of await closingTasks) if (result.status === 'rejected') diagnosticLog('error', 'reader.close.failed', { error: result.reason })
   try{view?.cleanup?.()}catch{}
   await markManager.value?.destroy()
-  const{bookshelfManager}=await import('@/core/bookshelf');await bookshelfManager.cleanup();await bookshelfManager.flush()
+  const{bookshelfManager}=await import('@/bookshelf/bookshelf');await bookshelfManager.cleanup();await bookshelfManager.flush()
   setTimeout(()=>viewerContainerRef.value&&(viewerContainerRef.value.innerHTML=''),50)
 })())})
 </script>

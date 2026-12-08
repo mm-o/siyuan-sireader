@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_KOKORO, createPiperImportManifest, isSafeOfflineModelId, modelAssetStoragePath, normalizeModelRelativePath, offlineVoiceModel, OFFLINE_MODEL_VOICES, safeTarFilePath, validateArchiveFiles, validateOfflineModelAssetPath } from '@/services/offlineTTSModels'
+import { BUILTIN_KOKORO, createPiperImportManifest, isSafeOfflineModelId, modelAssetStoragePath, normalizeModelRelativePath, offlineVoiceModel, OFFLINE_MODEL_VOICES, safeTarFilePath, validateArchiveFiles, validateOfflineModelAssetPath } from '@/tts/offlineTTSModels'
 
 describe('offline TTS model metadata', () => {
   it('normalizes selected folder paths and rejects traversal', () => {
