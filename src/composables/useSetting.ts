@@ -7,7 +7,7 @@ export { createDocInfo } from '@/api'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { normalizeSiyuanCloudUrl, removeManagedFileTransactionally, writeManagedFile, diffLeaves } from '@/core/storage'
 import { OFFICIAL_TTS_MODELS_URL, OfflineTTSManager } from '@/tts/OfflineTTS'
-import type { OfflineTTSModelManifest } from '@/tts/offlineTTSModels'
+import { RECOMMENDED_OFFLINE_MODELS, parseCustomTTSVoices, type CustomTTSConfig, type OfflineTTSModelManifest, type OfflineTTSPreset } from '@/tts/offlineTTSModels'
 
 export type PageTurnStyle = 'none' | 'push' | 'slide' | 'curl'
 export type ViewMode = 'single' | 'double' | 'scroll'
@@ -23,16 +23,33 @@ export interface TextSettings { fontFamily: string; fontSize: number; fontWeight
 export interface ParagraphSettings { overrideLineHeight?: boolean; overrideParagraphSpacing?: boolean; overrideIndent?: boolean; lineHeight: number; paragraphSpacing: number; textIndent: number }
 export interface LayoutSettings { gap?: number; headerFooterMargin?: number; marginTopPx: number; marginBottomPx: number; marginLeftPx: number; marginRightPx: number; gapPercent: number; showHeader: boolean; showFooter: boolean; showRemainingTime: boolean; showProgressInfo: boolean; progressStyle: 'fraction' | 'percentage' | 'reference'; referencePageCount: number; showCurrentTime: boolean; showCurrentBatteryStatus: boolean; use24HourClock: boolean }
 export interface VisualSettings { brightness: number; contrast: number; sepia: number; saturate: number; invert: boolean }
-export interface TTSVoice { name: string; displayName: string; locale: string; isLocal?: boolean }
-export interface TTSSettings { enabled: boolean; voice: string; rate: number; pitch: number; sentenceGap: number; paragraphGap: number; autoTurnPage: boolean; highlightText: boolean; favoriteVoices?: TTSVoice[] }
+export interface TTSVoice { name: string; displayName: string; locale: string; isLocal?: boolean; isCustom?: boolean; isOffline?: boolean }
+export interface TTSSettings { enabled: boolean; voice: string; rate: number; pitch: number; sentenceGap: number; paragraphGap: number; autoTurnPage: boolean; highlightText: boolean; favoriteVoices?: TTSVoice[]; customApi?: CustomTTSConfig }
 export interface TranslationSettings { autoOnSelection: boolean; engine: 'google' | 'azure' | 'transmart' | 'youdao' | 'volcengine' | 'wechat' | 'mymemory' | 'ai' }
 export interface ReaderSettings { enabled: boolean; openMode: 'newTab' | 'rightTab' | 'bottomTab' | 'newWindow'; navPosition: NavPosition; pageAnimation: PageTurnStyle; viewMode: ViewMode; theme: string; customTheme: ReadTheme; backgroundImage?: string; notebookId?: string; parentDoc?: DocInfo; noteInsertTarget: NoteInsertTarget; noteInsertMode: NoteInsertMode; linkFormat: string; wereadExportTemplate?: string; annotationTagPresets: string; annotationSyncOnAdd: boolean; annotationSyncOnDelete: boolean; bookshelfCoverSize: number; bookshelfHiddenItems: string[]; openDocAssets: boolean; docAssetExcludeKeywords: string; docAssetExcludePaths: string; docAssetExcludeRegex: string; showWereadTopBar: boolean; epubOpeningSplash: boolean; toolbarOpacity: number; pdfZoomLevel?: 'automatic' | 'fit-page' | 'fit-width' | 'fit-all' | number; pdfStageLayout?: { flow?: 'continuous' | 'paged'; layout?: 'vertical' | 'horizontal' | 'grid'; spread?: 'none' | 'odd' | 'even' }; pdfAnnotationToolDefaults?: Record<string, Record<string, any>>; pdfAnnotationKeepTool?: boolean; pdfMarkImageWithAnnotations?: boolean; pdfSidebarPanel?: 'thumbnails' | 'outline' | 'attachments'; pdfHideToolbar?: boolean; pdfRenderMaxWidth?: number;  quickSendDocs?: DocInfo[]; navItems?: NavItem[]; textSettings: TextSettings; paragraphSettings: ParagraphSettings; layoutSettings: LayoutSettings; visualSettings: VisualSettings; translation: TranslationSettings; tts?: TTSSettings }
 
 
+export const ONLINE_VOICE_FILTERS = [
+  { id: 'common', label: '常用(中/英)', match: (loc: string) => /^(zh-|en-(US|GB)$)/i.test(loc) },
+  { id: 'zh', label: '中文', match: (loc: string) => /^zh-/i.test(loc) },
+  { id: 'en', label: '英文', match: (loc: string) => /^en-/i.test(loc) },
+  { id: 'jk', label: '日/韩', match: (loc: string) => /^(ja|ko)-/i.test(loc) },
+  { id: 'all', label: '全部', match: () => true },
+] as const
+
 export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can, showUpgrade, openArchiveImport, openFolderImport }: { i18n: any; save: () => Promise<unknown>; can: (feature: string) => boolean; showUpgrade: (feature: string) => void; openArchiveImport: () => void; openFolderImport: () => void }) => {
-  const offlineTTS = new OfflineTTSManager(), voices = ref<any[]>([]), loading = ref(false), progress = ref(0), models = ref<OfflineTTSModelManifest[]>([]), operation = ref(''), confirmingRemoval = ref<string|null>(null)
-  const myVoices = computed(() => [...voices.value.filter(v => v.isLocal), ...models.value.filter(m => m.installed).flatMap(m => offlineTTS.voices(m)), ...(settings.value.tts?.favoriteVoices || []).filter(v => !v.isLocal && !(v as any).isOffline)])
-  const onlineVoices = computed(() => voices.value.filter(v => !v.isLocal))
+  const offlineTTS = new OfflineTTSManager(), voices = ref<any[]>([]), loading = ref(false), progress = ref(0), models = ref<OfflineTTSModelManifest[]>([]), operation = ref(''), confirmingRemoval = ref<string|null>(null), onlineLangFilter = ref<string>('common')
+  const myVoices = computed(() => [
+    ...parseCustomTTSVoices(settings.value.tts?.customApi),
+    ...voices.value.filter(v => v.isLocal),
+    ...models.value.filter(m => m.installed).flatMap(m => offlineTTS.voices(m)),
+    ...(settings.value.tts?.favoriteVoices || []).filter(v => !v.isLocal && !(v as any).isOffline && !(v as any).isCustom),
+  ])
+  const allOnlineVoices = computed(() => voices.value.filter(v => !v.isLocal))
+  const onlineVoices = computed(() => {
+    const rule = ONLINE_VOICE_FILTERS.find(f => f.id === onlineLangFilter.value) || ONLINE_VOICE_FILTERS[0]
+    return allOnlineVoices.value.filter(v => rule.match(v.locale || ''))
+  })
   const loadOffline = async () => { models.value = await offlineTTS.list() }
   const runOffline = async (task: string, action: () => Promise<unknown>, message: string) => {
     if (operation.value) return false
@@ -41,8 +58,9 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     catch (e: any) { showMessage(e.message || '离线语音操作失败', 3000, 'error'); return false }
     finally { operation.value = '' }
   }
-  const importPiper = (files: FileList) => runOffline('import', () => offlineTTS.importPiper(files, v => progress.value = v), '已导入离线模型')
-  const importArchive = (file: File) => runOffline('import', () => offlineTTS.importKokoroArchive(file, v => progress.value = v), '已导入 Kokoro 离线语音模型')
+  const downloadPreset = (preset: OfflineTTSPreset) => runOffline(`download:${preset.id}`, () => offlineTTS.downloadPreset(preset, v => progress.value = v), `已下载并安装：${preset.name}`)
+  const importPiper = (files: FileList) => runOffline('import', () => offlineTTS.importPiper(files, v => progress.value = v), '已导入离线神经模型')
+  const importArchive = (file: File) => runOffline('import', () => offlineTTS.importKokoroArchive(file, v => progress.value = v), '已导入离线神经模型包')
   const remove = async (model: OfflineTTSModelManifest) => {
     if (confirmingRemoval.value !== model.id) return confirmingRemoval.value = model.id
     const removed = await runOffline(`remove:${model.id}`, async () => {
@@ -67,8 +85,12 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     finally { loading.value = false }
   }
   const selectVoice = (voice: any) => {
-    if (!voice.isLocal && !voice.isOffline && !can('tts-online')) return showUpgrade('在线语音')
-    if (settings.value.tts) { settings.value.tts.voice = voice.name; void save() }
+    if (!voice.isLocal && !voice.isOffline && !voice.isCustom && !can('tts-online')) return showUpgrade('在线语音')
+    if (settings.value.tts) {
+      settings.value.tts.voice = voice.name
+      void save()
+      void import('@/tts/TTSPlayer').then(({ getTTSController }) => getTTSController().updateConfig(settings.value.tts)).catch(() => {})
+    }
   }
   const toggleFavorite = (voice: any) => {
     if (!settings.value.tts) return
@@ -83,17 +105,62 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     { title: copyTitle, icon: '#iconCopy', disabled: !!operation.value, onClick: async () => { try { await navigator.clipboard.writeText(url); showMessage(`${copyTitle.replace(/^复制/, '')}已复制`, 1800, 'info') } catch { showMessage('复制失败，请右键链接并复制地址', 2500, 'error') } } }
   ]
   const voiceSections = computed(() => [
-    { key: 'ttsFavorites', title: i18n.ttsFavoriteVoices || '我的语音', hint: `${i18n.ttsCurrentVoice || '当前'}: ${settings.value.tts?.voice || ''}`, rows: myVoices.value.map((v: any) => ({ key: v.name, text: v.displayName, meta: v.isOffline ? '离线包' : (v.isLocal ? (i18n.localVoice || '本地') : v.locale), active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: v.isLocal || v.isOffline ? undefined : () => toggleFavorite(v), actionTitle: i18n.delete || '删除' })), empty: i18n.ttsNoFavorites || '暂无，请点击下方加载' },
+    { key: 'ttsFavorites', title: i18n.ttsFavoriteVoices || '我的语音', hint: `${i18n.ttsCurrentVoice || '当前'}: ${settings.value.tts?.voice || ''}`, rows: myVoices.value.map((v: any) => ({ key: v.name, text: v.displayName, meta: v.isCustom ? '自定义神经' : (v.isOffline ? '离线模型' : (v.isLocal ? (i18n.localVoice || '本机') : v.locale)), active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: v.isLocal || v.isOffline || v.isCustom ? undefined : () => toggleFavorite(v), actionTitle: i18n.delete || '删除' })), empty: i18n.ttsNoFavorites || '暂无，请点击下方加载' },
     { key: 'ttsVoices', title: i18n.ttsVoiceList || '在线语音', hint: i18n.ttsOnlineHint || '点击语音名称选择，点击星号收藏', rows: onlineVoices.value.map(v => ({ key: v.name, text: v.displayName, meta: v.locale, active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: () => toggleFavorite(v), actionTitle: isFavorite(v.name) ? '取消收藏' : '收藏' })), empty: i18n.ttsNoVoices || '暂无语音', loadLabel: i18n.ttsLoadVoices || '加载语音' }
   ])
-  const offlineRows = computed(() => [
-    { key: 'hint', text: '已安装的模型可在上方“我的语音”中选择；小雅旧模型会自动识别。' },
-    { key: 'import-kokoro', text: 'Kokoro · 导入模型包', meta: '选择 .tar.bz2 文件', alwaysShowActions: true, actionTitle: '导入模型包', actionIcon: '#iconFolder', actionDisabled: !!operation.value, action: openArchiveImport },
-    { key: 'import-piper', text: 'Piper · 导入解压后的模型文件夹', meta: '支持兼容 Piper VITS 的模型', alwaysShowActions: true, actionTitle: '导入文件夹', actionIcon: '#iconFolder', actionDisabled: !!operation.value, action: openFolderImport },
-    ...models.value.filter(model => model.installed).map(model => ({ key: model.id, text: model.name, meta: operation.value === `remove:${model.id}` ? '正在删除…' : '已安装', alwaysShowActions: true, actionTitle: confirmingRemoval.value === model.id ? '确认删除' : '删除模型', actionIcon: '#lucide-trash-2', actionDisabled: !!operation.value, action: () => remove(model) })),
-    { key: 'official-models', text: '官方 TTS 模型列表', actions: externalActions(OFFICIAL_TTS_MODELS_URL, '打开官网模型列表', '复制官网模型列表链接') },
-  ])
-  return { voices, loading, progress, models, operation, confirmingRemoval, voiceSections, offlineRows, load, loadOffline, selectVoice, toggleFavorite, importPiper, importArchive }
+  const offlineRows = computed(() => {
+    const installedMap = new Map(models.value.filter(m => m.installed).map(m => [m.id, m]))
+    const presetIds = new Set(RECOMMENDED_OFFLINE_MODELS.map(p => p.id))
+    const presetRows = RECOMMENDED_OFFLINE_MODELS.map(preset => {
+      const installed = installedMap.get(preset.id)
+      const downloading = operation.value === `download:${preset.id}`
+      const removing = operation.value === `remove:${preset.id}`
+      if (installed) {
+        return {
+          key: `preset-${preset.id}`,
+          text: preset.name,
+          hint: preset.desc,
+          meta: removing ? '正在删除…' : '已安装',
+          alwaysShowActions: true,
+          actionTitle: confirmingRemoval.value === installed.id ? '确认删除' : '删除模型',
+          actionIcon: '#lucide-trash-2',
+          actionDisabled: !!operation.value,
+          action: () => remove(installed),
+        }
+      }
+      return {
+        key: `preset-${preset.id}`,
+        text: preset.name,
+        hint: preset.desc,
+        meta: downloading ? `下载安装中 ${progress.value}%` : '未安装',
+        alwaysShowActions: true,
+        actionTitle: downloading ? `${progress.value}%` : '一键下载',
+        actionIcon: '#iconDownload',
+        actionDisabled: !!operation.value,
+        action: () => downloadPreset(preset),
+      }
+    })
+    const customInstalledRows = models.value
+      .filter(m => m.installed && !presetIds.has(m.id))
+      .map(model => ({
+        key: model.id,
+        text: model.name,
+        meta: operation.value === `remove:${model.id}` ? '正在删除…' : '已安装',
+        alwaysShowActions: true,
+        actionTitle: confirmingRemoval.value === model.id ? '确认删除' : '删除模型',
+        actionIcon: '#lucide-trash-2',
+        actionDisabled: !!operation.value,
+        action: () => remove(model),
+      }))
+    return [
+      ...presetRows,
+      ...customInstalledRows,
+      { key: 'import-kokoro', text: '手动导入模型包（.tar.bz2）', meta: '支持 Matcha / Kokoro / Kitten / VITS', alwaysShowActions: true, actionTitle: '导入模型包', actionIcon: '#iconFolder', actionDisabled: !!operation.value, action: openArchiveImport },
+      { key: 'import-piper', text: '手动导入模型文件夹', meta: '支持解压后的离线模型目录', alwaysShowActions: true, actionTitle: '导入文件夹', actionIcon: '#iconFolder', actionDisabled: !!operation.value, action: openFolderImport },
+      { key: 'official-models', text: '更多官方 TTS 模型（Sherpa-ONNX）', actions: externalActions(OFFICIAL_TTS_MODELS_URL, '打开官网模型列表', '复制官网模型列表链接') },
+    ]
+  })
+  return { voices, loading, progress, models, operation, confirmingRemoval, onlineLangFilter, voiceSections, offlineRows, load, loadOffline, selectVoice, toggleFavorite, downloadPreset, importPiper, importArchive }
 }
 
 // ===== 预设主题 =====
@@ -161,11 +228,11 @@ export const NOTE_TARGET_OPTIONS = ['clipboard', 'current', 'notebook', 'documen
 export const NOTE_MODE_OPTIONS = ['insertBlock', 'prependBlock', 'appendBlock', 'updateBlock', 'prependDoc', 'appendDoc'] as const
 export const NOTE_MODE_LABELS: Record<typeof NOTE_MODE_OPTIONS[number], string> = { insertBlock: 'noteInsertModeCursor', prependBlock: 'noteInsertModeBefore', appendBlock: 'noteInsertModeAfter', updateBlock: 'noteInsertModeReplace', prependDoc: 'noteInsertModeDocTop', appendDoc: 'noteInsertModeDocBottom' }
 export const SETTING_SECTION_ICONS = {
-  root: { preview: '#lucide-eye', license: '#lucide-square-star', interface: '#lucide-monitor-cog', theme: '#lucide-palette', dictionary: '#lucide-languages', other: '#lucide-notebook-tabs', mark: '#lucide-square-pen', tts: '#lucide-volume-2', runtime: '#lucide-hard-drive' },
+  root: { preview: '#lucide-eye', license: '#lucide-square-star', interface: '#lucide-monitor-cog', theme: '#lucide-palette', dictionary: '#lucide-languages', other: '#lucide-notebook-tabs', mark: '#lucide-square-pen', tts: '#lucide-volume-2' },
   sub: { navItems: '#lucide-list-tree', customFont: '#lucide-book-text', docAssetExclude: '#lucide-eye-off' },
   appearance: { textSettings: '#lucide-book-open-text', paragraphSettings: '#lucide-scroll-text', layoutSettings: '#lucide-layout-template', visualSettings: '#lucide-sliders-horizontal' },
   dictionary: { offlineDict: '#lucide-hard-drive', onlineDict: '#lucide-wifi' },
-  voice: { ttsFavorites: '#lucide-star', ttsVoices: '#lucide-radio' }
+  voice: { ttsFavorites: '#lucide-star', ttsVoices: '#lucide-radio', ttsCustom: '#lucide-cpu', ttsOffline: '#lucide-hard-drive' }
 } as const
 export const settingSectionIcon = (group: keyof typeof SETTING_SECTION_ICONS, key: string) => (SETTING_SECTION_ICONS[group] as Record<string, string>)[key] || '#lucide-settings-2'
 export const SectionTitle = defineComponent({

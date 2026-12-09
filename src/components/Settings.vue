@@ -2,7 +2,7 @@
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
 import type { ReaderSettings, FontFileInfo } from '@/composables/useSetting'
-import { DEFAULT_NAV_ITEMS, isDocAssetExcluded, LINK_FORMAT_PRESETS, NOTE_MODE_LABELS, NOTE_MODE_OPTIONS, NOTE_TARGET_OPTIONS, PRESET_THEMES, SectionTitle, SettingItem, SettingRows, SettingSection, UI_CONFIG, getLicenseMedia, settingSectionIcon, useSetting, useConfirm, useDocSearch, useNotebooks, useTTSSettings } from '@/composables/useSetting'
+import { DEFAULT_NAV_ITEMS, isDocAssetExcluded, LINK_FORMAT_PRESETS, NOTE_MODE_LABELS, NOTE_MODE_OPTIONS, NOTE_TARGET_OPTIONS, ONLINE_VOICE_FILTERS, PRESET_THEMES, SectionTitle, SettingItem, SettingRows, SettingSection, UI_CONFIG, getLicenseMedia, settingSectionIcon, useSetting, useConfirm, useDocSearch, useNotebooks, useTTSSettings } from '@/composables/useSetting'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { isDesktopFsAvailable, offlineDictManager, onlineDictManager } from '@/dict'
 import { usePlugin } from '@/main'
@@ -25,7 +25,7 @@ const {confirming:resetConfirm,handleClick:handleReset} = useConfirm(() => {rese
 // TTS orchestration lives with the other setting logic; the view only binds state/actions.
 const ttsModelArchiveInput = ref<HTMLInputElement>()
 const {
-  voices: ttsVoices, loading: loadingTTS,
+  voices: ttsVoices, loading: loadingTTS, onlineLangFilter,
   voiceSections, offlineRows: offlineTTSRows, load: loadTTS, loadOffline: loadOfflineTTS,
   importPiper, importArchive
 } = useTTSSettings(settings, {
@@ -142,7 +142,7 @@ const toggleSub = async (key:string) => {
   openSubs.value[key] = !openSubs.value[key]
   if (key === 'customFont' && openSubs.value[key]) return await loadCustomFonts(true)
   if (['ttsFavorites','ttsVoices'].includes(key) && openSubs.value[key] && !ttsVoices.value.length) await loadTTS()
-  if (key === 'ttsOffline' && openSubs.value[key]) await loadOfflineTTS()
+  if (key === 'ttsOffline' && openSubs.value[key]) { await loadOfflineTTS(); void checkRuntime() }
 }
 watch(openGroups, groups => groups.other && loadNotebooks(), { deep: true })
 const handleUpload = async (e:Event) => {
@@ -259,6 +259,19 @@ const dragDrop = async (e:DragEvent, to:number, type:'nav'|'dict'|'quickDoc', re
   else { const arr = [...ref.value]; arr.splice(to, 0, ...arr.splice(dragFrom, 1)); await mgr.sortDicts(arr.map((d:any) => d.id)); ref.value = arr }
 }
 const ttsI18nKey = (key:string, suffix='') => `tts${key.charAt(0).toUpperCase()}${key.slice(1)}${suffix}`
+const updateCustomTTS = (key: 'baseUrl' | 'apiKey' | 'model' | 'voice', value: string) => {
+  if (!settings.value.tts) return
+  settings.value.tts.customApi = { ...(settings.value.tts.customApi || {}), [key]: value }
+  debouncedSave()
+}
+const activateCustomTTS = () => {
+  const api = settings.value.tts?.customApi
+  if (!api?.baseUrl?.trim()) return showMessage('请先填写自定义神经 TTS 接口地址', 2400, 'error')
+  const firstVoice = (api.voice || 'alloy').split(/[,，\n]/)[0]?.trim() || 'alloy'
+  settings.value.tts!.voice = `custom:${firstVoice}`
+  void save()
+  showMessage(`已切换到自定义神经语音：${firstVoice}`, 2000, 'info')
+}
 
 // 计算属性
 const navItems = computed(() => (settings.value.navItems?.length ? settings.value.navItems : DEFAULT_NAV_ITEMS).map(item => ({ ...item })).filter(item => !['dictionary', 'weread'].includes(item.id)).sort((a, b) => a.order - b.order))
@@ -295,39 +308,35 @@ const bookshelfRows = computed(() => bookshelfHiddenFields.map(item => ({
   checkbox: settings.value.bookshelfHiddenItems?.includes(item.value),
   onCheck: (checked:boolean) => toggleBookshelfHidden(item.value, checked)
 })))
-// 运行时组件不在插件包里：首次自动下载，失败时这里给出下载页和落盘目录，并显示是否已就绪。
-const RUNTIME_URL = 'https://github.com/mm-o/siyuan-sireader/releases/tag/runtime-v1'
-const runtimeState = ref<Record<string, { ready: boolean; missing: string[] } | undefined>>({})
-const runtimeChecking = ref(false)
+// 离线朗读运行时（sherpa-onnx.wasm）状态：合并在“语音朗读 → 离线语音模型”中，首次使用或一键下载模型时自动拉取。
+const runtimeReady = ref<boolean | null>(null)
+const runtimeBusy = ref(false)
 const checkRuntime = async () => {
-  runtimeChecking.value = true
+  runtimeBusy.value = true
   try {
     const { SHERPA_FILES, runtimeStatus } = await import('@/utils/runtimeAssets')
-    const tts = await runtimeStatus('sherpa-onnx', SHERPA_FILES)
-    runtimeState.value = { tts }
-  } finally { runtimeChecking.value = false }
+    runtimeReady.value = (await runtimeStatus('sherpa-onnx', SHERPA_FILES)).ready
+  } finally { runtimeBusy.value = false }
 }
-watch(() => isOpen('runtime'), open => { if (open) void checkRuntime() }, { immediate: true })
-const runtimeRows = computed(() => [
-  ['tts', props.i18n.ttsRuntime || '离线朗读运行时（sherpa-onnx）', 'runtime/sherpa-onnx/', props.i18n.ttsRuntimeDesc || '首次使用会自动下载；下载失败时点右侧按钮下载，放到 data/public/siyuan-sireader/runtime/sherpa-onnx/'],
-].map(([key, text, folder, hint]) => {
-  const state = runtimeState.value[key]
-  const status = !state ? (props.i18n.runtimeChecking || '检查中…') : state.ready ? (props.i18n.runtimeReady || '已下载') : (props.i18n.runtimeMissing || '未下载')
-  return {
-    key: `runtime-${key}`, text, hint, meta: status,
-    metaTitle: `data/public/siyuan-sireader/${folder}${state?.missing.length ? `（缺 ${state.missing.join('、')}）` : ''}`,
-    action: () => window.open(RUNTIME_URL, '_blank'),
-    actionTitle: props.i18n.runtimeDownload || '下载',
-    actionIcon: '#iconDownload',
-  }
-}))
-const runtimeRefreshRow = computed(() => [{
-  key: 'runtime-refresh',
-  text: props.i18n.runtimeRefresh || '重新检查下载状态',
-  hint: RUNTIME_URL,
-  action: () => void checkRuntime(),
-  actionTitle: runtimeChecking.value ? (props.i18n.loading || '加载中') : (props.i18n.refresh || '刷新'),
-  actionIcon: '#iconRefresh',
+const ensureSherpaRuntime = async () => {
+  if (runtimeBusy.value) return
+  runtimeBusy.value = true
+  try {
+    const { SHERPA_FILES, ensureRuntime } = await import('@/utils/runtimeAssets')
+    await ensureRuntime('sherpa-onnx', SHERPA_FILES)
+    await checkRuntime()
+  } finally { runtimeBusy.value = false }
+}
+const runtimeRow = computed(() => [{
+  key: 'runtime-tts',
+  text: props.i18n.ttsRuntime || '离线朗读引擎（sherpa-onnx）',
+  hint: '下载模型或首次朗读时自动拉取（国内加速镜像）',
+  meta: runtimeReady.value === null ? '检查中…' : runtimeReady.value ? '已就绪' : '未下载',
+  alwaysShowActions: true,
+  action: () => void (runtimeReady.value ? checkRuntime() : ensureSherpaRuntime()),
+  actionTitle: runtimeBusy.value ? '处理中…' : runtimeReady.value ? '刷新' : '下载引擎',
+  actionIcon: runtimeReady.value ? '#iconRefresh' : '#iconDownload',
+  actionDisabled: runtimeBusy.value,
 }])
 const fontGuideRows = computed(() => [{
   key: 'custom-fonts',
@@ -638,21 +647,50 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
               <template v-for="section in voiceSections" :key="section.key">
                 <SectionTitle :title="section.title" :icon="settingSectionIcon('voice', section.key)" :open="isSubOpen(section.key)" :aria-label="section.hint || ''" @toggle="toggleSub(section.key)" />
                 <template v-if="isSubOpen(section.key)">
+                  <li v-if="section.key === 'ttsVoices' && ttsVoices.length" class="sr-voice-filter">
+                    <button
+                      v-for="f in ONLINE_VOICE_FILTERS"
+                      :key="f.id"
+                      type="button"
+                      class="sr-voice-chip"
+                      :class="{ active: onlineLangFilter === f.id }"
+                      @click="onlineLangFilter = f.id"
+                    >{{ f.label }}</button>
+                  </li>
                   <SettingRows :rows="section.rows" :empty="section.empty" :load-label="section.loadLabel" :loading="loadingTTS" :i18n="i18n" @load="!loadingTTS && loadTTS()" />
                 </template>
               </template>
+              <SectionTitle title="自定义神经语音（本地 / OpenAI 兼容）" :icon="settingSectionIcon('voice', 'ttsCustom')" :open="isSubOpen('ttsCustom')" aria-label="直连本机 CosyVoice2 / Fish-Speech / Kokoro-FastAPI / IndexTTS2 或云端兼容接口" @toggle="toggleSub('ttsCustom')" />
+              <template v-if="isSubOpen('ttsCustom')">
+                <li class="b3-list-item sr-setting-row">
+                  <span class="b3-list-item__text">接口地址</span>
+                  <input class="b3-text-field sr-custom-tts-input" :value="settings.tts.customApi?.baseUrl || ''" placeholder="http://127.0.0.1:8880/v1" @input="updateCustomTTS('baseUrl', ($event.target as HTMLInputElement).value)">
+                </li>
+                <li class="b3-list-item sr-setting-row">
+                  <span class="b3-list-item__text">API 密钥（可选）</span>
+                  <input class="b3-text-field sr-custom-tts-input" type="password" :value="settings.tts.customApi?.apiKey || ''" placeholder="本地服务留空" @input="updateCustomTTS('apiKey', ($event.target as HTMLInputElement).value)">
+                </li>
+                <li class="b3-list-item sr-setting-row">
+                  <span class="b3-list-item__text">模型名称</span>
+                  <input class="b3-text-field sr-custom-tts-input" :value="settings.tts.customApi?.model || ''" placeholder="kokoro / tts-1" @input="updateCustomTTS('model', ($event.target as HTMLInputElement).value)">
+                </li>
+                <li class="b3-list-item sr-setting-row">
+                  <span class="b3-list-item__text">音色（逗号分隔）</span>
+                  <input class="b3-text-field sr-custom-tts-input" :value="settings.tts.customApi?.voice || ''" placeholder="zf_xiaoxiao,zm_yunxi" @input="updateCustomTTS('voice', ($event.target as HTMLInputElement).value)">
+                </li>
+                <li class="b3-list-item sr-setting-row">
+                  <span class="b3-list-item__text">保存后会在“我的语音”中显示</span>
+                  <button class="b3-button b3-button--outline" @click="activateCustomTTS">设为当前语音</button>
+                </li>
+              </template>
+              <SectionTitle :title="i18n.ttsOfflinePack || '离线神经模型'" :icon="settingSectionIcon('voice', 'ttsOffline')" :open="isSubOpen('ttsOffline')" aria-label="一键国内加速下载或手动导入离线 TTS 模型" @toggle="toggleSub('ttsOffline')" />
+              <template v-if="isSubOpen('ttsOffline')">
+                <li class="fn__none"><input id="sr-tts-model-folder" type="file" multiple webkitdirectory directory @change="importOfflineTTS"><input ref="ttsModelArchiveInput" type="file" accept=".tar.bz2,application/x-bzip2" @change="event => importOfflineTTS(event, true)"></li>
+                <SettingRows :rows="runtimeRow" :i18n="i18n" />
+                <SettingRows :rows="offlineTTSRows" />
+              </template>
             </template>
             <SettingRows v-else :rows="[]" :empty="i18n.ttsNotConfigured || '语音未配置'" :i18n="i18n" />
-        </SettingSection>
-
-        <SettingSection :title="i18n.runtimeAssets || '运行时组件'" :icon="settingSectionIcon('root', 'runtime')" :open="isOpen('runtime')" @toggle="toggleAccordion('runtime')">
-          <SettingRows :rows="runtimeRows" :i18n="i18n" />
-          <SettingRows :rows="runtimeRefreshRow" :i18n="i18n" />
-          <SectionTitle :title="i18n.ttsOfflinePack || '离线语音模型'" :icon="settingSectionIcon('voice', 'ttsOffline')" :open="isSubOpen('ttsOffline')" :aria-label="i18n.ttsOfflinePackDesc || '管理下载与导入的离线 TTS 模型'" @toggle="toggleSub('ttsOffline')" />
-          <template v-if="isSubOpen('ttsOffline')">
-            <li class="fn__none"><input id="sr-tts-model-folder" type="file" multiple webkitdirectory directory @change="importOfflineTTS"><input ref="ttsModelArchiveInput" type="file" accept=".tar.bz2,application/x-bzip2" @change="event => importOfflineTTS(event, true)"></li>
-            <SettingRows :rows="offlineTTSRows" />
-          </template>
         </SettingSection>
 
       <div class="sr-settings-actions">
@@ -673,6 +711,10 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
 .bs-tree__scroll{display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:8px 0 8px 8px;box-sizing:border-box}
 .bs-tree :deep(ul){padding:0;list-style:none}
 .bs-tree :deep(.b3-list){margin:0;background:transparent}
+.sr-custom-tts-input{width:170px;max-width:58%;height:26px;font-size:12px}
+.sr-voice-filter{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px 6px}
+.sr-voice-chip{border:1px solid var(--b3-border-color);border-radius:10px;padding:2px 8px;font-size:11px;background:transparent;color:var(--b3-theme-on-surface-light);cursor:pointer}
+.sr-voice-chip.active{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary);color:var(--b3-theme-on-primary)}
 .bs-tree :deep(.b3-list-item){overflow:visible}
 .bs-tree :deep(.sr-section-title){margin:0;border-radius:var(--b3-border-radius)}
 .bs-tree :deep(.b3-list-item--hide-action + .b3-list-item--hide-action){border-top:1px solid var(--b3-border-color)}

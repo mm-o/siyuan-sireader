@@ -1,12 +1,47 @@
 import loadBZip2WASM from 'bzip2-wasm/bzip2-1.0.8/bzip2.mjs'
 import pluginInfo from '@/../plugin.json'
-import { BUILTIN_KOKORO, BUILTIN_XIAO_YA, createPiperImportManifest, isSafeOfflineModelId, modelAssetStoragePath, normalizeModelRelativePath, safeTarFilePath, validateArchiveFiles, validateOfflineModelAssetPath, OFFLINE_MODEL_VOICES, type ImportFileMetadata, type OfflineTTSModelManifest } from './offlineTTSModels'
+import { BUILTIN_KOKORO, BUILTIN_XIAO_YA, RECOMMENDED_OFFLINE_MODELS, createPiperImportManifest, detectOfflineModelManifest, isSafeOfflineModelId, modelAssetStoragePath, normalizeModelRelativePath, safeTarFilePath, validateArchiveFiles, validateOfflineModelAssetPath, OFFLINE_MODEL_VOICES, type ImportFileMetadata, type OfflineTTSModelManifest, type OfflineTTSPreset } from './offlineTTSModels'
 
 const ROOT = '/data/public/siyuan-sireader/tts'
 const PUBLIC_ROOT = '/public/siyuan-sireader/tts'
-import { ensureRuntime, SHERPA_FILES } from '@/utils/runtimeAssets'
+import { ensureRuntime, mirrorUrls, SHERPA_FILES } from '@/utils/runtimeAssets'
 export const OFFICIAL_TTS_MODELS_URL = 'https://k2-fsa.github.io/sherpa/onnx/tts/all/'
 const MANIFEST_FILE = 'sireader-model.json'
+
+const fetchBytesWithMirrors = async (url: string, onProgress?: (ratio: number) => void): Promise<Uint8Array> => {
+  let lastError: unknown
+  for (const candidate of mirrorUrls(url)) {
+    try {
+      const res = await fetch(candidate)
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const total = Number(res.headers.get('Content-Length') || 0)
+      if (!res.body || !total) {
+        const buf = new Uint8Array(await res.arrayBuffer())
+        if (buf.byteLength) { onProgress?.(1); return buf }
+        throw new Error('返回空内容')
+      }
+      const reader = res.body.getReader()
+      const chunks: Uint8Array[] = []
+      let loaded = 0
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) {
+          chunks.push(value)
+          loaded += value.byteLength
+          onProgress?.(Math.min(1, loaded / total))
+        }
+      }
+      const out = new Uint8Array(loaded)
+      let offset = 0
+      for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.byteLength }
+      return out
+    } catch (err) {
+      lastError = err
+    }
+  }
+  throw new Error(`下载失败：${lastError instanceof Error ? lastError.message : String(lastError)}`)
+}
 
 class BZip2 {
   private module: any
@@ -71,7 +106,14 @@ const storeModelFiles = async (id: string, files: { name: string; data: Uint8Arr
   return storagePaths
 }
 
-const extractAndInstall = async (archive: Uint8Array, manifest: OfflineTTSModelManifest, onProgress: (value: number) => void) => {
+const VALID_KINDS = new Set(['piper-vits', 'kokoro', 'matcha', 'kitten'])
+
+const extractAndInstall = async (
+  archive: Uint8Array,
+  archiveName: string,
+  onProgress: (value: number) => void,
+  extraFiles: { name: string; data: Uint8Array }[] = [],
+) => {
   const bz = await new BZip2().init()
   let length = archive.length * 6
   let tar: Uint8Array
@@ -80,62 +122,93 @@ const extractAndInstall = async (archive: Uint8Array, manifest: OfflineTTSModelM
   }
   const entries = tarEntries(tar!)
   if (!entries.length) throw new Error('离线语音包中没有可用文件')
-  const files = entries.map(file => ({ ...file, name: validateOfflineModelAssetPath(file.name) }))
-  validateArchiveFiles(files.map(file => file.name), manifest)
-  const installed = { ...manifest, files: files.map(file => file.name), installed: true }
-  // Archives from Sherpa have one named root directory. Normalize the model
-  // paths against the actual extracted files instead of assuming that root.
-  const names = new Set(files.map(file => file.name))
-  const fixPath = (path: string) => names.has(path) ? path : [...names].find(name => name.endsWith(`/${path}`)) || path
-  installed.model = fixPath(manifest.model)
-  installed.tokens = fixPath(manifest.tokens)
-  if (installed.voices) installed.voices = fixPath(manifest.voices!)
-  if (installed.lexicon) installed.lexicon = installed.lexicon.split(',').map(fixPath).join(',')
-  if (installed.dataDir) installed.dataDir = files.some(file => file.name.startsWith(`${installed.dataDir}/`)) ? installed.dataDir : files.find(file => file.name.includes('/espeak-ng-data/'))?.name.split('/espeak-ng-data/')[0] + '/espeak-ng-data'
+  const files = [...entries, ...extraFiles].map(file => ({ ...file, name: validateOfflineModelAssetPath(file.name) }))
+  const paths = files.map(file => file.name)
+  const manifest = detectOfflineModelManifest(paths, archiveName)
+  validateArchiveFiles(paths, manifest)
+  const manager = new OfflineTTSManager()
+  if (await manager.hasModel(manifest.id)) throw new Error(`离线模型“${manifest.name}”已存在，请先在设置中删除已有模型`)
+  const installed = { ...manifest, files: paths, installed: true }
   try {
-    const storagePaths = await storeModelFiles(manifest.id, files)
+    const storagePaths = await storeModelFiles(manifest.id, files, onProgress)
     await writeModelManifest({ ...installed, ...(Object.keys(storagePaths).length ? { storagePaths } : {}) })
   } catch (error) {
-    await new OfflineTTSManager().remove(manifest.id).catch(() => {})
+    await manager.remove(manifest.id).catch(() => {})
     throw error
   }
   onProgress(100)
-  return files.length
+  return installed
 }
 
+let cachedList: OfflineTTSModelManifest[] | null = null
+
 export class OfflineTTSManager {
-  async list() {
+  async list(force = false) {
+    if (!force && cachedList) return cachedList
     const entries = await readDirectory(ROOT)
     const ids = new Set([BUILTIN_XIAO_YA.id, BUILTIN_KOKORO.id, ...entries.map(entry => entry?.name).filter((name): name is string => typeof name === 'string' && isSafeOfflineModelId(name))])
     const manifests: OfflineTTSModelManifest[] = []
-    for (const id of ids) {
-      if (!await this.hasDirectory(id)) continue
+    await Promise.all([...ids].map(async id => {
+      if (!await this.hasDirectory(id)) return
       const response = await fetch(`${managedPath(id)}/${MANIFEST_FILE}`, { cache: 'no-store' }).catch(() => null)
       if (response?.ok) {
         try {
           const manifest = await response.json()
-          if (manifest.id === id && (manifest.kind === 'piper-vits' || manifest.kind === 'kokoro')) manifests.push({ ...manifest, installed: true })
+          if (manifest.id === id && VALID_KINDS.has(manifest.kind)) manifests.push({ ...manifest, installed: true })
         } catch {}
-      } else if (id === BUILTIN_XIAO_YA.id && await this.hasRequiredFiles(BUILTIN_XIAO_YA)) manifests.push({ ...BUILTIN_XIAO_YA, installed: true })
-    }
-    return [
-      { ...BUILTIN_XIAO_YA, installed: manifests.some(item => item.id === BUILTIN_XIAO_YA.id) },
-      { ...BUILTIN_KOKORO, installed: manifests.some(item => item.id === BUILTIN_KOKORO.id) },
+      } else if (id === BUILTIN_XIAO_YA.id && await this.hasRequiredFiles(BUILTIN_XIAO_YA)) {
+        manifests.push({ ...BUILTIN_XIAO_YA, installed: true })
+      }
+    }))
+    const kokoro = manifests.find(item => item.id === BUILTIN_KOKORO.id)
+    const xiaoYa = manifests.find(item => item.id === BUILTIN_XIAO_YA.id)
+    return (cachedList = [
+      kokoro ? { ...kokoro, installed: true } : { ...BUILTIN_KOKORO, installed: false },
+      xiaoYa ? { ...xiaoYa, installed: true } : { ...BUILTIN_XIAO_YA, installed: false },
       ...manifests.filter(item => ![BUILTIN_XIAO_YA.id, BUILTIN_KOKORO.id].includes(item.id)),
-    ]
+    ])
   }
 
+  async hasModel(id: string) { return this.hasDirectory(id) }
   private async hasDirectory(id: string) { return (await readDirectory(`${ROOT}/${id}`)).length > 0 }
   private async hasRequiredFiles(manifest: OfflineTTSModelManifest) {
     const entries = await readDirectory(`${ROOT}/${manifest.id}`)
     const names = new Set(entries.map(entry => entry?.name))
     return names.has(manifest.model) && names.has(manifest.tokens)
   }
-  async installed() { return (await this.list()).some(model => model.id === BUILTIN_XIAO_YA.id && model.installed) }
+  async installed() { return (await this.list()).some(model => model.installed) }
+  async importArchive(file: File, onProgress: (value: number) => void = () => {}) {
+    if (!/\.tar\.bz2$/i.test(file.name)) throw new Error('请选择 Sherpa-ONNX 官方 .tar.bz2 离线模型包')
+    const manifest = await extractAndInstall(new Uint8Array(await file.arrayBuffer()), file.name, onProgress)
+    cachedList = null
+    return manifest
+  }
   async importKokoroArchive(file: File, onProgress: (value: number) => void = () => {}) {
-    if (!/\.tar\.bz2$/i.test(file.name)) throw new Error('请选择 Kokoro 官方 .tar.bz2 压缩包')
-    if (await this.hasDirectory(BUILTIN_KOKORO.id)) throw new Error('Kokoro 模型目录已存在，请先在设置中删除已有模型')
-    return extractAndInstall(new Uint8Array(await file.arrayBuffer()), BUILTIN_KOKORO, onProgress)
+    return this.importArchive(file, onProgress)
+  }
+  async downloadPreset(presetOrId: OfflineTTSPreset | string, onProgress: (value: number) => void = () => {}) {
+    const preset = typeof presetOrId === 'string'
+      ? RECOMMENDED_OFFLINE_MODELS.find(item => item.id === presetOrId)
+      : presetOrId
+    if (!preset) throw new Error('未知的推荐离线模型')
+    if (await this.hasDirectory(preset.id)) throw new Error(`离线模型“${preset.name}”已存在，请先删除后再重新下载`)
+    const extraCount = preset.extraFiles?.length || 0
+    const dlWeight = extraCount ? 55 : 75
+    const archive = await fetchBytesWithMirrors(preset.archiveUrl, r => onProgress(Math.round(r * dlWeight)))
+    const extras: { name: string; data: Uint8Array }[] = []
+    if (preset.extraFiles?.length) {
+      const each = 20 / preset.extraFiles.length
+      for (let i = 0; i < preset.extraFiles.length; i++) {
+        const extra = preset.extraFiles[i]
+        const data = await fetchBytesWithMirrors(extra.url, r => onProgress(Math.round(dlWeight + (i + r) * each)))
+        extras.push({ name: extra.name, data })
+      }
+    }
+    const manifest = await extractAndInstall(archive, preset.archiveName, v => onProgress(Math.round(75 + v * 0.2)), extras)
+    await ensureRuntime('sherpa-onnx', SHERPA_FILES).catch(() => {})
+    cachedList = null
+    onProgress(100)
+    return manifest
   }
   async importPiper(files: FileList | File[], onProgress: (value: number) => void = () => {}) {
     const selected = Array.from(files)
@@ -144,11 +217,17 @@ export class OfflineTTSManager {
       relativePath: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
       text: /\.onnx\.json$/i.test(file.name) ? await file.text() : undefined,
     })))
-    const manifest = createPiperImportManifest(metadata)
+    const hasPiperConfig = metadata.some(item => /\.onnx\.json$/i.test(item.name))
+    const normalizedPaths = metadata.map(item => normalizeModelRelativePath(item.relativePath))
+    const firstFolder = metadata[0]?.relativePath.replace(/\\/g, '/').split('/')[0] || ''
+    const manifest = hasPiperConfig
+      ? createPiperImportManifest(metadata)
+      : detectOfflineModelManifest(normalizedPaths, firstFolder)
     if (await this.hasDirectory(manifest.id)) throw new Error(`模型“${manifest.name}”已存在，请先删除或重命名来源文件夹`)
     try {
-      const storagePaths = await storeModelFiles(manifest.id, selected.map((file, index) => ({ name: normalizeModelRelativePath(metadata[index].relativePath), data: file })), onProgress)
+      const storagePaths = await storeModelFiles(manifest.id, selected.map((file, index) => ({ name: normalizedPaths[index], data: file })), onProgress)
       await writeModelManifest({ ...manifest, installed: true, ...(Object.keys(storagePaths).length ? { storagePaths } : {}) })
+      cachedList = null
     } catch (error) {
       await this.remove(manifest.id).catch(() => {})
       throw error
@@ -157,6 +236,7 @@ export class OfflineTTSManager {
   }
   async remove(id: string) {
     if (!isSafeOfflineModelId(id)) throw new Error('模型 ID 无效')
+    cachedList = null
     await disposeOfflineTTS()
     const { removeFile } = await import('@/api')
     const root = `${ROOT}/${id}`
@@ -197,8 +277,15 @@ type PendingRequest = { type: string; resolve: (value: any) => void; reject: (er
 let worker: Worker | null = null
 let requestId = 0
 let activeManifestId = ''
+let idleTimer: ReturnType<typeof setTimeout> | null = null
+const IDLE_DISPOSE_MS = 3 * 60 * 1000
+const touchIdleTimer = () => {
+  if (idleTimer) clearTimeout(idleTimer)
+  idleTimer = setTimeout(() => { if (!pending.size) void disposeOfflineTTS() }, IDLE_DISPOSE_MS)
+}
 const pending = new Map<number, PendingRequest>()
 const failWorker = (error: Error) => {
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = null }
   for (const request of pending.values()) request.reject(error)
   pending.clear()
   worker?.terminate()
@@ -210,10 +297,8 @@ const getWorker = () => {
   const url = `/plugins/${pluginInfo.name}/offlineTTS.worker.js`
   worker = new Worker(url, { name: 'sireader-offline-tts' })
   worker.onmessage = (event: MessageEvent) => {
-    const { id, result, error, type } = event.data || {}
-    if (type === 'ready') {
-      return
-    }
+    const { id, result, error, type, cancelled } = event.data || {}
+    if (type === 'ready') return
     if (type === 'fatal') {
       const failure = new Error(`离线语音工作线程异常：${error || 'Worker fatal error'}`)
       console.error('[SiReader Offline TTS] Worker reported fatal error', { modelId: activeManifestId, error })
@@ -223,7 +308,8 @@ const getWorker = () => {
     const request = pending.get(id)
     if (!request) return
     pending.delete(id)
-    if (error) {
+    if (cancelled) request.reject(new Error('TTS_CANCELLED'))
+    else if (error) {
       console.error('[SiReader Offline TTS] Worker request failed', { id, type: request.type, modelId: activeManifestId, error })
       request.reject(new Error(error))
     } else request.resolve(result)
@@ -257,12 +343,16 @@ export const initializeOfflineTTS = async (manifest: OfflineTTSModelManifest) =>
 }
 export const synthesizeOfflineTTS = async (manifest: OfflineTTSModelManifest, text: string, speed = 1, sid = 0) => {
   if (!text.trim()) throw new Error('没有可朗读的文本')
-  if (activeManifestId !== manifest.id) {
-    await initializeOfflineTTS(manifest)
-  }
+  if (activeManifestId !== manifest.id) await initializeOfflineTTS(manifest)
+  touchIdleTimer()
   return requestWorker<OfflineAudio>('synthesize', { text, speed, sid })
 }
+export const cancelOfflineTTS = () => {
+  if (!worker) return
+  try { worker.postMessage({ type: 'cancel', beforeId: requestId }) } catch {}
+}
 export const disposeOfflineTTS = async () => {
+  if (idleTimer) { clearTimeout(idleTimer); idleTimer = null }
   activeManifestId = ''
   if (!worker) return
   await requestWorker<void>('dispose').catch(() => {})

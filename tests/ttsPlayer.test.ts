@@ -14,6 +14,7 @@ vi.mock('@/tts/OfflineTTS', () => ({
   OfflineTTSManager: class { getManifest = vi.fn(async (id: string) => ({ id, name: '测试语音', kind: 'piper-vits', model: 'model.onnx', tokens: 'tokens.txt', installed: true })) },
   initializeOfflineTTS: vi.fn(async () => {}),
   synthesizeOfflineTTS: vi.fn(async () => ({ samples: new Float32Array([0.1, 0.2]), sampleRate: 22050 })),
+  cancelOfflineTTS: vi.fn(),
 }), { virtual: true })
 
 class AudioContextMock {
@@ -88,5 +89,130 @@ describe('TTS reader progression', () => {
     await player.play()
 
     expect(overlayer.add).toHaveBeenCalledWith('sireader-tts-current', playbackRange, expect.any(Function), expect.any(Object))
+  })
+
+  it('passes pitch to Edge synthesis, reuses AudioContext, and preserves prefetched sentence ranges', async () => {
+    let ctxCreated = 0
+    class CountingAudioContext extends AudioContextMock {
+      constructor() {
+        super()
+        ctxCreated++
+      }
+    }
+    vi.stubGlobal('AudioContext', CountingAudioContext)
+    vi.stubGlobal('Node', { ELEMENT_NODE: 1 })
+    vi.stubGlobal('DOMParser', class { parseFromString(value: string) { return { documentElement: { textContent: String(value || '').replace(/<[^>]*>/g, '') } } } })
+
+    const ownerDocument = {}
+    const overlayer = { add: vi.fn(), remove: vi.fn() }
+    const ranges = [
+      { startContainer: { ownerDocument }, toString: () => '第一句。' },
+      { startContainer: { ownerDocument }, toString: () => '第二句。' },
+    ]
+    let cursor = -1
+    const tts = {
+      doc: {},
+      start() {},
+      resume: () => '',
+      nextMark: () => { cursor++; return ranges[cursor] ? `<speak><mark name="m${cursor}"/>${ranges[cursor].toString()}</speak>` : '' },
+      setMark() {},
+      getLastRange: () => {
+        const r = ranges[cursor]
+        return r ? { ...r, cloneRange: () => r } : undefined
+      },
+    }
+    const view = {
+      renderer: { scrollToAnchor: vi.fn(), getContents: () => [{ doc: ownerDocument, overlayer }] },
+      tts,
+      initTTS: vi.fn(async () => {}),
+      next: vi.fn(async () => {}),
+    }
+    const { EdgeTTSPlayer } = await import('@/tts/TTSPlayer')
+    const p1 = new EdgeTTSPlayer(view, { voice: 'zh-CN-XiaoxiaoNeural', rate: 1.2, pitch: 1.3, autoTurnPage: false, highlightText: true })
+    await p1.play()
+
+    cursor = -1
+    const p2 = new EdgeTTSPlayer(view, { voice: 'zh-CN-XiaoxiaoNeural', rate: 1.0, pitch: 0.9, autoTurnPage: false, highlightText: false })
+    await p2.play()
+
+    expect(ctxCreated).toBe(1)
+    expect(overlayer.add).toHaveBeenNthCalledWith(1, 'sireader-tts-current', ranges[0], expect.any(Function), expect.any(Object))
+    expect(overlayer.add).toHaveBeenNthCalledWith(2, 'sireader-tts-current', ranges[1], expect.any(Function), expect.any(Object))
+  })
+
+  it('keeps spoken text and highlight strictly aligned during jump(+1) and jump(-1) even with prefetching', async () => {
+    const manualSources: { end: () => void; stop: () => void }[] = []
+    class ManualAudioContext extends AudioContextMock {
+      createBufferSource() {
+        let ended: (() => void) | undefined
+        let stopped = false
+        const handle = {
+          end: () => { if (!stopped) ended?.() },
+          stop: () => { stopped = true; ended?.() },
+        }
+        return {
+          buffer: null,
+          connect() {},
+          addEventListener(_name: string, handler: () => void) { ended = handler },
+          start() { manualSources.push(handle) },
+          stop() { handle.stop() },
+        }
+      }
+    }
+    vi.stubGlobal('AudioContext', ManualAudioContext)
+    vi.stubGlobal('Node', { ELEMENT_NODE: 1 })
+    vi.stubGlobal('DOMParser', class { parseFromString(value: string) { return { documentElement: { textContent: String(value || '').replace(/<[^>]*>/g, '') } } } })
+
+    const ownerDocument = {}
+    const overlayer = { add: vi.fn(), remove: vi.fn() }
+    const ranges = [
+      { startContainer: { ownerDocument }, toString: () => '句一。' },
+      { startContainer: { ownerDocument }, toString: () => '句二。' },
+      { startContainer: { ownerDocument }, toString: () => '句三。' },
+    ]
+    let cursor = -1
+    const tts = {
+      doc: {},
+      start() {},
+      resume: () => '',
+      nextMark: () => { cursor++; return ranges[cursor] ? `<speak><mark name="m${cursor}"/>${ranges[cursor].toString()}</speak>` : '' },
+      prevMark: () => '',
+      setMark() {},
+      getLastRange: () => {
+        const r = ranges[cursor]
+        return r ? { ...r, cloneRange: () => r } : undefined
+      },
+    }
+    const view = {
+      renderer: { scrollToAnchor: vi.fn(), getContents: () => [{ doc: ownerDocument, overlayer }] },
+      tts,
+      initTTS: vi.fn(async () => {}),
+      next: vi.fn(async () => {}),
+    }
+    const events: { text: string; range: any }[] = []
+    const { EdgeTTSPlayer } = await import('@/tts/TTSPlayer')
+    const player = new EdgeTTSPlayer(view, {
+      voice: 'zh-CN-XiaoxiaoNeural',
+      autoTurnPage: false,
+      highlightText: true,
+      onBlock: (text: string) => events.push({ text, range: overlayer.add.mock.calls.at(-1)?.[1] }),
+    })
+
+    const playPromise = player.play()
+    await vi.waitFor(() => expect(manualSources.length).toBe(1))
+    expect(overlayer.add).toHaveBeenLastCalledWith('sireader-tts-current', ranges[0], expect.any(Function), expect.any(Object))
+
+    // 播放第 1 句时预取已拉取第 2 句；此时点下一句必须精准跳到第 2 句（不能跳过第 2 句）
+    const jumpNext = player.jump(1)
+    await vi.waitFor(() => expect(manualSources.length).toBe(2))
+    expect(overlayer.add).toHaveBeenLastCalledWith('sireader-tts-current', ranges[1], expect.any(Function), expect.any(Object))
+
+    // 再点上一句必须精准退回第 1 句
+    const jumpPrev = player.jump(-1)
+    await vi.waitFor(() => expect(manualSources.length).toBe(3))
+    expect(overlayer.add).toHaveBeenLastCalledWith('sireader-tts-current', ranges[0], expect.any(Function), expect.any(Object))
+
+    player.stop()
+    await Promise.all([playPromise, jumpNext, jumpPrev])
   })
 })

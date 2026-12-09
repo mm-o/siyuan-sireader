@@ -37,8 +37,13 @@ export const runtimeHint = (name: string, file: string) => `${RUNTIME_ROOT}/${na
 
 const base = () => String((globalThis as any).__sireaderRuntimeBase || DOWNLOAD_BASE).replace(/\/$/, '')
 
-// 旧版本的插件目录里可能还留着这些文件，能直接用就不必下载
-const localSources = (name: string, file: string) => [`${PLUGIN_ROOT}/${name}/${file}`, `${base()}/${file}`]
+export const mirrorUrls = (url: string) =>
+  url.startsWith('https://github.com/') ? [`https://gh-proxy.com/${url}`, url] : [url]
+
+const localSources = (name: string, file: string) => [
+  `${PLUGIN_ROOT}/${name}/${file}`,
+  ...mirrorUrls(`${base()}/${file}`),
+]
 
 const fetchRuntime = async (name: string, file: string) => {
   for (const source of localSources(name, file)) {

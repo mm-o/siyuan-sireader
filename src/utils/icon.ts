@@ -43,6 +43,11 @@ export const readerIconPaths = {
     "M3 6h18",
     "M3 12h18",
     "M3 18h18"
+  ],
+  "cpu": [
+    "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+    "M9 9h6v6H9z",
+    "M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"
   ]
 }
 const READER_ICONS = `

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_KOKORO, createPiperImportManifest, isSafeOfflineModelId, modelAssetStoragePath, normalizeModelRelativePath, offlineVoiceModel, OFFLINE_MODEL_VOICES, safeTarFilePath, validateArchiveFiles, validateOfflineModelAssetPath } from '@/tts/offlineTTSModels'
+import { BUILTIN_KOKORO, createPiperImportManifest, detectOfflineModelManifest, isSafeOfflineModelId, modelAssetStoragePath, normalizeModelRelativePath, offlineVoiceModel, OFFLINE_MODEL_VOICES, safeTarFilePath, validateArchiveFiles, validateOfflineModelAssetPath } from '@/tts/offlineTTSModels'
+import { parseCustomTTSVoices, resolveCustomSpeechUrl } from '@/tts/TTSEngine'
 
 describe('offline TTS model metadata', () => {
   it('normalizes selected folder paths and rejects traversal', () => {
@@ -64,5 +65,59 @@ describe('offline TTS model metadata', () => {
     expect(voices).toHaveLength(103)
     expect(voices[3]).toMatchObject({ name: 'offline:kokoro-82m-zh-en:3', displayName: expect.stringContaining('zf_001'), locale: 'zh-CN' })
     expect(offlineVoiceModel('offline:kokoro-82m-zh-en:102')).toEqual({ modelId: 'kokoro-82m-zh-en', sid: 102 })
+  })
+
+  it('auto-detects Matcha-Icefall, Kokoro INT8, and KittenTTS archives', () => {
+    const matcha = detectOfflineModelManifest([
+      'matcha-icefall-zh-en/model-steps-3.onnx',
+      'matcha-icefall-zh-en/vocos-16khz-univ.onnx',
+      'matcha-icefall-zh-en/tokens.txt',
+      'matcha-icefall-zh-en/lexicon.txt',
+      'matcha-icefall-zh-en/espeak-ng-data/en-us',
+      'matcha-icefall-zh-en/date.fst',
+      'matcha-icefall-zh-en/number.fst',
+    ], 'matcha-icefall-zh-en.tar.bz2')
+    expect(matcha).toMatchObject({
+      kind: 'matcha',
+      model: 'matcha-icefall-zh-en/model-steps-3.onnx',
+      vocoder: 'matcha-icefall-zh-en/vocos-16khz-univ.onnx',
+      sampleRate: 16000,
+    })
+
+    const kokoroInt8 = detectOfflineModelManifest([
+      'kokoro-int8-multi-lang-v1_1/model.int8.onnx',
+      'kokoro-int8-multi-lang-v1_1/voices.bin',
+      'kokoro-int8-multi-lang-v1_1/tokens.txt',
+      'kokoro-int8-multi-lang-v1_1/lexicon-us-en.txt',
+      'kokoro-int8-multi-lang-v1_1/lexicon-zh.txt',
+      'kokoro-int8-multi-lang-v1_1/espeak-ng-data/en-us',
+      'kokoro-int8-multi-lang-v1_1/date-zh.fst',
+      'kokoro-int8-multi-lang-v1_1/number-zh.fst',
+    ], 'kokoro-int8-multi-lang-v1_1.tar.bz2')
+    expect(kokoroInt8).toMatchObject({
+      id: 'kokoro-82m-zh-en',
+      kind: 'kokoro',
+      model: 'kokoro-int8-multi-lang-v1_1/model.int8.onnx',
+    })
+    expect(kokoroInt8.ruleFsts).toContain('date-zh.fst')
+
+    const kitten = detectOfflineModelManifest([
+      'kitten-nano-en-v0_1-fp16/model.fp16.onnx',
+      'kitten-nano-en-v0_1-fp16/voices.bin',
+      'kitten-nano-en-v0_1-fp16/tokens.txt',
+      'kitten-nano-en-v0_1-fp16/espeak-ng-data/en-us',
+    ], 'kitten-nano-en-v0_1-fp16.tar.bz2')
+    expect(kitten.kind).toBe('kitten')
+    expect(OFFLINE_MODEL_VOICES(kitten)).toHaveLength(8)
+  })
+
+  it('normalizes custom OpenAI-compatible TTS endpoints and parses multi-voice configs', () => {
+    expect(resolveCustomSpeechUrl('http://127.0.0.1:8880')).toBe('http://127.0.0.1:8880/v1/audio/speech')
+    expect(resolveCustomSpeechUrl('http://127.0.0.1:8880/v1/')).toBe('http://127.0.0.1:8880/v1/audio/speech')
+    expect(resolveCustomSpeechUrl('https://api.example.com/v1/audio/speech')).toBe('https://api.example.com/v1/audio/speech')
+    expect(parseCustomTTSVoices({ baseUrl: 'http://127.0.0.1:8880', voice: 'zf_xiaoxiao, zm_yunxi' })).toMatchObject([
+      { name: 'custom:zf_xiaoxiao', isCustom: true },
+      { name: 'custom:zm_yunxi', isCustom: true },
+    ])
   })
 })

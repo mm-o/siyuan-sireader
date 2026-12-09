@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.1.3-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.4-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,22 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.1.4 (2026-12-09)
+
+### Added
+
+- **Better offline voices with one-click download**: added built-in one-click downloads for **Matcha (Chinese & English)**, **Kokoro (103 voices)**, and **Kitten (lightweight English)** so you can listen to books completely offline.
+- **Custom AI voice services**: connect to local AI voice tools (such as CosyVoice2, Fish-Speech, Kokoro, or ChatTTS) or compatible cloud TTS services for natural, human-like reading.
+- **Language filter for online voices**: shows common Chinese and English voices by default with quick filter tabs (`Common` / `Chinese` / `English` / `JP & KR` / `All`).
+
+### Improved
+
+- **Smoother, quieter reading experience**: rebuilt the entire read-aloud engine for system, online, offline, and custom voices; merged all voice & offline model settings into one place; reduced CPU usage and fan noise during offline playback.
+
+### Fixed
+
+- Fixed highlight mismatch when skipping to the previous/next sentence, first-sentence stall on start, ignored online voice pitch, and infinite loop when reading selected text.
 
 ## v3.1.3 (2026-12-09)
 
