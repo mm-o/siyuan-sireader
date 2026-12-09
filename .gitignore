@@ -18,6 +18,7 @@ docs/*
 !docs/site/
 !docs/site/**
 !docs/离线词典使用说明.md
+!docs/离线语音使用说明.md
 src\components\backup
 .kiro
 server
