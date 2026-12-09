@@ -390,6 +390,15 @@ const dictRows = (section:any) => section.items.map((d:any, idx:number) => ({
 // 保存
 const save = async () => (emit('update:modelValue',settings.value),await props.onSave())
 const debouncedSave = (() => {let t:any;return () => (clearTimeout(t),t=setTimeout(save,300))})()
+const OVERRIDE_KEYS: Record<string, string[]> = {
+  textSettings: ['overrideFontSize', 'overrideLetterSpacing', 'overrideAlignment', 'overrideFont'],
+  paragraphSettings: ['overrideLineHeight', 'overrideParagraphSpacing', 'overrideIndent'],
+}
+const isAllOverrideOn = (group: string) => OVERRIDE_KEYS[group]?.every(k => !!(settings.value as any)[group]?.[k]) || false
+const toggleAllOverride = (group: string, value: boolean) => {
+  OVERRIDE_KEYS[group]?.forEach(k => { (settings.value as any)[group][k] = value })
+  void save()
+}
 const setFont = (f?:FontFileInfo) => (settings.value.textSettings.fontFamily=f?'custom':'inherit',settings.value.textSettings.customFont=f?{fontFamily:f.displayName,fontFile:f.name}:{fontFamily:'',fontFile:''},f?debouncedSave():save())
 const pickFont = (f:FontFileInfo) => { loadFont(f); setFont(f) }
 const saveTheme = () => { if (!can.value('reader-theme')) return settings.value.theme='default', showUpgrade('主题配色'); save() }
@@ -532,6 +541,15 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
         </SettingSection>
 
         <SettingSection v-for="group in appearanceGroups" :key="group.title" :title="i18n[group.title] || group.title" :icon="settingSectionIcon('appearance', group.title)" :open="isOpen(group.title)" @toggle="toggleAccordion(group.title)">
+            <SettingItem
+              v-if="OVERRIDE_KEYS[group.title]"
+              :item="{ key: `overrideAll_${group.title}`, type: 'checkbox' }"
+              :model-value="isAllOverrideOn(group.title)"
+              :label="i18n[group.title === 'textSettings' ? 'overrideAllText' : 'overrideAllParagraph'] || (group.title === 'textSettings' ? '全部覆写文本样式' : '全部覆写段落样式')"
+              :hint="i18n[group.title === 'textSettings' ? 'overrideAllTextDesc' : 'overrideAllParagraphDesc'] || ''"
+              :i18n="i18n"
+              @change="value => toggleAllOverride(group.title, value)"
+            />
             <SettingItem
               v-for="item in group.items"
               :key="item.key"

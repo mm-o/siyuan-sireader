@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.1.1-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -19,10 +19,32 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 
 ## 📝 Latest Updates
 
+## v3.1.2 (2026-12-09)
+
+### Added
+
+- **One-click TOC export / copy as nested Markdown list**: export or copy the PDF / EPUB table of contents from the TOC toolbar as an indented Markdown list with chapter backlinks to structure your reading notes instantly.
+- **No page-turn animation & PDF top toolbar setting**: added a "None" page-turn style option and a setting to hide the PDF top toolbar by default.
+- **Master toggles for text & paragraph overrides**: added master switches in Text and Paragraph settings to toggle all override flags at once.
+
+### Fixed
+
+- Fixed PDF zoom level and page layout (spread / flow / orientation) not persisting globally across reopen.
+- Fixed the mobile text-selection popup being covered by native HarmonyOS / Android selection menus by placing it below the selection (or at the top safe area when near the bottom).
+
 ## v3.1.1 (2026-12-09)
 
+### Added
+
 - **Two new bookshelf materials**: added **Wood** and **Liquid Glass** shelf styles alongside the default Minimalist style in the SiReader overview tab, with one-click switching and automatic adaptation to SiYuan theme colors and dark mode.
+
+### Improved
+
 - **Codebase cleanup & optimization**: streamlined and optimized files, logic, styles, and rendering performance across the codebase.
+
+### Fixed
+
+- Fixed SiYuan Cloud import list rendering, WeRead status filter counts, and drag-and-drop highlight flickering.
 
 ## v3.1.0 (2026-12-08)
 

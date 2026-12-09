@@ -53,7 +53,8 @@ const props = defineProps<{ source: File | string | null; settings?: ReaderSetti
 const emit = defineEmits<{ ready: [viewer: any, context: { documentId: string; bookUrl: string; storageKey: string }]; 'read-only': [value: boolean]; detached: [] }>()
 const host = ref<HTMLElement>()
 const status = ref('')
-const toolbarHidden = ref(false)
+const toolbarHidden = ref(!!props.settings?.pdfHideToolbar)
+watch(() => props.settings?.pdfHideToolbar, v => { toolbarHidden.value = !!v })
 const readOnly = ref(false)
 // 上游 afterCreate 是整份文档的设置；这里以本地状态为准，避免依赖它自己的激活链路。
 const keepTool = ref(!!props.settings?.pdfAnnotationKeepTool)
@@ -66,8 +67,9 @@ let pointer: PointerEvent | undefined
 const rememberPointer = (event: PointerEvent) => { pointer = event.pointerType === 'mouse' ? event : undefined }
 const clearHover = () => { if (noteTooltip.value) noteTooltip.value.style.display = 'none' }
 const sourceKey = () => props.storageKey || props.bookUrl || ''
+const latestSettings = () => ({ ...props.settings, ...(window as any).__sireader_settings }) as ReaderSettings
 const zoom = () => {
-  const value = props.settings?.pdfZoomLevel
+  const value = latestSettings().pdfZoomLevel
   return typeof value === 'number' && value > 0 ? { level: value } : { mode: typeof value === 'string' ? value : 'fit-width' }
 }
 const look = () => buildEmbedPdfLook((props.theme === 'custom' ? props.customTheme : PRESET_THEMES[props.theme || '']) || {})
@@ -91,6 +93,20 @@ let session: AbortController | undefined
 let detachDocument = () => {}
 let persistence = Promise.resolve()
 let zoomTimer: ReturnType<typeof setTimeout> | undefined
+let pendingStagePatch: Partial<ReaderSettings> | null = null
+const flushStagePatch = () => {
+  clearTimeout(zoomTimer)
+  if (!pendingStagePatch) return
+  const patch = pendingStagePatch
+  pendingStagePatch = null
+  if ((window as any).__sireader_settings) Object.assign((window as any).__sireader_settings, patch)
+  void settingsManager.patch(patch)
+}
+const scheduleStagePatch = (patch: Partial<ReaderSettings>) => {
+  pendingStagePatch = { ...pendingStagePatch, ...patch }
+  clearTimeout(zoomTimer)
+  zoomTimer = setTimeout(flushStagePatch, 300)
+}
 let switching = false
 let restoring: number | null = null
 let restoreCancelled = false
@@ -470,10 +486,14 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       if (isReflow) void sdtReflow.maybeExtend(currentIdx)
     }),
     stage.onZoomChanged(({ mode, level }: any) => {
+      if (isReflow) return
       const value = mode === 'custom' ? level : mode
-      if (value !== 'automatic' && value !== 'fit-page' && value !== 'fit-width' && typeof value !== 'number') return
-      clearTimeout(zoomTimer)
-      zoomTimer = setTimeout(() => { if (value !== props.settings?.pdfZoomLevel) void settingsManager.patch({ pdfZoomLevel: value }) }, 400)
+      if (typeof value !== 'number' && !['automatic', 'fit-page', 'fit-width', 'fit-all'].includes(value)) return
+      if (value !== latestSettings().pdfZoomLevel) scheduleStagePatch({ pdfZoomLevel: value })
+    }),
+    stage.onSettingsChanged?.(({ settings: s, changedKeys }: any) => {
+      if (isReflow || !changedKeys?.some((k: string) => k === 'flow' || k === 'layout' || k === 'spread')) return
+      scheduleStagePatch({ pdfStageLayout: { flow: s.flow, layout: s.layout, spread: s.spread } })
     }),
     annotation.onCreated(({ annotation: item }: any) => changed('create', item)),
     // 上游 afterCreate.tool='default' 没有把工具切回去，这里按同一策略补上（文本框创建后要保留输入，不切）。
@@ -751,7 +771,7 @@ function configuration() {
     readOnly: readOnly.value,
     features: { ...pdfFeatures, 'documents.open': false },
     plugins: {
-      stage: { zoom: zoom(), scrollBehavior: 'instant', scrollChaining: false },
+      stage: { ...latestSettings().pdfStageLayout, zoom: zoom(), scrollBehavior: 'instant', scrollChaining: false },
       // 底图预算 640 太小：大尺寸扫描页放大后全靠瓦片补锐，瓦片没覆盖到的地方会一直发虚。
       render: { snapshot: { scale: 2 }, fullPage: { maxWidth: Number(props.settings?.pdfRenderMaxWidth) || 640 } },
       annotation: {
@@ -797,7 +817,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
     controller.abort()
     detachDocument()
     detachDocument = () => {}
-    clearTimeout(zoomTimer)
+    flushStagePatch()
     for (const timer of restoreTimers) clearTimeout(timer)
     restoreTimers.clear()
     element?.remove()

@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.1.1-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -19,10 +19,32 @@
 
 ## 📝 最新更新
 
+## v3.1.2 (2026-12-09)
+
+### 新增
+
+- **目录一键导入 / 复制为多级 Markdown 列表**：支持在目录面板顶部一键将 PDF / EPUB 目录导入思源文档或复制为带章节回链的缩进 Markdown 列表，快速搭建阅读笔记结构。
+- **翻页无动画与 PDF 顶栏隐藏设置**：翻页效果新增「无动画」选项，设置项新增默认隐藏 PDF 顶部控制栏开关。
+- **文本与段落覆写总开关**：文本与段落设置分组新增一键联动总开关，可快速批量开启/关闭整组覆写。
+
+### 修复
+
+- 修复重开 PDF 后缩放百分比与页面布局未全局记住的问题。
+- 修复鸿蒙等移动端选中文本时思阅选词弹窗被系统原生浮窗遮挡的问题。
+
 ## v3.1.1 (2026-12-09)
 
+### 新增
+
 - **新增两种书架材质**：「思阅」书架在默认极简风格外新增「木质」与「液态玻璃」两种材质，支持一键切换并自动适配思源主题色与夜间模式。
+
+### 优化
+
 - **整体文件整理优化**：对所有相关文件进行整体梳理、精简与性能优化，交互更流畅简洁。
+
+### 修复
+
+- 修复导入面板「思盘」列表引用异常、微信读书视图状态计数偏差以及拖拽导入虚线框闪烁等问题。
 
 ## v3.1.0 (2026-12-08)
 

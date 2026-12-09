@@ -107,12 +107,28 @@ const buildBookMarkdown = async (item: ExportItem, ctx: ExportCtx | any, meta?: 
   )
   return keepInQuote(link) || item.chapter || meta.title
 }
-export const exportBookLink = async (item: ExportItem, ctx: ExportCtx) => {
+export const formatTocMarkdown = (items: any[], linkOf?: (href: string) => string) => {
+  const lines: string[] = []
+  const walk = (list: any[], level: number) => list.forEach(item => {
+    const text = inlineLinkText(item?.label || item?.title || '').replace(/[\[\]]/g, '\\$&')
+    if (text) {
+      const url = item?.href && linkOf ? linkOf(item.href) : ''
+      lines.push(`${'  '.repeat(level)}- ${url ? `[${text}](${url})` : text}`)
+    }
+    if (item?.subitems?.length) walk(item.subitems, level + 1)
+  })
+  walk(items || [], 0)
+  return lines.join('\n')
+}
+
+export const exportBookLink = async (item: ExportItem | any[], ctx: ExportCtx) => {
   const meta = await resolveExportMeta(ctx)
-  const md = await buildBookMarkdown(item, ctx, meta)
+  const md = Array.isArray(item)
+    ? formatTocMarkdown(item, ctx.bookUrl ? (await import('@/composables/useSetting')).buildSireaderLink.bind(null, ctx.bookUrl) : undefined)
+    : await buildBookMarkdown(item, ctx, meta)
+  if (!md) return ctx.showMsg(ctx.i18n?.noToc || '暂无目录', 'error')
   if (!shouldInsert(meta.settings)) return await writeClipboard(md, ctx.showMsg, ctx.bookUrl ? '已复制' : '仅复制文本')
-  await writeNote(md, meta, ctx)
-  ctx.showMsg('已插入笔记')
+  if (await writeNote(md, meta, ctx) !== null) ctx.showMsg('已插入笔记')
 }
 
 const markToExportItem = async (item: ExportItem | any, ctx: ExportCtx | any): Promise<ExportItem> => {

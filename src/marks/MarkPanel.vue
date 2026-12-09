@@ -190,7 +190,13 @@ const popupStyle = ({ x, y, maxHeight }: { x: number; y: number; maxHeight?: num
   maxHeight: maxHeight ? `${maxHeight}px` : undefined,
 })
 const cardPlacement = computed(() => placePopup(state.x, state.panelY || state.y + 24, 280, state.panel === 'translate' ? 420 : state.isEditing ? 560 : 220, false, true))
-const menuPosition = computed(() => popupStyle(placePopup(state.x, state.y, 240, 50, true)))
+const menuPosition = computed(() => {
+  if (!isMobile()) return popupStyle(placePopup(state.x, state.y, 240, 50, true))
+  const pos = placePopup(state.x, (state.panelY || state.y + 24) + 12, 240, 50, false)
+  // 移动端选区正上方常被鸿蒙/安卓系统原生选词弹窗覆盖，下方放不下时避开选区上方改为贴顶显示
+  if (pos.dir === 'down') pos.y = Math.max(16, (props.root?.getBoundingClientRect().top || 0) + 12)
+  return popupStyle(pos)
+})
 const cardPosition = computed(() => popupStyle(cardPlacement.value))
 const sendMenuPosition = computed(() => {
   const quickHeight = quickDocs.value.length * 40

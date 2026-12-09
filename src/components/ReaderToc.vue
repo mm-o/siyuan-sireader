@@ -112,6 +112,7 @@ const hasExpanded = computed(() => branchKeys.value.some(key => expandedKeys.val
 
 const toolbarActions = computed(() => [
       { id: 'thumbnail', icon: '#lucide-panels-top-left', label: props.i18n?.tocThumbnail || 'Thumbnails', show: isEmbedPdfMode.value },
+      { id: 'exportToc', icon: '#lucide-send', label: props.i18n?.exportToc || '导出目录', show: visibleToc.value.length > 0 },
       { id: 'expand', icon: hasExpanded.value ? '#lucide-panel-top-close' : '#lucide-panel-top-open', label: hasExpanded.value ? (props.i18n?.collapse || 'Collapse') : (props.i18n?.expand || 'Expand') },
       { id: 'reverse', icon: reverse.value ? '#lucide-arrow-up-1-0' : '#lucide-arrow-down-0-1', label: reverse.value ? (props.i18n?.descending || 'Descending') : (props.i18n?.ascending || 'Ascending') },
     ])
@@ -231,11 +232,11 @@ const scheduleInit = () => {
   })
 }
 
-const sendTocItem = async (href: string, label: string, clipboard = false) => {
+const sendTocItem = async (href: string | TOCItem[], label = '', clipboard = false) => {
   try {
     const bookUrl = getUrl() || ''
     await exportBookLink(
-      { chapter: label, cfi: href, text: label },
+      Array.isArray(href) ? href : { chapter: label, cfi: href, text: label },
       {
         bookUrl,
         bookInfo: bookUrl ? await bookshelfManager.getBook(bookUrl) : null,
@@ -327,10 +328,16 @@ const onTocClick = async (event: MouseEvent) => {
   else if (hasChild) toggleTocNode(key)
 }
 
-const handleToolbarAction = (id: string) => {
+const handleToolbarAction = (id: string, event?: MouseEvent) => {
   if (id === 'thumbnail') {
     window.dispatchEvent(new Event('sireader:close-reader-panels'))
     activeView.value?.executePdfCommand?.('panel:thumbnails')
+  } else if (id === 'exportToc') {
+    const rect = (event?.currentTarget as HTMLElement | null)?.getBoundingClientRect?.()
+    const m = new Menu()
+    m.addItem({ icon: 'iconUpload', label: props.i18n?.exportTocToDoc || '导入目录到文档', click: () => void sendTocItem(visibleToc.value, '', false) })
+    m.addItem({ icon: 'iconCopy', label: props.i18n?.copyTocMarkdown || '复制为 Markdown 目录', click: () => void sendTocItem(visibleToc.value, '', true) })
+    m.open({ x: rect ? rect.left : (event?.clientX || 0), y: rect ? rect.bottom + 4 : (event?.clientY || 0) })
   } else if (id === 'expand') setAllExpanded(!hasExpanded.value)
   else if (id === 'reverse') reverse.value = !reverse.value
 }

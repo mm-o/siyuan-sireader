@@ -196,8 +196,9 @@ function configureView(view: FoliateView, settings: ReaderSettings) {
   setAttr(renderer, 'flow', scroll ? 'scrolled' : 'paginated')
   setAttr(renderer, 'max-inline-size', `${Math.max(0, view.clientWidth - margins.left - margins.right)}px`, scroll)
   setAttr(renderer, 'max-column-count', String(columns))
-  setAttr(renderer, 'animated', '', !scroll)
-  setAttr(renderer, 'turn-style', pageTurnStyle, !scroll && pageTurnStyle !== 'push')
+  const animated = !scroll && pageAnimation !== 'none'
+  setAttr(renderer, 'animated', '', animated)
+  setAttr(renderer, 'turn-style', pageTurnStyle, animated && pageTurnStyle !== 'push')
   setAttr(renderer, 'gap', `${gap}%`)
   for (const side of ['top', 'right', 'bottom', 'left'] as const) setAttr(renderer, `margin-${side}`, `${margins[side]}px`)
   applyVisualFilter(visualSettings)

@@ -328,4 +328,23 @@ describe('book link export', () => {
 
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith('> [三体 · 第三章](sireader://open?url=book.epub&cfi=#page-7) 引用')
   })
+
+  test('formats nested TOC into Markdown headings with backlinks', async () => {
+    const { formatTocMarkdown } = await import('@/marks/copy')
+    const md = formatTocMarkdown([
+      {
+        label: '第一章 [绪论]',
+        href: '#page-1',
+        subitems: [
+          { label: '1.1 背景', href: '#page-3', subitems: [{ label: '1.1.1 细节' }] },
+        ],
+      },
+    ], href => `sireader://open?url=a.pdf&cfi=${href}`)
+
+    expect(md).toBe([
+      '- [第一章 \\[绪论\\]](sireader://open?url=a.pdf&cfi=#page-1)',
+      '  - [1.1 背景](sireader://open?url=a.pdf&cfi=#page-3)',
+      '    - 1.1.1 细节',
+    ].join('\n'))
+  })
 })
