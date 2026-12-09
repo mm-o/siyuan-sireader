@@ -416,7 +416,7 @@ const handleSpeak = () => {
 }
 const handleDict = async () => {
   if (!state.selection) return
-  const { openDict } = await import('@/utils/dictionary')
+  const { openDict } = await import('@/dict')
   openDict(state.selection.text, cardPlacement.value.x, cardPlacement.value.y, { text: state.selection.text, cfi: state.selection.location?.cfi, section: state.selection.location?.section, page: state.selection.location?.page, rects: state.selection.location?.rects })
   closeMenus()
 }

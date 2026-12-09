@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.1.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.3-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,21 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.1.3 (2026-12-09)
+
+### Added
+
+- **High-performance MDict (`.mdx` / `.mdd` / `.css`) offline dictionary engine**: supports HTTP Range chunked reads, desktop zero-copy local mounting (no sync bloat), block-level LRU memory caching, prefix suggestions, and Shadow DOM rendering with full dictionary styling and on-demand `.mdd` media.
+- **Native SiYuan editor selection lookup**: added a dictionary button to SiYuan's native selection toolbar (`updateProtyleToolbar`) and a global "Open dictionary" command for looking up words anywhere in SiYuan notes.
+
+### Improved
+
+- **Rebuilt dictionary architecture & popup UI**: consolidated into `src/dict/` with a new Vue popup supporting single-tab & multi-dictionary aggregate views, lookup history, English lemmatization, and polished POS/example typography adapted to SiYuan light/dark themes.
+
+### Fixed
+
+- Fixed bottom border-radius clipping on the dictionary dialog and async race conditions when switching dictionary tabs rapidly.
 
 ## v3.1.2 (2026-12-09)
 

@@ -612,7 +612,7 @@ function configuration() {
     visible: ({ documentId }: any) => !owned || ownsActiveDocument(documentId),
   })
   const dict = async (mark: any) => {
-    if (mark?.text) (await import('@/utils/dictionary')).openDict(mark.text, innerWidth / 2, innerHeight / 2, mark)
+    if (mark?.text) (await import('@/dict')).openDict(mark.text, innerWidth / 2, innerHeight / 2, mark)
   }
   const annotationMark = (current = selected(), record = current && recordOf(current)) =>
     record && { ...pdfMarkFromAnnotation(record), note: noteText(scoped('annotation'), current) }

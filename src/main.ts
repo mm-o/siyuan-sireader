@@ -1,7 +1,7 @@
 import { Plugin } from 'siyuan'
 import { createApp } from 'vue'
 import App from './App.vue'
-import { initDictModule } from '@/utils/dictionary'
+import { initDictModule } from '@/dict'
 import { mountReaderIconSprite, registerReaderIcons } from '@/utils/icon'
 import { initMobile } from '@/utils/mobile'
 import { setPlugin } from '@/marks/copy'

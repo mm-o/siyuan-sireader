@@ -1,4 +1,4 @@
-import { Plugin, getFrontend } from 'siyuan'
+import { Plugin, getFrontend, type IMenuItem } from 'siyuan'
 import '@/index.scss'
 import PluginInfoString from '@/../plugin.json'
 import { destroy, init, usePlugin } from '@/main'
@@ -66,12 +66,34 @@ export default class PluginSample extends Plugin {
     if (cmd === 'syncMergeResult') void this.handleStorageChanged()
   }
 
+  updateProtyleToolbar(toolbar: Array<string | IMenuItem>) {
+    toolbar.push('|', {
+      name: 'sireader-dict',
+      icon: 'iconLanguage',
+      tip: (this.i18n as any)?.dict || '查词',
+      tipPosition: 'n',
+      click: (protyle: any) => {
+        const text = (protyle?.protyle?.toolbar?.range?.toString?.() || window.getSelection()?.toString() || '').trim()
+        if (text) void import('@/dict').then(m => m.openDict(text))
+      },
+    })
+    return toolbar
+  }
+
   private addHotkeys() {
     const cmds = {
       prevPage: { text: 'Previous page', hotkey: '', callback: () => window.dispatchEvent(new CustomEvent('sireader:prevPage')) },
       nextPage: { text: 'Next page', hotkey: '', callback: () => window.dispatchEvent(new CustomEvent('sireader:nextPage')) },
       toggleBookmark: { text: 'Toggle bookmark', hotkey: '', callback: () => window.dispatchEvent(new CustomEvent('sireader:toggleBookmark')) },
       quickNote: { text: 'Quick note', hotkey: '', callback: () => window.dispatchEvent(new CustomEvent('sireader:quickNote')) },
+      openDict: {
+        text: 'Open dictionary',
+        hotkey: '',
+        callback: () => {
+          const text = window.getSelection()?.toString().trim() || ''
+          void import('@/dict').then(m => m.openDict(text.length <= 80 ? text : ''))
+        },
+      },
     }
 
     Object.entries(cmds).forEach(([k, { text, hotkey, callback }]) =>

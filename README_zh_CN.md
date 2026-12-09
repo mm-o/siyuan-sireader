@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.1.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.3-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,21 @@
 ---
 
 ## 📝 最新更新
+
+## v3.1.3 (2026-12-09)
+
+### 新增
+
+- **MDict（`.mdx` / `.mdd` / `.css`）高性能离线词典**：支持按块随机读取、桌面端零复制本地挂载（不占同步空间）、块级 LRU 内存缓存、前缀词头联想与 Shadow DOM 完整样式渲染。
+- **思源文档原生划词查词**：在思源任意文档选中文本后，可直接通过选中浮动工具栏按钮或全局快捷键呼出独立词典查词。
+
+### 优化
+
+- **全新词典弹窗与底层架构重构**：支持单本 / 多词典聚合双视图切换、历史前进/后退、英文词形还原与专业词性/例句通用排版，完整适配思源日间/夜间主题色。
+
+### 修复
+
+- 修复词典弹窗底部圆角显示与快速切词典时的竞态问题。
 
 ## v3.1.2 (2026-12-09)
 

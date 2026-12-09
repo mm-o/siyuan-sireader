@@ -4,7 +4,7 @@ import { showMessage } from 'siyuan'
 import type { ReaderSettings, FontFileInfo } from '@/composables/useSetting'
 import { DEFAULT_NAV_ITEMS, isDocAssetExcluded, LINK_FORMAT_PRESETS, NOTE_MODE_LABELS, NOTE_MODE_OPTIONS, NOTE_TARGET_OPTIONS, PRESET_THEMES, SectionTitle, SettingItem, SettingRows, SettingSection, UI_CONFIG, getLicenseMedia, settingSectionIcon, useSetting, useConfirm, useDocSearch, useNotebooks, useTTSSettings } from '@/composables/useSetting'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
-import { offlineDictManager, onlineDictManager } from '@/utils/dictionary'
+import { isDesktopFsAvailable, offlineDictManager, onlineDictManager } from '@/dict'
 import { usePlugin } from '@/main'
 import { useLicense } from '@/core/license'
 import { translators } from '@/utils/translator'
@@ -88,7 +88,7 @@ const toggleBookshelfHidden = (key:string, checked:boolean) => {
 const dictSections = computed(() => [
   {
     key: 'offlineDict', title: props.i18n.offlineDict||'离线词典', items: offlineDicts.value, empty: props.i18n.noDicts||'暂无离线词典',
-    extra: true, manager: offlineDictManager, desc: (d:any) => d.type==='stardict'?'StarDict':'dictd', drop: (e:DragEvent,i:number) => dragDrop(e,i,'dict',offlineDicts,offlineDictManager)
+    extra: true, manager: offlineDictManager, desc: (d:any) => `${d.type==='mdx'?'MDict (MDX)':d.type==='stardict'?'StarDict':'dictd'}${d.source==='local'?' · 本地':''}`, drop: (e:DragEvent,i:number) => dragDrop(e,i,'dict',offlineDicts,offlineDictManager)
   },
   {
     key: 'onlineDict', title: props.i18n.onlineDict||'在线词典', items: onlineDicts.value, empty: '', manager: onlineDictManager, desc: (d:any) => d.desc, drop: (e:DragEvent,i:number) => dragDrop(e,i,'dict',onlineDicts,onlineDictManager)
@@ -357,6 +357,17 @@ const fontRows = computed(() => customFonts.value.map(f => ({
 })))
 const localFontRows = computed(() => fontRows.value.filter((row:any) => row.source === 'local'))
 const managedFontRows = computed(() => fontRows.value.filter((row:any) => row.source !== 'local'))
+const mountLocalDict = async () => {
+  if (uploading.value) return
+  if (!can.value('dict-offline')) return showUpgrade('dict-offline')
+  try {
+    const added = await offlineDictManager.addLocalDict()
+    if (added) {
+      offlineDicts.value = [...offlineDictManager.getDicts()]
+      showMessage(`${props.i18n.addedDict || '已挂载'} ${added} 本本地词典（不占同步空间）`, 2200, 'info')
+    }
+  } catch (e: any) { showMessage(e?.message || '挂载失败', 2500, 'error') }
+}
 const dictAddRows = computed(() => [{
   key: 'add-dict',
   text: uploading.value ? (props.i18n.uploading || '上传中') : (props.i18n.addDict || '添加词典'),
@@ -364,6 +375,7 @@ const dictAddRows = computed(() => [{
   actions: [
     { key: 'help', title: props.i18n.dictFormatHint || '支持 StarDict 和 dictd 格式', icon: '#iconHelp', onClick: () => openPage(dictHelpUrl) },
     { key: 'file', title: props.i18n.addDict || '添加词典', icon: '#iconUpload', onClick: () => !uploading.value && (can.value('dict-offline') ? fileInput.value?.click() : showUpgrade('dict-offline')) },
+    ...(isDesktopFsAvailable() ? [{ key: 'local', title: props.i18n.mountLocalDict || '挂载本地词典（不复制文件）', icon: '#lucide-hard-drive', onClick: mountLocalDict }] : []),
     { key: 'folder', title: props.i18n.importFolder || 'Import folder', icon: '#iconFolder', onClick: () => !uploading.value && (can.value('dict-offline') ? folderInput.value?.click() : showUpgrade('dict-offline')) }
   ]
 }])
@@ -385,7 +397,7 @@ const dictRows = (section:any) => section.items.map((d:any, idx:number) => ({
   action: section.extra ? () => removingDict.value === d.id ? removeDict(d.id) : (removingDict.value = d.id) : undefined,
   actionTitle: removingDict.value === d.id ? (props.i18n.confirm || '确认') : (props.i18n.delete || '删除'),
   actionIcon: removingDict.value === d.id ? '#lucide-trash-2' : '#iconTrashcan',
-  actions: section.extra ? [{ key: 'export', title: props.i18n.export || '导出', icon: '#iconDownload', onClick: () => Object.values(d.files || {}).forEach((path:any) => exportFile(path, path.split('/').pop() || 'dictionary')) }] : undefined
+  actions: section.extra && d.source !== 'local' ? [{ key: 'export', title: props.i18n.export || '导出', icon: '#iconDownload', onClick: () => Object.values(d.files || {}).forEach((path:any) => exportFile(path, path.split('/').pop() || 'dictionary')) }] : undefined
 }))
 // 保存
 const save = async () => (emit('update:modelValue',settings.value),await props.onSave())
@@ -576,8 +588,8 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
         </SettingSection>
 
         <SettingSection :title="i18n.dictionaryTools || '词典翻译'" :icon="settingSectionIcon('root', 'dictionary')" :open="isOpen('dictionary')" @toggle="toggleAccordion('dictionary')">
-            <input ref="fileInput" type="file" multiple accept=".ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
-            <input ref="folderInput" type="file" multiple webkitdirectory directory accept=".ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
+            <input ref="fileInput" type="file" multiple accept=".mdx,.mdd,.css,.ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
+            <input ref="folderInput" type="file" multiple webkitdirectory directory accept=".mdx,.mdd,.css,.ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
             <SettingItem :item="{key:'translationAutoOnSelection',type:'checkbox'}" :model-value="settings.translation.autoOnSelection" :label="i18n.translationAutoOnSelection || '划词自动翻译'" :hint="i18n.translationAutoOnSelectionDesc || '选中文本后直接打开翻译面板'" :i18n="i18n" @change="value => (settings.translation.autoOnSelection = value, save())" />
             <SettingItem :item="{key:'translationEngine',opts:translateEngines,labels:translateEngineLabels}" :model-value="settings.translation.engine" :label="i18n.translationEngine || '默认翻译引擎'" :i18n="i18n" @change="value => (settings.translation.engine = value, save())" />
             <SettingRows v-if="loadingDict" :rows="[]" :loading="true" :i18n="i18n" />
