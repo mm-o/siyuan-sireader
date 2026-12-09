@@ -32,8 +32,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{ close: [] }>()
 
-const tx = (key: string, fallback: string) => props.i18n?.['overview_' + key] || props.i18n?.[key] || fallback
-const ariaLabel = computed(() => tx('close', '关闭'))
+const ariaLabel = computed(() => props.i18n?.overview_close || props.i18n?.close || '关闭')
 
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') emit('close') }
 onMounted(() => window.addEventListener('keydown', onKey, true))

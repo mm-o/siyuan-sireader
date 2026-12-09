@@ -2,11 +2,11 @@
   <div class="ov-stat">
     <!-- 收起态 -->
     <div class="ov-statbar">
-      <div class="ov-kpi"><span class="ov-k">{{ t('today', '今日') }}</span><b>{{ todayText }}<em>{{ todayUnit }}</em></b></div>
-      <div class="ov-kpi"><span class="ov-k">{{ t('week', '本周') }}</span><b>{{ weekText }}<em>{{ weekUnit }}</em></b></div>
+      <div class="ov-kpi"><span class="ov-k">{{ t('today', '今日') }}</span><b>{{ todayStat.text }}<em>{{ todayStat.unit }}</em></b></div>
+      <div class="ov-kpi"><span class="ov-k">{{ t('week', '本周') }}</span><b>{{ weekStat.text }}<em>{{ weekStat.unit }}</em></b></div>
       <div class="ov-kpi"><span class="ov-k">{{ t('streak', '连续') }}</span><b>{{ streak }}<em>{{ t('dayUnit', '天') }}</em></b></div>
       <div class="ov-kpi"><span class="ov-k">{{ t('readingCount', '在读') }}</span><b>{{ byStatus.reading }}<em>{{ t('bookUnit', '本') }}</em></b></div>
-      <div class="ov-kpi is-muted"><span class="ov-k">{{ t('accumulated', '累计') }}</span><b>{{ totalText }}<em>{{ totalUnit }}</em></b></div>
+      <div class="ov-kpi is-muted"><span class="ov-k">{{ t('accumulated', '累计') }}</span><b>{{ totalStat.text }}<em>{{ totalStat.unit }}</em></b></div>
 
       <div class="ov-mini" :title="t('stats', '统计')">
         <i v-for="(d, i) in miniCalendar" :key="i" :data-level="d.level" />
@@ -20,8 +20,9 @@
       </button>
     </div>
 
-    <!-- 展开 -->
+    <!-- 展开（首次展开后再挂载，避免收起态渲染 400+ 节点） -->
     <div class="ov-drawer" :class="{ 'is-open': open }">
+      <template v-if="drawerMounted">
       <!-- 本地 -->
       <section class="ov-sec">
         <header class="ov-sec-head">
@@ -58,7 +59,7 @@
                 <i v-for="(s, i) in dots" :key="i" :class="`is-${s}`" />
               </div>
               <div class="ov-legend ov-legend-row">
-                <span><i style="background:#dbe3ee" />{{ t('unread', '未读') }} {{ byStatus.unread }}</span>
+                <span><i style="background:var(--ov-track)" />{{ t('unread', '未读') }} {{ byStatus.unread }}</span>
                 <span><i style="background:var(--b3-theme-primary)" />{{ t('reading', '在读') }} {{ byStatus.reading }}</span>
                 <span><i style="background:var(--ov-ok)" />{{ t('finished', '读完') }} {{ byStatus.finished }}</span>
               </div>
@@ -104,10 +105,10 @@
           <article class="ov-card">
             <header class="ov-ph"><b>{{ t('topTimeTitle', '时长排行') }}</b><span>Top 5</span></header>
             <div class="ov-fill ov-col-center">
-              <div v-for="bk in topBooks" :key="bk.url" class="ov-r" :title="bk.title">
+              <div v-for="bk in topBooks" :key="bk.url" class="ov-r is-clickable" :title="bk.title" @click="emit('open', bk)">
                 <em class="ov-r-name">{{ shortTitle(bk.title, 12) }}</em>
                 <div class="ov-track"><i :style="{ width: `${timePercent(bk)}%` }" /></div>
-                <b>{{ timeText(bk) }}</b>
+                <b>{{ shortTime(bk.time || 0) }}</b>
               </div>
               <span v-if="!topBooks.length" class="ov-muted">{{ t('noData', '暂无数据') }}</span>
             </div>
@@ -168,7 +169,7 @@
             <div class="ov-fill ov-col-center">
               <div v-for="(bk, i) in (props.weread?.longest || [])" :key="i" class="ov-r" :title="bk.name">
                 <em class="ov-r-name">{{ shortTitle(bk.name, 10) }}</em>
-                <div class="ov-track"><i :style="{ width: `${catPercent(bk.seconds)}%` }" /></div>
+                <div class="ov-track"><i :style="{ width: `${longestPercent(bk.seconds)}%` }" /></div>
                 <b>{{ shortTime(bk.seconds) }}</b>
               </div>
               <span v-if="!(props.weread?.longest || []).length" class="ov-muted">{{ t('noData', '暂无数据') }}</span>
@@ -176,13 +177,15 @@
           </article>
         </div>
       </section>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import { bookshelfManager, type Book } from '@/bookshelf/bookshelf'
+import { computed, ref, watch } from 'vue'
+import type { Book } from '@/bookshelf/bookshelf'
+import { pad } from '@/bookshelf/shared'
 
 export interface StatsPayload {
   total: number
@@ -213,12 +216,14 @@ const props = defineProps<{
 
 const emit = defineEmits<{ 'update:open': [value: boolean]; open: [book: Book] }>()
 
+const drawerMounted = ref(!!props.open)
+watch(() => props.open, v => { if (v) drawerMounted.value = true })
+
 /** 复用项目 i18n：缺失时回退中文 */
 const t = (key: string, fallback: string) => props.i18n?.['overview_' + key] || props.i18n?.[key] || fallback
 
 const WEEKS = 52
 const DAY_MS = 86400000
-const pad = (n: number) => String(n).padStart(2, '0')
 const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 const byStatus = computed(() => ({
@@ -232,18 +237,12 @@ const year = computed(() => new Date().getFullYear())
 const shortNum = (sec: number) => {
   const m = Math.floor(sec / 60)
   return m < 60
-    ? { text: String(m), unit: props.i18n?.overview_minuteUnit || props.i18n?.minuteUnit || '分钟' }
-    : { text: String(Math.floor(m / 60)), unit: props.i18n?.overview_hourUnit || props.i18n?.hourUnit || '小时' }
+    ? { text: String(m), unit: t('minuteUnit', '分钟') }
+    : { text: String(Math.floor(m / 60)), unit: t('hourUnit', '小时') }
 }
-const todayText = computed(() => shortNum(props.todaySeconds).text)
-const todayUnit = computed(() => shortNum(props.todaySeconds).unit)
-const weekText = computed(() => shortNum(props.weekSeconds).text)
-const weekUnit = computed(() => shortNum(props.weekSeconds).unit)
-const totalText = computed(() => {
-  const h = Math.floor(props.totalSeconds / 3600)
-  return h >= 1 ? String(h) : String(Math.floor(props.totalSeconds / 60))
-})
-const totalUnit = computed(() => (props.totalSeconds >= 3600 ? (props.i18n?.overview_hourUnit || props.i18n?.hourUnit || '小时') : (props.i18n?.overview_minuteUnit || props.i18n?.minuteUnit || '分钟')))
+const todayStat = computed(() => shortNum(props.todaySeconds))
+const weekStat = computed(() => shortNum(props.weekSeconds))
+const totalStat = computed(() => shortNum(props.totalSeconds))
 
 const levelOf = (sec: number) => {
   const m = Math.floor(sec / 60)
@@ -252,15 +251,16 @@ const levelOf = (sec: number) => {
 
 const months = computed(() => {
   const now = new Date()
-  let max = 60
-  const raw: Array<{ month: number; sec: number }> = []
-  for (let m = 1; m <= 12; m++) {
-    const prefix = `${now.getFullYear()}-${pad(m)}`
-    const sec = Object.entries(props.daily).filter(([k]) => k.startsWith(prefix)).reduce((s, [, v]) => s + (v.total || 0), 0)
-    raw.push({ month: m, sec })
-    max = Math.max(max, sec)
+  const yPrefix = `${now.getFullYear()}-`
+  const totals = new Array<number>(12).fill(0)
+  for (const [k, v] of Object.entries(props.daily)) {
+    if (!k.startsWith(yPrefix)) continue
+    const m = Number(k.slice(5, 7))
+    if (m >= 1 && m <= 12) totals[m - 1] += v.total || 0
   }
-  return raw.map(({ month, sec }) => ({ month, h: Math.max(2, Math.round((sec / max) * 100)), current: month === now.getMonth() + 1 }))
+  const max = Math.max(60, ...totals)
+  const curMonth = now.getMonth() + 1
+  return totals.map((sec, i) => ({ month: i + 1, h: Math.max(2, Math.round((sec / max) * 100)), current: i + 1 === curMonth }))
 })
 
 const points = computed(() => {
@@ -298,26 +298,6 @@ const fmtArcs = computed(() => {
     return { ...f, d: `M${p0.x.toFixed(2)},${p0.y.toFixed(2)} A40,40 0 0 1 ${p1.x.toFixed(2)},${p1.y.toFixed(2)}` }
   })
 })
-
-const radar = computed(() => {
-  const w = props.weread
-  const axes = [
-    { label: t('bookshelfLabel', '书架'), ratio: Math.min(1, (w?.shelf || 0) / 1000) },
-    { label: t('groups', '分组'), ratio: Math.min(1, (w?.archive || 0) / 50) },
-    { label: t('notesLabel', '笔记'), ratio: Math.min(1, (w?.notes || 0) / 1000) },
-    { label: t('daysLabel', '天数'), ratio: Math.min(1, (w?.readDays || 0) / 1000) },
-    { label: t('totalTime', '累计时长'), ratio: Math.min(1, (w?.readTime || 0) / 3600 / 10000) },
-  ]
-  return axes.map((a, i) => {
-    const ang = (Math.PI * 2 * i) / axes.length - Math.PI / 2
-    return { ...a, x: 50 + 40 * a.ratio * Math.cos(ang), y: 50 + 40 * a.ratio * Math.sin(ang), lx: 50 + 47 * Math.cos(ang), ly: 50 + 47 * Math.sin(ang) }
-  })
-})
-const radarPath = computed(() => radar.value.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' '))
-const radarGrid = computed(() => [0.33, 0.66, 1].map(k => radar.value.map((_, i) => {
-  const ang = (Math.PI * 2 * i) / 5 - Math.PI / 2
-  return `${(50 + 40 * k * Math.cos(ang)).toFixed(1)},${(50 + 40 * k * Math.sin(ang)).toFixed(1)}`
-}).join(' ')))
 
 const calendar = computed(() => {
   const cells: Array<{ level: number; tip: string }> = []
@@ -365,17 +345,11 @@ const ratings = computed(() => [5, 4, 3, 2, 1].map(rating => {
 
 const maxTime = computed(() => Math.max(1, ...props.topBooks.map(b => b.time || 0)))
 const timePercent = (book: Book) => Math.max(4, Math.round(((book.time || 0) / maxTime.value) * 100))
-const timeText = (book: Book) => {
-  const m = Math.floor((book.time || 0) / 60)
-  return m >= 60 ? `${Math.floor(m / 60)}h` : `${m}m`
-}
 
-const catMax = computed(() => Math.max(
-  1,
-  ...(props.weread?.categories || []).map(c => c.seconds),
-  ...(props.weread?.longest || []).map(b => b.seconds),
-))
+const catMax = computed(() => Math.max(1, ...(props.weread?.categories || []).map(c => c.seconds)))
+const longestMax = computed(() => Math.max(1, ...(props.weread?.longest || []).map(b => b.seconds)))
 const catPercent = (sec: number) => Math.max(4, Math.round((sec / catMax.value) * 100))
+const longestPercent = (sec: number) => Math.max(4, Math.round((sec / longestMax.value) * 100))
 
 const finishedRate = computed(() => {
   const read = props.weread?.readBooks || 0
@@ -427,10 +401,10 @@ const shortTitle = (title = '', len = 8) => (title.length > len ? `${title.slice
 
 .ov-mini { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .ov-mini i { width: 7px; height: 7px; border-radius: 4px; background: var(--ov-track); }
-.ov-mini i[data-level="1"] { background: #cfe0fd; }
-.ov-mini i[data-level="2"] { background: #93b6fa; }
-.ov-mini i[data-level="3"] { background: #5b94f7; }
-.ov-mini i[data-level="4"] { background: #2f6fe9; }
+.ov-mini i[data-level="1"], .ov-cal i[data-level="1"] { background: color-mix(in srgb, var(--b3-theme-primary) 24%, var(--ov-track)); }
+.ov-mini i[data-level="2"], .ov-cal i[data-level="2"] { background: color-mix(in srgb, var(--b3-theme-primary) 48%, var(--ov-track)); }
+.ov-mini i[data-level="3"], .ov-cal i[data-level="3"] { background: color-mix(in srgb, var(--b3-theme-primary) 74%, var(--ov-track)); }
+.ov-mini i[data-level="4"], .ov-cal i[data-level="4"] { background: var(--b3-theme-primary); }
 
 .ov-toggle {
   display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
@@ -497,7 +471,7 @@ const shortTitle = (title = '', len = 8) => (title.length > len ? `${title.slice
 .ov-dots i { width: 9px; height: 9px; border-radius: 4px; flex: 0 0 auto; }
 .ov-dots i.is-reading { background: var(--b3-theme-primary); }
 .ov-dots i.is-finished { background: var(--ov-ok); }
-.ov-dots i.is-unread { background: #dbe3ee; }
+.ov-dots i.is-unread { background: var(--ov-track); }
 
 .ov-gauge { width: 100%; max-width: 160px; flex: 0 1 auto; }
 .ov-gauge-num { font-size: 18px; font-weight: 700; fill: var(--b3-theme-on-background); }
@@ -505,12 +479,10 @@ const shortTitle = (title = '', len = 8) => (title.length > len ? `${title.slice
 .ov-cal-wrap { justify-content: center; gap: 6px; }
 .ov-cal { display: grid; grid-template-rows: repeat(7, 1fr); grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; aspect-ratio: 26 / 7; }
 .ov-cal i { border-radius: 4px; background: var(--ov-track); min-height: 4px; }
-.ov-cal i[data-level="1"] { background: #cfe0fd; }
-.ov-cal i[data-level="2"] { background: #93b6fa; }
-.ov-cal i[data-level="3"] { background: #5b94f7; }
-.ov-cal i[data-level="4"] { background: #2f6fe9; }
 
 .ov-r { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); min-width: 0; }
+.ov-r.is-clickable { cursor: pointer; border-radius: 4px; padding: 1px 2px; margin: -1px -2px; }
+.ov-r.is-clickable:hover .ov-r-name { color: var(--b3-theme-primary); }
 .ov-r em { font-style: normal; flex: 0 0 auto; color: #d5a52e; letter-spacing: -.6px; }
 .ov-r-name { color: var(--b3-theme-on-surface-variant); width: 96px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-track { flex: 1; height: 8px; border-radius: 4px; background: var(--ov-track); overflow: hidden; min-width: 20px; }

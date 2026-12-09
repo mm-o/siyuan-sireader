@@ -45,7 +45,7 @@
         <button class="b3-button b3-button--outline" type="button" :disabled="cloudBusy || !cloudKeyword" @click="searchCloud">{{ t('search', '搜索') }}</button>
       </div>
       <div v-if="cloudError" class="ip-error">{{ cloudError }}</div>
-      <div v-if="cloudItems.length" class="ip-cloud">
+      <div v-if="cloudDisplayItems.length" class="ip-cloud">
         <View
           :items="cloudDisplayItems"
           mode="compact"
@@ -56,8 +56,8 @@
           :show-group-meta="false"
           :status-map="statusMap"
           :get-cover-url="getCoverUrl"
-          :get-group-cover-urls="() => []"
-          :get-progress="() => ''"
+          :get-group-cover-urls="EMPTY_ARR"
+          :get-progress="EMPTY_STR"
           :i18n="props.i18n"
           @select-group="listCloud"
           @toggle-select-book="onToggleCloudBook"
@@ -90,7 +90,7 @@
         mode="list"
         :status-map="statusMap"
         :get-cover-url="getCoverUrl"
-        :get-progress="getProgress"
+        :get-progress="EMPTY_STR"
         :i18n="props.i18n"
         @toggle-import="toggle"
       />
@@ -183,12 +183,12 @@ const cloudError = ref('')
 const cloudResults = ref<any[]>([])
 const cloudPicked = ref<string[]>([])
 
+const EMPTY_ARR = () => [] as string[]
+const EMPTY_STR = () => ''
 const importDisplayItems = computed(() => items.value.map(item => ({ type: 'import' as const, data: item })))
-const cloudItems = computed(() => cloudNodesToItems(cloudResults.value))
-const cloudDisplayItems = computed(() => cloudItems.value)
-const statusMap = { unread: t('unread', '未读'), reading: t('reading', '在读'), finished: t('finished', '读完') }
+const cloudDisplayItems = computed(() => cloudNodesToItems(cloudResults.value))
+const statusMap = computed(() => ({ unread: t('unread', '未读'), reading: t('reading', '在读'), finished: t('finished', '读完') }))
 const getCoverUrl = (book: any) => book?.data?.preview?.cover || book?.preview?.cover || ''
-const getProgress = () => ''
 
 const lineCount = computed(() => draft.value.split('\n').map(s => s.trim()).filter(Boolean).length)
 const hint = computed(() => {

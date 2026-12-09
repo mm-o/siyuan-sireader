@@ -27,7 +27,12 @@ export const matchBookQuery = (book: Book, keyword: string, groups: readonly Gro
   return tokens.every(token => haystack.includes(token))
 }
 
-const pad = (n: number) => String(n).padStart(2, '0')
+export const pad = (n: number) => String(n).padStart(2, '0')
+export const hueOf = (title = '') => {
+  let hash = 0
+  for (let i = 0; i < title.length; i++) hash = title.charCodeAt(i) + ((hash << 5) - hash)
+  return Math.abs(hash) % 360
+}
 export const localDateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
 export type DailyReadingMap = Record<string, { total: number; books: Array<{ url: string; duration: number }> }>
