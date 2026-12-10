@@ -27,14 +27,55 @@ const ensureNodeEnv = () => {
   }
 }
 
+// Adapted from Migushthe2nd/MsEdgeTTS src/SecMsGec.ts (MIT). See THIRD_PARTY_NOTICES.md.
+const EDGE_COPYRIGHT = 'Copyright (C) Microsoft Corporation. All rights reserved.'
+const SWAP_W1 = [0xEF0569FB, 0x76F50F34, 0xC3EFEA97] as const
+const SWAP_W2 = [0xC31713DB, 0x1881CE3C, 0x35BD1EC9] as const
+const MIX_W1 = [0xCF98B111, 0x87085B9F, 0x12CEB96D, 0x257E1D83] as const
+const MIX_W2 = [0xA27416F5, 0xD38396FF, 0x7C932B89, 0xBFA49F69] as const
+const swap16 = (v: number) => ((v << 16) | (v >>> 16)) >>> 0
+const swapTerm = (w: number, k: number, m: readonly [number, number, number]) => {
+  const p = Math.imul(swap16(Math.imul(w, k) + Math.imul(swap16(w), m[0])), m[1]) >>> 0
+  return (Math.imul(swap16(p), m[2]) + p) >>> 0
+}
+const mixMul = (v: number, ms: readonly number[]) => ms.reduce((acc, m) => Math.imul(swap16(acc), m) >>> 0, v)
+const hexUpper = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase()
+
+export const hashSecMsGecV2 = (ticksAndToken: string, sha256: (msg: Uint8Array) => Uint8Array): string => {
+  const msg = new TextEncoder().encode(EDGE_COPYRIGHT + ticksAndToken)
+  const digest = sha256(msg)
+  const dv = new DataView(digest.buffer, digest.byteOffset, digest.byteLength)
+  const k1 = (dv.getUint32(0, true) | 1) >>> 0
+  const k2 = (dv.getUint32(4, true) | 1) >>> 0
+  const padded = new Uint8Array(Math.ceil(msg.length / 8) * 8)
+  padded.set(msg)
+  const words = new DataView(padded.buffer)
+  let swapSum = 0, lastSwap = 0, mix = 0, mixSum = 0
+  for (let i = 0; i < padded.length; i += 8) {
+    const w1 = words.getUint32(i, true), w2 = words.getUint32(i + 4, true)
+    const s1 = swapTerm(w1, k1, SWAP_W1)
+    lastSwap = swapTerm(w2, k2, SWAP_W2)
+    swapSum = (swapSum + s1 + lastSwap) >>> 0
+    mix = mixMul(Math.imul(mix + w1, k1), MIX_W1)
+    mixSum = (mixSum + mix) >>> 0
+    mix = mixMul(Math.imul(mix + w2, k2), MIX_W2)
+    mixSum = (mixSum + mix) >>> 0
+  }
+  const cs = new Uint8Array(8)
+  const cv = new DataView(cs.buffer)
+  cv.setUint32(0, lastSwap ^ mix, true)
+  cv.setUint32(4, swapSum ^ mixSum, true)
+  return `${hexUpper(cs)}-${hexUpper(digest)}`
+}
+
 const generateToken = () => {
   ensureNodeEnv()
   const ticks = BigInt(Math.floor(Date.now() / 1000 + Number(WINDOWS_EPOCH))) * 10000000n
-  return createHash('sha256').update(`${ticks - (ticks % 3000000000n)}${TRUSTED_TOKEN}`, 'ascii').digest('hex').toUpperCase()
+  return hashSecMsGecV2(`${ticks - (ticks % 3000000000n)}${TRUSTED_TOKEN}`, msg => createHash('sha256').update(msg).digest())
 }
 
 const combineUrl = (url: string, connectionId = randomBytes(16).toString('hex')) =>
-  `${url}?TrustedClientToken=${TRUSTED_TOKEN}&ConnectionId=${connectionId}&Sec-MS-GEC=${generateToken()}&Sec-MS-GEC-Version=1-${CHROMIUM_VERSION}`
+  `${url}?TrustedClientToken=${TRUSTED_TOKEN}&ConnectionId=${connectionId}&Sec-MS-GEC=${generateToken()}&Sec-MS-GEC-Version=2-${CHROMIUM_VERSION}`
 const generateMuid = () => randomBytes(16).toString('hex').toUpperCase()
 
 const xmlEscape = (s: string) =>

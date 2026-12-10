@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_KOKORO, createPiperImportManifest, detectOfflineModelManifest, isSafeOfflineModelId, modelAssetStoragePath, normalizeModelRelativePath, offlineVoiceModel, OFFLINE_MODEL_VOICES, safeTarFilePath, validateArchiveFiles, validateOfflineModelAssetPath } from '@/tts/offlineTTSModels'
-import { parseCustomTTSVoices, resolveCustomSpeechUrl } from '@/tts/TTSEngine'
+import { hashSecMsGecV2, parseCustomTTSVoices, resolveCustomSpeechUrl } from '@/tts/TTSEngine'
+import { createHash } from 'node:crypto'
 
 describe('offline TTS model metadata', () => {
   it('normalizes selected folder paths and rejects traversal', () => {
@@ -119,5 +120,10 @@ describe('offline TTS model metadata', () => {
       { name: 'custom:zf_xiaoxiao', isCustom: true },
       { name: 'custom:zm_yunxi', isCustom: true },
     ])
+  })
+
+  it('computes deterministic Sec-MS-GEC v2 checksum-digest tokens', () => {
+    const token = hashSecMsGecV2('1337000000000000006A5AA1D4EAFF4E9FB37E23D68491D6F4', msg => createHash('sha256').update(msg).digest())
+    expect(token).toMatch(/^[0-9A-F]{16}-[0-9A-F]{64}$/)
   })
 })

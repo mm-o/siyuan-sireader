@@ -85,7 +85,7 @@ const paintPages = (retry = 3) => {
   // 自定义元素挂载后 shadow 树可能还没建好，稍等重试几次。
   if (!root) { if (retry > 0) setTimeout(() => paintPages(retry - 1), 80); return }
   if (!pageSheet) return
-  pageSheet.replaceSync(look().pageCss)
+  pageSheet.replaceSync(`${look().pageCss}\ncanvas,svg{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}`)
   if (!root.adoptedStyleSheets.includes(pageSheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, pageSheet]
 }
 
@@ -939,7 +939,7 @@ defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore,
 </script>
 
 <style scoped>
-.embed-pdf-reader,.embed-pdf-reader__host{position:relative;width:100%;height:100%}
+.embed-pdf-reader,.embed-pdf-reader__host{position:relative;width:100%;height:100%;-webkit-touch-callout:none}
 .embed-pdf-reader__status{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid var(--b3-border-color);background:color-mix(in srgb,var(--b3-theme-surface) 94%,transparent);box-shadow:0 6px 18px #0000002e;color:var(--b3-theme-on-surface);font-size:13px;line-height:1.2;pointer-events:none;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .embed-pdf-reader__status::before{content:'';width:14px;height:14px;flex:0 0 14px;border-radius:50%;border:2px solid color-mix(in srgb,var(--b3-theme-primary) 30%,transparent);border-top-color:var(--b3-theme-primary);animation:sireader-spin .8s linear infinite}
 @keyframes sireader-spin{to{transform:rotate(360deg)}}

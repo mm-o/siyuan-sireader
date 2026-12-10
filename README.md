@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.1.5-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.6-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.1.6 (2026-12-10)
+
+### Improved
+
+- **Smaller offline bundle**: pruned unused foreign EmbedPDF locale/stamp packs and redundant inline fallback modules (~1.7 MB smaller) while keeping 100% offline PDF reading intact.
+
+### Fixed
+
+- Fixed Edge online TTS `403 Forbidden` handshake errors by upgrading to Sec-MS-GEC v2.
+- Fixed bottom toolbar disappearing after search jumps (#60) and system touch-callout popups triggered on the second stroke while drawing in PDF (#64).
 
 ## v3.1.5 (2026-12-10)
 

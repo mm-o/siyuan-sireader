@@ -44,8 +44,27 @@ const embedpdfSignature = (outDir: string) => {
       .sort()
       .map(entry => `${dir}/${entry}:${createHash('sha1').update(readFileSync(resolve(full, entry))).digest('hex').slice(0, 12)}`)
   })
-  return JSON.stringify({ target: resolve(outDir, 'embedpdf'), parts: files })
+  return JSON.stringify({ target: resolve(outDir, 'embedpdf'), prune: 4, parts: files })
 }
+const PRUNE_EMBEDPDF_PATTERNS = [
+  /inline-transport/i,
+  /[\\/](?:ar|de|es|fr|he|it|ja|ko|nl|pl|pt|sv)(?:-[A-Za-z0-9_-]+)?\.js$/i,
+]
+const isPrunedEmbedPdf = (id: string) => PRUNE_EMBEDPDF_PATTERNS.some(re => re.test(id))
+const pruneEmbedPdfPlugin = () => ({
+  name: 'prune-embedpdf-unused',
+  enforce: 'pre' as const,
+  resolveId(source: string) {
+    if (isPrunedEmbedPdf(source)) return `\0pruned:${source}`
+    return null
+  },
+  load(id: string) {
+    const target = id.startsWith('\0pruned:') ? id.slice(8) : (isPrunedEmbedPdf(id) ? id : null)
+    if (!target) return null
+    if (target.includes('inline-transport')) return 'export const createInlineTransport = () => { throw new Error("Inline transport is disabled; use worker") }'
+    return 'export default {}'
+  },
+})
 function buildPdfRuntime(outDir: string) {
   return {
     name: 'build-pdf-runtime',
@@ -69,6 +88,7 @@ function buildPdfRuntime(outDir: string) {
         configFile: false,
         base: './',
         logLevel: 'warn',
+        plugins: [pruneEmbedPdfPlugin()],
         build: {
           outDir: target,
           emptyOutDir: false,
