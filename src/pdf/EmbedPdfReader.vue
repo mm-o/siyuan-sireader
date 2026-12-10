@@ -1,6 +1,6 @@
 <template>
   <div class="embed-pdf-reader">
-    <div ref="host" class="embed-pdf-reader__host" :class="{ 'hide-pdf-toolbar': toolbarHidden }"
+    <div ref="host" class="embed-pdf-reader__host" :class="{ 'hide-pdf-toolbar': toolbarHidden, 'tts-reading': ttsPlaying }"
       @pointermove.capture="rememberPointer" @pointerleave="clearHover" @pointerdown="clearHover"></div>
     <div v-if="status" class="embed-pdf-reader__status">{{ status }}</div>
     <input ref="pdfImport" type="file" hidden @change="importPdfData">
@@ -24,6 +24,7 @@ import { PRESET_THEMES, settingsManager, type ReaderSettings, type ReadTheme } f
 import { usePdfReflow } from './usePdfReflow'
 import { readerIconPaths } from '@/utils/icon'
 import { sireaderDocPlugin } from './sdt'
+import { createPdfTTSSource, getTTSController } from '@/tts/TTSPlayer'
 import { pdfQuickSendCommandId, pdfViewerCommand } from '@/utils/keyboard'
 import Translate from '@/components/Translate.vue'
 
@@ -59,8 +60,11 @@ const readOnly = ref(false)
 // 上游 afterCreate 是整份文档的设置；这里以本地状态为准，避免依赖它自己的激活链路。
 const keepTool = ref(!!props.settings?.pdfAnnotationKeepTool)
 const pdfImport = ref<HTMLInputElement>()
+const ttsController = getTTSController()
+const ttsPlaying = computed(() => ttsController.isActive.value && !ttsController.paused.value)
+const ttsEnabled = computed(() => !!props.settings?.tts?.enabled)
 const quickDocs = computed(() => (props.settings?.quickSendDocs || []).filter(doc => doc.id).slice(0, 5))
-const appState = () => ({ toolbarHidden: toolbarHidden.value, quickDocs: quickDocs.value, readOnly: readOnly.value, keepTool: keepTool.value, sdtActive: sdtReflow.active.value })
+const appState = () => ({ toolbarHidden: toolbarHidden.value, quickDocs: quickDocs.value, readOnly: readOnly.value, keepTool: keepTool.value, sdtActive: sdtReflow.active.value, ttsEnabled: ttsEnabled.value, ttsPlaying: ttsPlaying.value })
 const pdfFeatures = { snapshots: true, redaction: true, 'forms.building': true, measurement: true }
 const noteTooltip = ref<HTMLElement>()
 let pointer: PointerEvent | undefined
@@ -660,6 +664,17 @@ function configuration() {
       visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.sdtActive,
     },
     command('dict-selection', props.i18n?.dict || 'Dictionary', 'book', async () => dict(await selectionMark())),
+    {
+      ...command('tts-selection', props.i18n?.ttsSpeakSelection || '朗读选中', 'volume-2', async () => {
+        const mark = await selectionMark()
+        const cfg = latestSettings().tts
+        if (!mark?.text) return
+        if (!cfg?.enabled) return showMessage('请先在设置中开启语音朗读', 2000, 'info')
+        void getTTSController().speak(mark.text, cfg, '选中文本')
+        scoped('selection')?.clear?.()
+      }),
+      visible: ({ documentId }: any) => ownsActiveDocument(documentId) && !!latestSettings().tts?.enabled,
+    },
     command('dict-annotation', props.i18n?.dict || 'Dictionary', 'book', () => dict(annotationMark())),
     command('translate-selection', props.i18n?.translate || 'Translate', 'languages', async () => {
       const selection = scoped('selection'), annotations = scoped('annotation'), id = documentId
@@ -705,6 +720,15 @@ function configuration() {
       visible: ({ documentId }: any) => ownsActiveDocument(documentId) && !!selectedBlockId(),
     },
     command('notes', props.i18n?.quickNotes || 'Notebook', 'notebook-pen', () => window.dispatchEvent(new Event('sireader:open-quick-notes'))),
+    {
+      ...command('tts-play', props.i18n?.ttsPlay || '开始朗读', 'play', () => window.dispatchEvent(new Event('sireader:togglePdfTts'))),
+      visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.ttsEnabled && !appState.ttsPlaying,
+    },
+    {
+      ...command('tts-pause', props.i18n?.ttsPause || '暂停朗读', 'pause', () => window.dispatchEvent(new Event('sireader:togglePdfTts'))),
+      active: () => true,
+      visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.ttsEnabled && !!appState.ttsPlaying,
+    },
     command('toc', props.i18n?.sidebarToc || 'Table of contents', 'listTree', () => window.dispatchEvent(new Event('sireader:togglePdfToc'))),
     {
       ...command('toggle-toolbar', '{action}', 'eye', () => {
@@ -788,6 +812,8 @@ function configuration() {
         .add({ custom: 'view-only' }, { to: 'main' })
         .place('pager', { float: 'bottom', hideWhenIdle: false })
         .add('sireader:toc', { to: 'pager' })
+        .add('sireader:tts-play', { to: 'pager' })
+        .add('sireader:tts-pause', { to: 'pager' })
         .add('sireader:notes', { to: 'pager' })
         .add('sireader:toggle-toolbar', { to: 'pager' })
         .add('sireader:capture-copy', { to: 'document' })
@@ -798,7 +824,7 @@ function configuration() {
         result = result.add('sireader:' + id, { to: 'document' })
       }
       if (isMobile()) result = result.add('sireader:close', { to: 'pager' })
-      for (const id of ['dict-selection', 'translate-selection', 'create-hole']) result = result.add('sireader:' + id, { to: 'selection' })
+      for (const id of ['dict-selection', 'tts-selection', 'translate-selection', 'create-hole']) result = result.add('sireader:' + id, { to: 'selection' })
       for (const id of ['open-block', 'copy-annotation-link', 'dict-annotation', 'translate-annotation']) result = result.add('sireader:' + id, { to: 'annotation' })
       return quickMenus.reduce((layout, { kind, menu, items }) => layout
         .addMenu(menu, [items.map(item => item.id)])
@@ -904,10 +930,12 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
   }
 }, { flush: 'post' })
 
+const createTTSSource = () => createPdfTTSSource(scoped('sireaderDoc'), scoped('stage'), scoped('selection'))
+
 watch(() => [props.theme, props.customTheme], () => { if (!element) return; element.theme = look().theme; paintPages() }, { deep: true })
 watch(appState, value => { if (element) element.appState = value }, { deep: true })
 onBeforeUnmount(() => session?.abort())
-defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore })
+defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore, createTTSSource })
 </script>
 
 <style scoped>
@@ -923,5 +951,6 @@ defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore 
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-form)),
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-redact)),
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-measure)){display:none}
+.tts-reading :deep(embedpdf-viewer::part(toolbar-selection)){display:none}
 .embed-pdf-reader__note{display:none;position:fixed;z-index:99999;box-sizing:border-box;max-width:min(300px,calc(100vw - 20px));max-height:144px;overflow:hidden;padding:8px 12px;border:1px solid var(--b3-border-color);border-radius:8px;background:var(--b3-theme-surface);color:var(--b3-theme-on-surface);box-shadow:0 4px 16px #0002;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>

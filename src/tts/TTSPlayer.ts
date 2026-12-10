@@ -13,12 +13,26 @@ declare const window: any
 const BLOCK_SELECTOR = 'article,aside,blockquote,div,dl,dt,dd,figure,footer,form,h1,h2,h3,h4,h5,h6,header,li,main,ol,p,pre,section,tr'
 const NOOP = () => {}
 
-interface SentenceItem { text: string; range?: Range }
+export interface SentenceItem {
+  text: string
+  range?: Range
+  paragraphId?: string
+  highlight?: () => void
+}
+
+export interface TTSTextSource {
+  nextSentence(autoTurnPage: boolean): Promise<SentenceItem | null>
+  prevSentence?(): Promise<SentenceItem | null>
+  clearHighlight?(): void
+}
+
 interface PreparedAudio { kind: 'encoded' | 'pcm'; encoded?: ArrayBuffer; pcm?: OfflineTTS.OfflineAudio }
+
+const isTextSource = (value: any): value is TTSTextSource => typeof value?.nextSentence === 'function'
 
 let sharedAudioCtx: AudioContext | null = null
 const getAudioContext = () => {
-  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed' || !(sharedAudioCtx instanceof AudioContext)) {
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed' || sharedAudioCtx.constructor !== AudioContext) {
     sharedAudioCtx = new AudioContext()
   }
   return sharedAudioCtx
@@ -54,6 +68,7 @@ export class EdgeTTSPlayer {
   private edge = new EdgeTTSCore()
   private offlineManager = new OfflineTTS.OfflineTTSManager()
   private foliateTTS: any
+  private textSource: TTSTextSource | null = null
   private view: any
   private doc?: Document
   private renderer: any
@@ -75,9 +90,10 @@ export class EdgeTTSPlayer {
   private exhausted = false
   private prefetchCache = new Map<number, Promise<PreparedAudio | null>>()
 
-  constructor(source: Document | any, config: any, startRange?: Range) {
-    this.view = source?.initTTS ? source : null
-    this.doc = this.view ? undefined : source
+  constructor(source: Document | TTSTextSource | any, config: any, startRange?: Range) {
+    this.textSource = isTextSource(source) ? source : null
+    this.view = !this.textSource && source?.initTTS ? source : null
+    this.doc = !this.textSource && !this.view ? source : undefined
     this.renderer = this.view?.renderer
     this.config = config
     this.startRange = startRange
@@ -109,8 +125,8 @@ export class EdgeTTSPlayer {
     if (this.mode !== 'local') this.stopCurrent()
   }
 
-  private abortPending() {
-    this.prefetchCache.clear()
+  private abortPending(keepCache = false) {
+    if (!keepCache) this.prefetchCache.clear()
     this.customAbort?.abort()
     this.customAbort = null
     OfflineTTS.cancelOfflineTTS?.()
@@ -119,12 +135,16 @@ export class EdgeTTSPlayer {
   private clearHighlight() {
     this.highlightedOverlayer?.remove?.(this.highlightKey)
     this.highlightedOverlayer = null
+    this.textSource?.clearHighlight?.()
   }
 
-  private highlight(range?: Range) {
-    if (!range || !this.config.highlightText) return
+  private highlight(item?: SentenceItem) {
+    if (!item || !this.config.highlightText) return
+    if (item.highlight) { item.highlight(); return }
+    const range = item.range
+    if (!range) return
     this.renderer?.scrollToAnchor?.(range, false)
-    const content = this.renderer?.getContents?.().find((item: any) => item.doc === range.startContainer?.ownerDocument)
+    const content = this.renderer?.getContents?.().find((entry: any) => entry.doc === range.startContainer?.ownerDocument)
     if (!content?.overlayer) return
     this.clearHighlight()
     content.overlayer.add(this.highlightKey, range, Overlayer.highlight, { color: '#ffd54f', padding: 2, radius: 3 })
@@ -141,7 +161,7 @@ export class EdgeTTSPlayer {
 
   // 传 NOOP 给 foliateTTS：彻底由播放器在真正发声时控制高亮，不再需要 suppressHighlight 补丁
   private async initPipeline() {
-    if (this.foliateTTS) return
+    if (this.textSource || this.foliateTTS) return
     if (this.view) {
       await this.view.initTTS('sentence', ttsNodeFilter, NOOP)
       this.foliateTTS = this.view.tts
@@ -162,6 +182,11 @@ export class EdgeTTSPlayer {
 
   private async pullNext(depth = 0): Promise<SentenceItem | null> {
     if (this.exhausted || depth > 20) return (this.exhausted = true, null)
+    if (this.textSource) {
+      const next = await this.textSource.nextSentence(!!this.config.autoTurnPage)
+      if (!next) this.exhausted = true
+      return next
+    }
     const ssml = this.foliateTTS?.nextMark?.(false) || ''
     if (ssml) return this.extractSentence(ssml) || this.pullNext(depth + 1)
     if (!this.view || !this.config.autoTurnPage) return (this.exhausted = true, null)
@@ -243,7 +268,7 @@ export class EdgeTTSPlayer {
       this.currentSource = utterance
       this.config.onStatus?.('playing')
       this.config.onBlock?.(item.text)
-      this.highlight(item.range)
+      this.highlight(item)
       utterance.onend = utterance.onerror = () => { if (this.currentSource === utterance) this.currentSource = null; resolve() }
       window.speechSynthesis.speak(utterance)
     })
@@ -265,7 +290,7 @@ export class EdgeTTSPlayer {
       this.currentSource = source
       this.config.onStatus?.('playing')
       this.config.onBlock?.(item.text)
-      this.highlight(item.range)
+      this.highlight(item)
       source.addEventListener('ended', () => {
         if (this.currentSource === source) this.currentSource = null
         this.config.onStatus?.('ready')
@@ -296,7 +321,7 @@ export class EdgeTTSPlayer {
       if (this.stopped || this.paused || ticket !== this.ticket) return false
       const audio = i === 0 && prepared ? prepared : await this.synthesize(chunks[i])
       await this.playAudio(
-        { text: i === 0 ? item.text : chunks[i], range: i === 0 ? item.range : undefined },
+        { text: i === 0 ? item.text : chunks[i], range: i === 0 ? item.range : undefined, highlight: i === 0 ? item.highlight : undefined },
         audio,
         ticket,
         i === chunks.length - 1 ? index + 1 : undefined,
@@ -320,7 +345,7 @@ export class EdgeTTSPlayer {
       this.cursor++
       const next = await this.ensureSentence(this.cursor)
       if (!next) break
-      await this.delay(this.gapOf(current.range, next.range))
+      await this.delay(this.gapOf(current, next))
     }
     if (!this.paused) suspendAudioContext()
   }
@@ -330,9 +355,11 @@ export class EdgeTTSPlayer {
     return (node?.nodeType === Node.ELEMENT_NODE ? node as Element : node?.parentElement)?.closest?.(BLOCK_SELECTOR)
   }
 
-  private gapOf(prev?: Range, next?: Range) {
-    const prevBlock = this.blockOf(prev)
-    const gap = prevBlock && prevBlock !== this.blockOf(next) ? this.config.paragraphGap ?? 0.3 : this.config.sentenceGap ?? 0
+  private gapOf(prev?: SentenceItem, next?: SentenceItem) {
+    const sameParagraph = prev?.paragraphId && next?.paragraphId
+      ? prev.paragraphId === next.paragraphId
+      : !(this.blockOf(prev?.range) && this.blockOf(prev?.range) !== this.blockOf(next?.range))
+    const gap = sameParagraph ? this.config.sentenceGap ?? 0 : this.config.paragraphGap ?? 0.3
     return (1000 * gap) / (this.config.rate || 1)
   }
 
@@ -347,14 +374,19 @@ export class EdgeTTSPlayer {
       this.cursor = 0
       this.exhausted = false
       this.prefetchCache.clear()
-      const range = this.startRange
-      this.startRange = undefined
-      const ssml = range
-        ? this.foliateTTS?.from?.(range)
-        : (this.foliateTTS?.start?.(), this.foliateTTS?.nextMark?.(false) || this.foliateTTS?.resume?.())
-      const first = this.extractSentence(ssml || '')
-      if (first) this.sentences.push(first)
-      else await this.ensureSentence(0)
+      if (this.textSource) {
+        const first = await this.ensureSentence(0)
+        if (!first) throw new Error('当前页面没有可朗读的文字内容')
+      } else {
+        const range = this.startRange
+        this.startRange = undefined
+        const ssml = range
+          ? this.foliateTTS?.from?.(range)
+          : (this.foliateTTS?.start?.(), this.foliateTTS?.nextMark?.(false) || this.foliateTTS?.resume?.())
+        const first = this.extractSentence(ssml || '')
+        if (first) this.sentences.push(first)
+        else await this.ensureSentence(0)
+      }
     }
     this.stopped = false
     this.paused = false
@@ -362,20 +394,20 @@ export class EdgeTTSPlayer {
   }
 
   async jump(delta: number): Promise<void> {
-    if (!this.foliateTTS) return
+    if (!this.foliateTTS && !this.textSource) return
     wakeAudioContext()
     const ticket = ++this.ticket
     this.stopped = false
     this.paused = false
     this.stopCurrent()
-    this.customAbort?.abort()
-    this.customAbort = null
-    OfflineTTS.cancelOfflineTTS?.()
+    this.abortPending(true)
 
     if (delta < 0) {
       if (this.cursor > 0) this.cursor = Math.max(0, this.cursor + delta)
       else {
-        const prev = this.extractSentence(this.foliateTTS?.prevMark?.(false) || '')
+        const prev = this.textSource
+          ? await this.textSource.prevSentence?.()
+          : this.extractSentence(this.foliateTTS?.prevMark?.(false) || '')
         if (prev) { this.sentences.unshift(prev); this.prefetchCache.clear() }
         this.cursor = 0
       }
@@ -458,11 +490,17 @@ export class TTSController {
     this.stop()
     const operation = ++this.operation
     try {
-      const { view, doc, renderer, location } = this.getDocument(getReader)
-      if (!view && !doc?.body) throw new Error('无法获取文档内容')
-      const startRange = selection?.range || (renderer && doc && this.getVisibleRange(renderer, doc, location))
+      const target = getReader?.()
+      const customSource: TTSTextSource | null = isTextSource(target)
+        ? target
+        : typeof target?.createTTSSource === 'function'
+          ? target.createTTSSource()
+          : null
+      const { view, doc, renderer, location } = customSource ? { view: null, doc: null, renderer: null, location: null } : this.getDocument(() => target)
+      if (!customSource && !view && !doc?.body) throw new Error('无法获取文档内容')
+      const startRange = customSource ? undefined : (selection?.range || (renderer && doc && this.getVisibleRange(renderer, doc, location)))
       this.title.value = title
-      const player = new EdgeTTSPlayer(view || doc, {
+      const player = new EdgeTTSPlayer(customSource || view || doc, {
         ...config,
         onBlock: (sentence: string) => { this.currentText.value = sentence },
         onStatus: (nextStatus: string) => { this.status.value = nextStatus },
@@ -539,3 +577,149 @@ export class TTSController {
 
 let globalTTSController: TTSController | null = null
 export const getTTSController = () => globalTTSController || (globalTTSController = new TTSController())
+
+// ============ PDF 文本流适配器（原生 selection.select 逐字精准高亮 + 视口跟随） ============
+const textOffsetToCharIndex = (charMap: ReadonlyArray<readonly [number, number]> | undefined, offset: number, charCount: number): number => {
+  if (!charMap?.length) return Math.max(0, Math.min(offset, charCount))
+  let lo = 0, hi = charMap.length - 1, anchorChar = 0, anchorText = 0
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if (charMap[mid][1] <= offset) { anchorChar = charMap[mid][0]; anchorText = charMap[mid][1]; lo = mid + 1 }
+    else hi = mid - 1
+  }
+  return Math.max(0, Math.min(anchorChar + (offset - anchorText), charCount))
+}
+
+const cleanPdfSentence = (raw: string) =>
+  raw
+    .replace(/\r\n?/g, '\n')
+    .replace(/([\u4e00-\u9fff])\n([\u4e00-\u9fff])/g, '$1$2')
+    .replace(/-\n([a-zA-Z])/g, '$1')
+    .replace(/\n/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+const rectForCharRange = (layout: any, startChar: number, endChar: number) => {
+  const runs = layout?.runs
+  if (!Array.isArray(runs) || !runs.length) return null
+  const hit = runs.find((run: any) => {
+    const runStart = Number(run?.start ?? 0)
+    const runEnd = runStart + (run?.glyphs?.length || 1)
+    return runEnd > startChar && runStart < endChar
+  })
+  const r = hit?.rect
+  return r && r.width > 1 && r.height > 1 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null
+}
+
+export const splitPdfPageSentences = (
+  textSnapshot: string | { text?: string; charCount?: number; charMap?: ReadonlyArray<readonly [number, number]> },
+  pageIndex: number,
+  onFocus?: (pageIndex: number, range: { start: number; count: number; rect: { x: number; y: number; width: number; height: number } | null }) => void,
+  layout?: any,
+): SentenceItem[] => {
+  const raw = typeof textSnapshot === 'string' ? textSnapshot : String(textSnapshot?.text || '')
+  if (!raw.trim()) return []
+  const charCount = typeof textSnapshot === 'string' ? raw.length : Number(textSnapshot?.charCount ?? raw.length)
+  const charMap = typeof textSnapshot === 'string' ? undefined : textSnapshot?.charMap
+  const items: SentenceItem[] = []
+  let pIdx = 0
+  const paraRe = /[^\r\n]+(?:\r?\n(?!\s*\r?\n)[^\r\n]+)*/g
+  for (const paraMatch of raw.matchAll(paraRe)) {
+    const paraRaw = paraMatch[0]
+    const paraOffset = paraMatch.index ?? 0
+    const sentRe = /[^。！？；.!?;]+[。！？；.!?;]*/g
+    for (const sentMatch of paraRaw.matchAll(sentRe)) {
+      const text = cleanPdfSentence(sentMatch[0])
+      if (!text) continue
+      const lead = sentMatch[0].search(/\S/)
+      const rawStart = paraOffset + (sentMatch.index ?? 0) + (lead >= 0 ? lead : 0)
+      const rawEnd = paraOffset + (sentMatch.index ?? 0) + sentMatch[0].trimEnd().length
+      const start = textOffsetToCharIndex(charMap, rawStart, charCount)
+      const end = Math.max(start + 1, textOffsetToCharIndex(charMap, rawEnd, charCount))
+      const rect = rectForCharRange(layout, start, end)
+      items.push({
+        text,
+        paragraphId: `pdf-${pageIndex}-${pIdx}`,
+        ...(onFocus ? { highlight: () => onFocus(pageIndex, { start, count: end - start, rect }) } : {}),
+      })
+    }
+    pIdx++
+  }
+  return items
+}
+
+export const createPdfTTSSource = (docCap: any, stage: any, selection?: any): TTSTextSource | null => {
+  if (!docCap || !stage) return null
+  let pages: any[] | null = null
+  const cache = new Map<number, SentenceItem[]>()
+  const startPage = Math.max(0, Number(stage.getCurrentPageIndex?.()) || 0)
+  let nextPage = startPage, nextIdx = 0, initialized = false
+  let prevPage = startPage - 1
+  let prevIdx: number | null = null
+
+  const loadPage = async (idx: number): Promise<SentenceItem[] | null> => {
+    if (!pages) {
+      const snapshot = await docCap.listPages()
+      pages = Array.isArray(snapshot) ? snapshot : (snapshot?.pages || [])
+    }
+    const page = pages?.[idx]
+    if (!page || idx < 0) return null
+    if (!cache.has(idx)) {
+      const pageRef = page.ref ?? page
+      const { text, layout } = await docCap.extractPageText(pageRef)
+      const focus = (pageIndex: number, range: { start: number; count: number; rect: { x: number; y: number; width: number; height: number } | null }) => {
+        if (stage.getCurrentPageIndex?.() !== pageIndex) stage.goToPage?.(pageIndex, { behavior: 'instant' })
+        try {
+          if (selection?.select && range.count > 0) {
+            selection.select({ page: pageRef, start: range.start, count: range.count })
+          }
+        } catch {}
+        const rect = selection?.listRects?.(pageRef)?.[0] || range.rect
+        if (rect && rect.width > 1 && rect.height > 1) stage.reveal?.(pageIndex, { rect, align: { x: 'center', y: 0.35 } })
+      }
+      cache.set(idx, splitPdfPageSentences(text || '', idx, focus, layout))
+    }
+    return cache.get(idx) || []
+  }
+
+  return {
+    async nextSentence(autoTurnPage: boolean) {
+      if (!initialized) {
+        initialized = true
+        for (let skip = 0; skip < 4; skip++) {
+          const items = await loadPage(nextPage)
+          if (!items) return null
+          if (items.length) { prevPage = nextPage - 1; break }
+          if (!autoTurnPage) return null
+          nextPage++
+        }
+      }
+      while (true) {
+        const items = await loadPage(nextPage)
+        if (!items) return null
+        if (nextIdx < items.length) return items[nextIdx++]
+        if (!autoTurnPage) return null
+        nextPage++
+        nextIdx = 0
+      }
+    },
+    async prevSentence() {
+      while (prevPage >= 0) {
+        const items = await loadPage(prevPage)
+        if (!items) return null
+        if (prevIdx === null) prevIdx = items.length - 1
+        if (prevIdx >= 0) {
+          const item = items[prevIdx--]
+          if (prevIdx < 0) { prevPage--; prevIdx = null }
+          return item
+        }
+        prevPage--
+        prevIdx = null
+      }
+      return null
+    },
+    clearHighlight() {
+      try { selection?.clear?.() } catch {}
+    },
+  }
+}

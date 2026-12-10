@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.1.4-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.5-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.1.5 (2026-12-10)
+
+### Added
+
+- **PDF Read-Aloud (TTS) support**: listen to text-based PDFs directly from the bottom PDF toolbar or floating TTS bar, or read selected text from the PDF selection menu using system, online, offline, or custom AI voices.
+- **Synced PDF sentence highlight & auto-scroll**: highlights the exact sentence being spoken and scrolls smoothly to keep it in view, turning pages automatically and clearing highlights on stop without touching annotations.
+
+### Improved
+
+- **Smart PDF sentence splitting & cross-page navigation**: merges hard line breaks and hyphenated English words cleanly, with sentence-by-sentence previous/next navigation across pages.
 
 ## v3.1.4 (2026-12-09)
 

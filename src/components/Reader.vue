@@ -197,7 +197,14 @@ const submitProgressJump=async()=>{
   progressJump.value=String(Math.round(fraction*100))
   try{await reader?.goToFraction(fraction)}catch{showMessage(i18n.value.jumpFailed || 'Jump failed',1500,'error')}
 }
-const toggleTTS = () => {if (!can.value('tts')) return showUpgrade(i18n.value.ttsReading || 'Read aloud'); clearReadingSelection(); ttsController.toggle(() => reader, currentSettings.value?.tts, undefined, getBookName())}
+const toggleTTS = () => {
+  if (!can.value('tts')) return showUpgrade(i18n.value.ttsReading || 'Read aloud')
+  if (isEmbedPdfMode.value) {
+    return ttsController.toggle(() => embedPdfReaderRef.value, currentSettings.value?.tts, undefined, getBookName())
+  }
+  clearReadingSelection()
+  ttsController.toggle(() => reader, currentSettings.value?.tts, undefined, getBookName())
+}
 const syncTTS = async () => ttsController.sync(currentSettings.value?.tts?.enabled || false)
 const marks=computed(()=>markManager.value)
 const isEmbedPdfMode=computed(()=>currentView.value?.engine==='embedpdf')
@@ -571,7 +578,8 @@ const getScrollStep=()=>{
 const keyboardHandler=createKeyboardHandler({handlePrev,handleNext,handleUndo,getScrollStep})
 const handleKeydown=(e:KeyboardEvent)=>shouldHandleReaderKeydown(isEmbedPdfMode.value,isThisActiveReader())&&keyboardHandler(e)
 const events=[
-  ['tts:start-reader',()=>{if(isEmbedPdfMode.value||!isThisActiveReader()||ttsController.isActive.value)return;toggleTTS()}],
+  ['tts:start-reader',()=>{if(!isThisActiveReader()||ttsController.isActive.value)return;toggleTTS()}],
+  ['sireader:togglePdfTts',activeOnly(()=>{if(isEmbedPdfMode.value)toggleTTS()})],
   ['sireaderSettingsUpdated',handleSettingsUpdate],
   ['sireader:jump',flushJump],
   // 兼容其它模块仍在派发的 sireader:goto

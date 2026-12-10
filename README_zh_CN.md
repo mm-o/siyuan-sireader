@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.1.4-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.1.5-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@
 ---
 
 ## 📝 最新更新
+
+## v3.1.5 (2026-12-10)
+
+### 新增
+
+- **PDF 正式支持语音朗读**：支持从 PDF 底部控制栏或左下角朗读条一键开听，也支持划词后点击「朗读选中」；完整兼容系统自带语音、在线语音、离线语音与自定义 AI 语音。
+- **PDF 朗读同步高亮与自动跟滚**：读到哪一句就在页面上高亮哪一句并自动滚动跟随，跨页自动翻页，停止即自动清除高亮。
+
+### 优化
+
+- **PDF 智能断句与跨页切句**：自动合并中文硬断行和英文连字符断行，支持跨页逐句切换「上一句 / 下一句」。
 
 ## v3.1.4 (2026-12-09)
 
