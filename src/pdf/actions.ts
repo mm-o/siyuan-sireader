@@ -90,7 +90,8 @@ export const pdfMarkFromAnnotation = (annotation: any, annotations: any[] = []) 
   const page = Number(annotation.pageIndex || 0) + 1
   const replies = annotations.filter(item => item?.inReplyToId === annotation.id).map(item => item.contents)
   const note = [annotation.custom?.note || annotation.contents, ...replies].filter(Boolean).join('\n\n')
-  return { id: annotation.id, type: 'note', format: 'pdf', page, cfi: `#page-${page}`, chapter: `Page ${page}`, text: inlineLinkText(annotation.custom?.text || ''), note }
+  const type = annotation.custom?.type === 'bookmark' ? 'bookmark' : (note.trim() || annotation.type === 1 || annotation.type === 3) ? 'note' : 'highlight'
+  return { id: annotation.id, type, format: 'pdf', page, cfi: `#page-${page}`, chapter: `Page ${page}`, text: inlineLinkText(annotation.custom?.text || ''), note }
 }
 
 // 重排是临时视图、不落盘：写进笔记的链接要落到原书，页码按 pageMap 换算回源页。
@@ -271,14 +272,19 @@ export const embedPdfLocale = (language = '', pluginName = ''): EmbedPdfLocale =
 const cssVar = (name: string, fallback = '') => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 const resolveColor = (value = '') => value.startsWith('var(') ? cssVar(value.slice(4, -1)) : value
 const luminance = (color = '') => {
-  const hex = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1] || ''
-  const rgb = hex.length === 3 ? [...hex].map(char => Number.parseInt(char + char, 16)) : [0, 2, 4].map(index => Number.parseInt(hex.slice(index, index + 2), 16))
-  return hex ? (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 : -1
+  const hex = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1]
+  if (hex) {
+    const rgb = hex.length === 3 ? [...hex].map(char => Number.parseInt(char + char, 16)) : [0, 2, 4].map(index => Number.parseInt(hex.slice(index, index + 2), 16))
+    return (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000
+  }
+  const rgb = color.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i)
+  return rgb ? (+rgb[1] * 299 + +rgb[2] * 587 + +rgb[3] * 114) / 1000 : -1
 }
 
 export const buildEmbedPdfLook = (read: { bg?: string; color?: string } = {}) => {
   const bg = read.bg || '#ffffff', color = read.color || '#202124'
-  const dark = luminance(resolveColor(bg)) < 128
+  const lum = luminance(resolveColor(bg))
+  const dark = lum >= 0 ? lum < 128 : document.documentElement.getAttribute('data-theme-mode') === 'dark'
   const themeConfig: ThemeConfig = {
     preference: dark ? 'dark' : 'light',
     tokens: {
@@ -294,4 +300,70 @@ export const buildEmbedPdfLook = (read: { bg?: string; color?: string } = {}) =>
   const paint = dark ? 'filter:invert(1) hue-rotate(180deg)' : 'mix-blend-mode:multiply'
   const pageCss = `[style*="--epdf-page-background"]{background:${bg} !important;${paint}}`
   return { theme: themeConfig, pageCss }
+}
+
+/** 监听思源明暗模式与主题样式表切换（EPUB 与 PDF 共用） */
+export function watchHostTheme(cb: () => void): () => void {
+  if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return () => {}
+  let frame = 0
+  const refresh = () => {
+    if (frame) return
+    frame = requestAnimationFrame(() => { frame = 0; cb() })
+  }
+  const onLoad = ({ target }: Event) => {
+    if (target instanceof HTMLLinkElement && (['themeDefaultStyle', 'themeStyle'].includes(target.id) || target.href.includes('/appearance/themes/'))) refresh()
+  }
+  const observer = new MutationObserver(refresh)
+  observer.observe(document.documentElement, { attributeFilter: ['data-theme-mode', 'data-light-theme', 'data-dark-theme', 'class'] })
+  document.addEventListener('load', onLoad, true)
+  return () => {
+    observer.disconnect()
+    document.removeEventListener('load', onLoad, true)
+    cancelAnimationFrame(frame)
+  }
+}
+
+/** 上游注释面板跳转写死了 smooth；只把阅读器自己的 shadow 树改成瞬时，外层页面不受影响。 */
+export function installPdfInstantScrollHook() {
+  if (typeof Element === 'undefined' || (Element.prototype as any).__sireaderScrollHook) return
+  const insidePdfViewer = (node: any) => {
+    for (let current = node, i = 0; current && i < 40; i++) {
+      if (String(current.tagName || '').toLowerCase().startsWith('embedpdf')) return true
+      const root = current.getRootNode?.()
+      current = root instanceof ShadowRoot ? root.host : current.parentElement
+    }
+    return false
+  }
+  const instant = (arg: any) => typeof arg === 'object' && arg ? { ...arg, behavior: 'instant' } : arg
+  for (const name of ['scrollIntoView', 'scrollTo', 'scrollBy'] as const) {
+    const native = Element.prototype[name] as any
+    Element.prototype[name] = function (this: Element, ...args: any[]) {
+      return native.apply(this, insidePdfViewer(this) ? args.map(instant) : args)
+    } as any
+  }
+  ;(Element.prototype as any).__sireaderScrollHook = true
+}
+
+export function downloadPdfData(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob)
+  Object.assign(document.createElement('a'), { href: url, download: name }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export async function openPdfTranslation(text: string, i18n?: any, onAddToAnnotation?: (translation: string) => Promise<void>) {
+  if (!text.trim()) return
+  const [{ createApp }, { Dialog }, { default: Translate }] = await Promise.all([
+    import('vue'),
+    import('siyuan'),
+    import('@/components/Translate.vue'),
+  ])
+  let app: ReturnType<typeof createApp>
+  const dialog = new Dialog({
+    title: i18n?.translate || 'Translate',
+    content: '<div class="b3-dialog__content sireader-pdf-translate" style="display:flex;flex-direction:column;max-height:min(82vh,780px);overflow:hidden"></div>',
+    width: 'min(720px, 92vw)',
+    destroyCallback: () => app?.unmount(),
+  })
+  app = createApp(Translate, { text, onAddToAnnotation, i18n })
+  app.mount(dialog.element.querySelector('.sireader-pdf-translate')!)
 }

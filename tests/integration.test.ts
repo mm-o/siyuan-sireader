@@ -31,10 +31,22 @@ describe('lifecycle integration', () => {
   })
 
   test('exposes a versioned, removable integration API without replacing existing methods', async () => {
-    const api = { mountReader: vi.fn() }
-    const uninstall = installLifecycleIntegration(api, async () => ({ focusMs: 42 }))
-    expect(api).toMatchObject({ mountReader: expect.any(Function), integration: { protocol: 'sireader-integration', version: 1, capabilities: ['lifecycle.events', 'session.query'] } })
+    const api: Record<string, any> = { mountReader: vi.fn() }
+    const listBooks = vi.fn(async () => [{ url: 'book://1', title: 'One', author: '', format: 'epub', status: 'reading', progress: 20, read: 100 }])
+    const openBook = vi.fn(async () => true)
+    const uninstall = installLifecycleIntegration(api, async () => ({ focusMs: 42 }), { listBooks, openBook })
+    expect(api).toMatchObject({
+      mountReader: expect.any(Function),
+      integration: {
+        protocol: 'sireader-integration',
+        version: 2,
+        capabilities: ['lifecycle.events', 'session.query', 'books.read', 'ir.read', 'books.open'],
+      },
+    })
     await expect(api.integration.getSessionFocus({ localDate: '2026-10-20' })).resolves.toEqual({ focusMs: 42 })
+    await expect(api.integration.listBooks()).resolves.toHaveLength(1)
+    await expect(api.integration.openBook('book://1', 'epubcfi(/6/2)')).resolves.toBe(true)
+    expect(openBook).toHaveBeenCalledWith('book://1', 'epubcfi(/6/2)')
     uninstall()
     expect(api).not.toHaveProperty('integration')
   })

@@ -40,7 +40,6 @@ export interface PdfReflowContext {
   getTitle: () => string | undefined
   getLoadingLabel: () => string
   getFontSize: () => number
-  getThemePalette: () => { bg: string; fg: string }
   annotationId: (annotation: any) => string
   getAnnotationText?: (id: string) => string
   setAnnotationMeta?: (id: string, meta: any) => void
@@ -87,9 +86,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
   const totalSourcePages = () => rawPages.length
 
   const reflowOptions = (): ReflowPdfOptions => {
-    const palette = ctx.getThemePalette()
-    // Standard A4-proportioned width (595pt) with comfortable ~11pt body font (~45 CJK chars/line)
-    // so EmbedPDF's fit-width displays crisp book-like text (~16-17px on desktop, not giant text).
+    // 统一输出纯净白底黑字 PDF，由 EmbedPdfReader 的 pageSheet 统一接入夜间/护眼/自定义主题，避免双重反色
     const baseSize = Math.max(9.5, Math.min(14, Math.round((ctx.getFontSize() || 17) * 0.65 * 2) / 2))
     return {
       pageWidth: 595,
@@ -98,8 +95,8 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       marginY: 42,
       fontSize: baseSize,
       lineHeight: 1.62,
-      backgroundColor: palette.bg,
-      textColor: palette.fg,
+      backgroundColor: '#ffffff',
+      textColor: '#1f2329',
     }
   }
 

@@ -20,6 +20,23 @@ async function checkedRequest(url: string, data: any) {
   return response.data;
 }
 
+// **************************************** Riff (Flashcards) ****************************************
+
+export const DEFAULT_RIFF_DECK_ID = "20230218211946-2kw8jgx";
+
+export async function addRiffCards(blockIDs: BlockId[], deckID: string = DEFAULT_RIFF_DECK_ID) {
+  return checkedRequest("/api/riff/addRiffCards", { deckID, blockIDs });
+}
+
+export async function getRiffDecks(): Promise<Array<{ id: string; name: string; size?: number }>> {
+  const data = await request("/api/riff/getRiffDecks", {});
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createRiffDeck(name: string): Promise<{ id: string; name: string } | null> {
+  return request("/api/riff/createRiffDeck", { name });
+}
+
 // **************************************** Noteboook ****************************************
 
 export async function lsNotebooks(): Promise<IReslsNotebooks> {
@@ -84,6 +101,14 @@ export async function createDoc(
   };
   let url = "/api/filetree/createDoc";
   return request(url, data);
+}
+
+export async function createDocWithMd(
+  notebook: NotebookId,
+  path: string,
+  markdown: string
+): Promise<DocumentId> {
+  return request("/api/filetree/createDocWithMd", { notebook, path, markdown });
 }
 
 export async function renameDoc(

@@ -83,6 +83,15 @@ export function useStats(plugin: Plugin) {
   const init = () => {
     void load()
 
+    const bar = Object.assign(document.createElement('div'), {
+      id: 'stats-btn',
+      className: 'toolbar__item ariaLabel',
+      innerHTML: '<svg class="toolbar__icon"><use xlink:href="#iconClock"></use></svg>',
+      onclick: () => window.dispatchEvent(new CustomEvent('stats:toggle')),
+    })
+    Object.assign(bar.dataset, { position: 'north', tooltipEncoding: 'none' })
+    bar.setAttribute('aria-label', plugin.i18n?.sidebarStats || 'Reading stats')
+    plugin.addStatusBar({ element: bar, position: 'right' })
 
     const timer = window.setInterval(() => void saveIncrement(), 60000)
     const beforeUnload = () => { void stopReading() }

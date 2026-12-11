@@ -5,9 +5,9 @@
 **Professional eBook Reader · Smart Annotation**
 
 Transform SiYuan Notes into a professional eBook reader  
-Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, dictionary, translation, themes, and bookshelf management.
+Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.1.6-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,29 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.0 (2026-12-11)
+
+### Added
+
+- **Incremental reading & shelf roaming**: queue books from the shelf context menu, book details, bulk actions, or the new roaming drawer — no placeholder documents are created in SiYuan. Two schedulers (weighted random roam / strict priority) drive a collapsible reader-top roam bar with one-tap feedback (boost priority / normal progress / snooze / drop) and automatic hand-off to the next book; the stats panel adds a roaming KPI and a priority distribution card.
+- **Selection flashcards & in-text review (EPUB & PDF)**: select text to open a lightweight card composer with cloze (drag-select or double-click a keyword to blank it out), Q&A, heading (auto-extracted prompt) and excerpt cards; a "SiReader Flashcards" notebook is created and reused automatically, with minimal backlink styles (`🔖` / short title / none) and deck selection. Both readers share consistent per-type styling, and cards support left-click to reveal the answer and right-click to edit in place with SiYuan block sync.
+- **Sidebar flashcard review & unified filters**: the sidebar annotation panel gains a Flashcard type rendered per subtype, with answers hidden by default, click-to-flip review, and one-tap jump to the source text or edit; the filter panel is rebuilt around sort order, type, flashcard subtype, color, style, tags and extra conditions, with removable active-filter chips at the top.
+- **Integration API v2**: `window.sireader.integration` now exposes `listBooks()` and `openBook()` so external scripts and plugins can read shelf metadata (including incremental-reading state) without creating documents, and open or focus any book directly.
+
+### Improved
+
+- **Unified annotation visuals**: EPUB annotation dialogs, sidebar annotation/note cards and full-text hover previews now share SiYuan-native rounded cards, crisp borders, colored type badges (flashcard / annotation / note / bookmark) and compact card heights, with emoji clutter removed.
+- **Performance and module cleanup**: sidebar filter counts are computed in a single pass with faster date formatting for smoother scrolling and filtering over large annotation sets; the PDF reader and flashcard logic were split into focused modules (`src/flashcard/`, `src/pdf/pdfFlashcard.ts`, `src/pdf/pdfCommands.ts`) with dead code removed.
+
+### Fixed
+
+- Fixed PDF reflow pages turning washed-out white in dark mode and third-party themes; reflow now renders through an adaptive theme layer.
+- Fixed PDF pages not refreshing live after switching SiYuan dark/light mode or third-party themes until a manual reload.
+- Fixed plain highlight annotations being shown as "Note" in the sidebar; annotations and notes are now distinguished by whether a comment exists, and duplicate cloze background highlights are de-duplicated.
+- Fixed intermittent `flashcard entity was not found` errors when creating cards on SiYuan v3.9+.
+- Fixed a possible white screen after editing EPUB annotations, and incremental-reading state not being saved when queuing books quickly.
+- Restored the reading-stats entry button in the status bar (removed together with the stats popup during the v3.0.0 shelf rewrite); click it to check session / today / total reading time and the reading calendar.
 
 ## v3.1.6 (2026-12-10)
 

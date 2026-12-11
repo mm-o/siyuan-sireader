@@ -33,15 +33,39 @@ export const dispatchReaderLifecycle = (type: ReaderLifecycle, bookUrl = '') => 
   window.dispatchEvent(new CustomEvent(`sireader:reader-${type}`, { detail: { at, bookUrl } }))
 }
 
+import type { IRState } from '@/core/incrementalReading'
+
+export interface IntegrationBookSummary {
+  url: string
+  title: string
+  author: string
+  format: string
+  status: string
+  progress: number
+  read: number
+  ir?: IRState
+}
+
+export interface IntegrationExtras {
+  listBooks?: () => Promise<IntegrationBookSummary[]>
+  openBook?: (bookUrl: string, location?: string) => Promise<boolean>
+}
+
 export const installLifecycleIntegration = (
   api: Record<string, any>,
   getSessionFocus: (options: LocalFocus) => Promise<{ focusMs: number }>,
+  extras: IntegrationExtras = {},
 ) => {
-  const integration = {
+  const capabilities = ['lifecycle.events', 'session.query']
+  if (extras.listBooks) capabilities.push('books.read', 'ir.read')
+  if (extras.openBook) capabilities.push('books.open')
+  const integration: Record<string, any> = {
     protocol: 'sireader-integration',
-    version: 1,
-    capabilities: ['lifecycle.events', 'session.query'],
+    version: 2,
+    capabilities,
     getSessionFocus,
+    ...(extras.listBooks ? { listBooks: extras.listBooks } : {}),
+    ...(extras.openBook ? { openBook: extras.openBook } : {}),
   }
   api.integration = integration
   return () => { if (api.integration === integration) delete api.integration }

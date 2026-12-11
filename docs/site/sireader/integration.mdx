@@ -1,6 +1,6 @@
 ---
 title: 集成 API
-description: 给其他插件用的阅读生命周期接口、书架事件桥与最近阅读组件。
+description: 给其他插件用的阅读生命周期接口、书架查询与开书能力，以及最近阅读组件。
 appliesTo: ">=2.8.7"
 ---
 
@@ -10,17 +10,32 @@ appliesTo: ">=2.8.7"
 
 ```ts
 const api = window.sireader?.integration
-if (api?.protocol === 'sireader-integration' && api.version === 1
+if (api?.protocol === 'sireader-integration' && api.version >= 2
     && api.capabilities.includes('session.query')) {
   const { focusMs } = await api.getSessionFocus()
 }
 ```
 
-当前能力：`lifecycle.events`、`session.query`。不要依赖没有公开稳定承诺的内部 Vue 对象。
+v2 能力：`lifecycle.events`、`session.query`、`books.read`、`ir.read`、`books.open`。v1 只有前两项，按 `capabilities` 判断而不是硬编码版本号。
 
 ## 查询专注时长
 
 `getSessionFocus({ localDate: '2026-11-12' })` 查询指定本地日历日，省略参数表示今天，返回 `focusMs` 毫秒。只有阅读器持有文档焦点且宿主窗口可见时才计时，不是打开文件后的总经过时间。
+
+## 读取书架
+
+`listBooks()` 只读返回书架元数据，不会在思源里生成任何文档：
+
+```ts
+const books = await api.listBooks()
+// [{ url, title, author, format, status, progress, read, ir? }]
+```
+
+`ir` 是渐进阅读状态，只有加入队列的书才有：`{ enabled, priority, intervalDays, nextReviewAt, lastRoamAt, roamCount }`。
+
+## 打开书籍
+
+`openBook(bookUrl, location?)` 打开或聚焦一本书，已打开时切到对应页签；`location` 可选，用于跳到 CFI 或页码。成功返回 `true`，书籍不存在返回 `false`。
 
 ## 生命周期事件
 
@@ -28,16 +43,18 @@ if (api?.protocol === 'sireader-integration' && api.version === 1
 
 | 事件 | 含义 |
 | --- | --- |
-| `reader:open` | 阅读器已打开 |
-| `reader:focus` | 阅读器获得文档焦点 |
-| `reader:blur` | 失焦、切换页签或宿主窗口隐藏 |
-| `reader:close` | 阅读器已关闭 |
+| `sireader:reader-open` | 阅读器已打开 |
+| `sireader:reader-focus` | 阅读器获得文档焦点 |
+| `sireader:reader-blur` | 失焦、切换页签或宿主窗口隐藏 |
+| `sireader:reader-close` | 阅读器已关闭 |
+
+v1 的 `reader:open`、`reader:focus`、`reader:blur`、`reader:close` 仍会一并派发，兼容旧接入；新接入用 `sireader:reader-*`，其 `detail` 额外带 `bookUrl`。
 
 思阅卸载时移除 `integration` 属性；接入方停用时应自行移除监听并处理接口暂时不存在的情况。
 
 ## 只读书架事件桥
 
-外部插件要列书架、开书，不用去读思阅的存储，走三个 window 事件即可（2.8.7 起）：
+v2 之前的插件接入方式仍然可用（2.8.7 起），走三个 window 事件而不读思阅存储：
 
 | 事件 | 方向 | detail |
 | --- | --- | --- |
@@ -66,4 +83,5 @@ window.dispatchEvent(new CustomEvent('sireader:request-books', { detail: { reque
 ## 相关
 
 - [速记、笔记本与统计](/docs/sireader/notes-and-stats/)
+- [渐进阅读与书架漫游](/docs/sireader/incremental-reading/)
 - [数据、备份与隐私](/docs/sireader/data-and-privacy/)

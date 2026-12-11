@@ -1,23 +1,77 @@
 <template>
   <div class="sr-main" @click="!editing && emit('go')">
     <div class="sr-head">
-      <div class="sr-time">{{ time }}</div>
+      <div class="sr-head-meta">
+        <span class="sr-kind-badge" :class="`is-${badgeKind}`">
+          <svg><use :xlink:href="badgeIcon" /></svg>
+          <span>{{ badgeLabel }}</span>
+        </span>
+        <div class="sr-time">{{ time }}</div>
+      </div>
       <slot name="actions" />
     </div>
 
-    <div v-if="editing || tags.length" class="sr-tag-list" :class="{ 'sr-tag-editor': editing }">
-      <template v-if="editing">
+    <div v-if="editing" class="sr-edit-body" @click.stop>
+      <div v-if="colorOptions.length || styleOptions.length" class="sr-edit-bar">
+        <div v-if="colorOptions.length" class="sr-color-picker">
+          <button
+            v-for="color in colorOptions"
+            :key="color.key"
+            type="button"
+            class="sr-color-swatch"
+            :class="{ active: colorValue === color.value }"
+            :style="{ background: color.bg }"
+            @click.stop="emit('update:colorValue', color.value)"
+          />
+        </div>
+        <div v-if="styleOptions.length" class="sr-style-picker">
+          <button
+            v-for="style in styleOptions"
+            :key="style.value"
+            type="button"
+            class="sr-style-btn"
+            :class="{ active: styleValue === style.value }"
+            :title="style.label"
+            @click.stop="emit('update:styleValue', style.value)"
+          >
+            <svg v-if="style.icon" class="sr-style-svg"><use :xlink:href="style.icon" /></svg>
+            <span v-else class="sr-style-icon" :data-type="style.value">A</span>
+          </button>
+        </div>
+      </div>
+
+      <div v-if="text" class="sr-title sr-title--quote" :style="{ '--mark-color': markColor }">
+        <div class="sr-quote-text" :title="text">{{ text }}</div>
+      </div>
+
+      <textarea
+        ref="noteInput"
+        class="b3-text-field sr-note-edit"
+        :value="note"
+        :placeholder="props.i18n?.inputNote || '写下想法或批注…'"
+        rows="3"
+        @input="emit('update:note', ($event.target as HTMLTextAreaElement).value)"
+        @keydown.ctrl.enter.prevent="emit('save')"
+        @keydown.meta.enter.prevent="emit('save')"
+        @keydown.esc.stop="emit('cancel')"
+      />
+
+      <div class="sr-tag-editor">
         <input
           :value="tagInput"
-          class="sr-tag-input-inline"
-          :placeholder="props.i18n?.inputTags || 'Tags'"
+          class="b3-text-field sr-tag-input"
+          :placeholder="props.i18n?.inputTags || '标签（逗号或空格分隔）'"
           @click.stop
           @pointerdown.stop
           @input="emit('update:tagInput', ($event.target as HTMLInputElement).value)"
+          @keydown.ctrl.enter.prevent="emit('save')"
+          @keydown.meta.enter.prevent="emit('save')"
+          @keydown.esc.stop="emit('cancel')"
         />
         <div v-if="tagGroups.length" class="sr-tag-options">
           <template v-for="group in tagGroups" :key="group.name">
             <button
+              type="button"
               class="sr-tag-group-title"
               :class="{ active: isGroupActive(group.tags) }"
               @click.stop="emit('toggle-tags', group.tags)"
@@ -25,96 +79,105 @@
             <button
               v-for="tag in group.tags"
               :key="tag"
+              type="button"
               class="sr-tag-chip"
               :class="{ active: selectedTags.includes(tag) }"
               @click.stop="emit('toggle-tags', [tag])"
             >#{{ tag }}</button>
           </template>
         </div>
-      </template>
-      <span v-else v-for="tag in tags" :key="tag" class="sr-tag-chip">#{{ tag }}</span>
+      </div>
     </div>
 
-    <div v-if="editing" class="sr-title-edit">
-      <div v-if="colorOptions.length" class="sr-color-picker">
-        <button
-          v-for="color in colorOptions"
-          :key="color.key"
-          class="sr-color-swatch"
-          :class="{ active: colorValue === color.value }"
-          :style="{ background: color.bg }"
-          @click.stop="emit('update:colorValue', color.value)"
-        />
-      </div>
-      <div v-if="styleOptions.length" class="sr-style-picker">
-        <button
-          v-for="style in styleOptions"
-          :key="style.value"
-          class="sr-style-btn"
-          :class="{ active: styleValue === style.value }"
-          :title="style.label"
-          @click.stop="emit('update:styleValue', style.value)"
-        >
-          <svg v-if="style.icon" class="sr-style-svg"><use :xlink:href="style.icon" /></svg>
-          <span v-else class="sr-style-icon" :data-type="style.value">A</span>
-        </button>
-      </div>
-      <div class="sr-title" :class="titleClass" :style="{ '--mark-color': markColor }">
-        <div class="sr-title-text" :title="text">{{ text }}</div>
-      </div>
-    </div>
-    <div v-else class="sr-title" :class="titleClass" :style="{ '--mark-color': markColor }">
-      <div v-if="chapter" class="sr-inline-chapter" :title="chapter">{{ chapter }}</div>
-      <div v-if="text" class="sr-title-text" :title="text">{{ text }}</div>
-      <slot name="meta" />
-    </div>
+    <template v-else>
+      <div class="sr-title" :style="{ '--mark-color': markColor }" @click="onBodyClick">
+        <div v-if="chapter" class="sr-inline-chapter" :title="chapter">{{ chapter }}</div>
 
-    <textarea v-if="editing"
-      :class="['b3-text-field', 'sr-note-edit', { 'sr-note-edit--hidden': !editing }]"
-      ref="noteInput"
-      :value="note"
-      :tabindex="editing ? 0 : -1"
-      :placeholder="props.i18n?.inputNote || props.i18n?.note || 'Note'"
-      rows="4"
-      @input="emit('update:note', ($event.target as HTMLTextAreaElement).value)"
-      @keydown.ctrl.enter.prevent="emit('save')"
-      @keydown.meta.enter.prevent="emit('save')"
-    />
-    <div v-if="!editing && note" class="sr-note" :title="note">{{ note }}</div>
+        <template v-if="flashcard">
+          <div v-if="flashcard.kind === 'cloze'" class="sr-body-text" :class="{ 'is-revealed': revealed }" :title="revealed ? (flashcard.clozeText || text) : '点击显示挖空答案'">
+            <span v-for="(seg, idx) in clozeSegments" :key="idx" :class="seg.blank ? ['sr-fc-blank', { 'is-hidden': !revealed }] : undefined">{{ seg.text }}</span>
+          </div>
+          <template v-else-if="flashcard.kind === 'qa'">
+            <div class="sr-fc-row" :title="flashcard.front || text">
+              <span class="sr-fc-tag">问</span>
+              <span class="sr-fc-front">{{ flashcard.front || text }}</span>
+            </div>
+            <div v-if="flashcard.back" class="sr-fc-row">
+              <span class="sr-fc-tag sr-fc-tag--ans">答</span>
+              <span v-if="revealed" class="sr-fc-back is-revealed">{{ flashcard.back }}</span>
+              <span v-else class="sr-fc-mask">{{ props.i18n?.clickToReveal || '点击显示答案' }}</span>
+            </div>
+          </template>
+          <template v-else-if="flashcard.kind === 'heading'">
+            <div class="sr-fc-heading" :title="flashcard.front || text">{{ flashcard.front || text }}</div>
+            <div v-if="flashcard.back && revealed" class="sr-fc-back is-revealed">{{ flashcard.back }}</div>
+            <div v-else-if="flashcard.back" class="sr-fc-mask">{{ props.i18n?.clickToReveal || '点击显示答案' }}</div>
+          </template>
+          <div v-else class="sr-body-text" :title="flashcard.back || text">{{ flashcard.back || text }}</div>
+        </template>
+
+        <div v-else-if="text" class="sr-body-text" :class="{ 'is-bookmark': kind === 'bookmark' }" :title="text">{{ text }}</div>
+        <slot name="meta" />
+      </div>
+
+      <div v-if="displayNote && (!hasFlashcardAnswer || revealed)" class="sr-note-box" :title="displayNote">{{ displayNote }}</div>
+
+      <div v-if="tags.length" class="sr-tag-list">
+        <span v-for="tag in tags" :key="tag" class="sr-tag-chip">#{{ tag }}</span>
+      </div>
+    </template>
 
     <slot name="extra" />
 
-    <div v-if="editable" class="sr-card-foot">
+    <div v-if="editable || flashcard" class="sr-card-foot">
       <template v-if="editing">
-        <button class="sr-text-btn" @click.stop="emit('cancel')">{{ props.i18n?.cancel || 'Cancel' }}</button>
-        <button class="sr-text-btn sr-text-btn--primary" @click.stop="emit('save')">{{ props.i18n?.save || 'Save' }}</button>
+        <span class="sr-foot-hint">Ctrl+Enter</span>
+        <div class="sr-foot-actions">
+          <button type="button" class="sr-btn-ghost" @click.stop="emit('cancel')">{{ props.i18n?.cancel || '取消' }}</button>
+          <button type="button" class="sr-btn-primary" @click.stop="emit('save')">{{ props.i18n?.save || '保存' }}</button>
+        </div>
+      </template>
+      <template v-else-if="flashcard">
+        <button type="button" class="sr-text-btn" @click.stop="emit('go')">
+          <svg><use xlink:href="#iconFocus" /></svg>
+          <span>{{ props.i18n?.locateSource || '定位原文' }}</span>
+        </button>
+        <button v-if="editable" type="button" class="sr-text-btn sr-text-btn--outline" @click.stop="emit('edit')">
+          <svg><use xlink:href="#iconEdit" /></svg>
+          <span>{{ props.i18n?.editFlashcard || '编辑闪卡' }}</span>
+        </button>
       </template>
       <template v-else>
-        <button class="sr-text-btn" @pointerdown.stop.prevent="beginEdit" @click.stop="beginEdit">
+        <button type="button" class="sr-text-btn" @pointerdown.stop.prevent="beginEdit" @click.stop="beginEdit">
           <svg><use xlink:href="#iconTags" /></svg>
-          <span>{{ props.i18n?.inputTags || 'Tags' }}</span>
+          <span>{{ props.i18n?.inputTags || '标签' }}</span>
         </button>
-        <button class="sr-text-btn sr-text-btn--primary" @pointerdown.stop.prevent="beginEdit" @click.stop="beginEdit">
+        <button type="button" class="sr-text-btn sr-text-btn--outline" @pointerdown.stop.prevent="beginEdit" @click.stop="beginEdit">
           <svg><use xlink:href="#iconEdit" /></svg>
-          <span>{{ props.i18n?.note || 'Note' }}</span>
+          <span>{{ props.i18n?.note || '编辑' }}</span>
         </button>
       </template>
     </div>
   </div>
 </template>
 
-<script lang="ts">
-export * from '@/marks/MarkManager'
-</script>
-
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { focusMobileEditable } from '@/utils/mobile'
+import { parseClozeSegments, type FlashcardStoredMeta } from '@/flashcard'
 import type { MarkTagGroup } from '@/marks/MarkManager'
 
 type ColorOption = { key: string; value: string; bg: string }
 type StyleOption = { value: string; label: string; icon?: string }
-type MarkKind = 'highlight' | 'note' | 'bookmark'
+type MarkKind = 'highlight' | 'note' | 'bookmark' | 'flashcard'
+
+const FC_LABELS: Record<string, string> = { cloze: '挖空', qa: '问答', heading: '标题', excerpt: '摘录' }
+const KIND_META: Record<MarkKind, { label: string; icon: string }> = {
+  highlight: { label: '标注', icon: '#lucide-map-pin-check' },
+  note: { label: '笔记', icon: '#lucide-map-pin-pen' },
+  bookmark: { label: '书签', icon: '#lucide-bookmark-check' },
+  flashcard: { label: '闪卡', icon: '#lucide-sparkles' },
+}
 
 const props = withDefaults(defineProps<{
   time: string
@@ -134,6 +197,7 @@ const props = withDefaults(defineProps<{
   styleValue?: string
   styleOptions?: StyleOption[]
   kind?: MarkKind
+  flashcard?: FlashcardStoredMeta
 }>(), {
   tags: () => [],
   tagGroups: () => [],
@@ -150,7 +214,20 @@ const props = withDefaults(defineProps<{
   kind: 'highlight',
 })
 
-const titleClass = computed(() => props.kind === 'note' ? 'sr-title--note' : 'sr-title--primary')
+const badgeKind = computed<MarkKind>(() => props.flashcard ? 'flashcard' : props.kind)
+const badgeIcon = computed(() => KIND_META[badgeKind.value].icon)
+const badgeLabel = computed(() => props.flashcard ? (FC_LABELS[props.flashcard.kind] || '闪卡') : KIND_META[badgeKind.value].label)
+const hasFlashcardAnswer = computed(() => !!props.flashcard && props.flashcard.kind !== 'excerpt')
+const revealed = ref(false)
+watch(() => props.flashcard?.blockId, () => { revealed.value = false })
+const onBodyClick = (e: MouseEvent) => {
+  if (!hasFlashcardAnswer.value) return
+  e.stopPropagation()
+  revealed.value = !revealed.value
+}
+const clozeSegments = computed(() => props.flashcard?.kind === 'cloze' ? parseClozeSegments(props.flashcard.clozeText || props.text || '') : [])
+const displayNote = computed(() => (props.flashcard?.note || props.note || '').trim())
+
 const noteInput = ref<HTMLTextAreaElement | null>(null)
 const beginEdit = () => {
   if (props.editing || noteInput.value === document.activeElement) return
@@ -173,52 +250,87 @@ const emit = defineEmits<{
   save: []
   go: []
 }>()
-
 </script>
 
 <style scoped lang="scss">
-.sr-main{display:flex;flex:1;flex-direction:column;gap:var(--sr-gap,4px)!important;min-width:0;padding-left:0;position:static;z-index:auto}
-.sr-main>*{flex:0 0 auto;margin:0!important}
-.sr-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sr-gap,4px);min-height:18px}
-.sr-time{font-size:12px;line-height:18px;color:var(--b3-theme-on-surface-variant);white-space:nowrap;flex-shrink:0}
-.sr-tag-list{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sr-gap,4px);min-height:var(--sr-line,19px)}
-.sr-tag-editor{flex-direction:column;align-items:stretch}
-.sr-tag-options{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sr-gap,4px)}
-.sr-tag-group-title{flex:0 0 auto;height:18px;padding:0 6px;border:1px dashed var(--b3-border-color);border-radius:2px;background:transparent;color:var(--b3-theme-on-surface-variant);font-size:11px;font-weight:500;line-height:16px;text-align:left;white-space:nowrap;cursor:pointer}
-.sr-tag-group-title.active{border-color:var(--b3-theme-primary);color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest)}
-.sr-tag-chip{display:inline-flex;align-items:center;height:18px;padding:0 6px;border:0;border-radius:2px;background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary);font-size:12px;line-height:18px;cursor:default}
-button.sr-tag-chip{cursor:pointer;opacity:.58}
-button.sr-tag-chip.active{opacity:1;background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary)}
-.sr-tag-input-inline{width:100%;height:20px;padding:0 4px;border:0;border-bottom:1px solid var(--b3-border-color);background:transparent;color:var(--b3-theme-on-surface);font-size:12px;line-height:20px;outline:none;box-sizing:border-box}
-.sr-title,.sr-note{flex:0 0 auto;min-height:var(--sr-line,19px);font-size:13px;line-height:var(--sr-line,19px);overflow:hidden}
-.sr-title{position:relative;display:flex;flex-direction:column;gap:var(--sr-gap,4px);padding:0 0 0 9px;background:transparent;font-weight:500;cursor:pointer}
-.sr-title::before{content:"";position:absolute;left:0;top:1px;bottom:1px;width:3px;border-radius:999px;background:var(--mark-color,#e0e0e0)}
-.sr-title:focus,.sr-title:focus-visible{outline:none!important;box-shadow:none!important}
-.sr-title--primary{color:var(--b3-theme-primary)}
-.sr-title--note{color:var(--b3-theme-on-surface)}
-.sr-title-text,.sr-inline-chapter{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sr-inline-chapter{color:var(--b3-theme-on-surface-variant);font-weight:500}
-.sr-title-edit{display:flex;flex-direction:column;gap:var(--sr-gap,4px);min-width:0}
-.sr-color-picker{display:flex;align-items:center;gap:var(--sr-gap,4px)}
-.sr-color-swatch{width:18px;height:18px;padding:0;border:1px solid #0001;border-radius:5px;cursor:pointer;box-shadow:inset 0 0 0 1px #fff8}
-.sr-color-swatch.active{border-color:var(--b3-theme-primary);box-shadow:0 0 0 1px var(--b3-theme-primary),inset 0 0 0 1px #fff}
-.sr-style-picker{display:flex;align-items:center;gap:var(--sr-gap,4px)}
-.sr-style-btn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;padding:0;border:1px solid var(--b3-border-color);border-radius:5px;background:var(--b3-theme-surface);color:var(--b3-theme-on-surface-variant);cursor:pointer}
-.sr-style-btn.active{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary)}
-.sr-style-svg{width:13px;height:13px}
-.sr-style-icon{font-size:12px;font-weight:700;line-height:1}
-.sr-style-icon[data-type="underline"]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.sr-main{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0}
+.sr-main>*{flex:0 0 auto;margin:0}
+.sr-head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:18px}
+.sr-head-meta{display:flex;align-items:center;gap:5px;min-width:0}
+.sr-time{font-size:11px;line-height:17px;color:var(--b3-theme-on-surface-variant);white-space:nowrap;flex-shrink:0;opacity:.8}
+
+.sr-kind-badge{display:inline-flex;align-items:center;gap:3px;height:17px;padding:0 5px;border-radius:4px;font-size:10.5px;font-weight:600;line-height:1;white-space:nowrap;svg{width:10.5px;height:10.5px;flex-shrink:0}}
+.sr-kind-badge.is-flashcard{background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary)}
+.sr-kind-badge.is-highlight{background:color-mix(in srgb,#f59e0b 15%,transparent);color:#b45309}
+.sr-kind-badge.is-note{background:color-mix(in srgb,#10b981 14%,transparent);color:#047857}
+.sr-kind-badge.is-bookmark{background:color-mix(in srgb,#ec4899 14%,transparent);color:#be185d}
+:global([data-theme-mode="dark"]) .sr-kind-badge.is-highlight{background:color-mix(in srgb,#f59e0b 20%,transparent);color:#fbbf24}
+:global([data-theme-mode="dark"]) .sr-kind-badge.is-note{background:color-mix(in srgb,#10b981 20%,transparent);color:#34d399}
+:global([data-theme-mode="dark"]) .sr-kind-badge.is-bookmark{background:color-mix(in srgb,#ec4899 20%,transparent);color:#f472b6}
+
+.sr-title{position:relative;display:flex;flex-direction:column;gap:3px;padding:0 0 0 8px;font-size:12.5px;line-height:1.42;color:var(--b3-theme-on-surface);cursor:pointer}
+.sr-title::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:3px;border-radius:999px;background:var(--mark-color,#e0e0e0)}
+.sr-title--quote{cursor:default;padding:4px 8px 4px 10px;border-radius:6px;background:var(--b3-theme-surface);&::before{left:3px;top:5px;bottom:5px}}
+.sr-quote-text{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.45;color:var(--b3-theme-on-surface-variant);word-break:break-word}
+.sr-inline-chapter{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--b3-theme-on-surface-variant);font-size:11px;font-weight:500;line-height:1.3;opacity:.82}
+.sr-body-text,.sr-fc-back{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:400;line-height:1.42;word-break:break-word;white-space:normal}
+.sr-body-text.is-bookmark{font-weight:500;color:var(--b3-theme-primary)}
+.sr-body-text.is-revealed,.sr-fc-back.is-revealed{display:block;-webkit-line-clamp:unset;max-height:112px;overflow-y:auto}
+.sr-fc-back{font-size:12px;color:var(--b3-theme-on-surface-variant)}
+.sr-fc-mask{display:inline-flex;align-items:center;padding:1px 8px;border-radius:4px;background:color-mix(in srgb,var(--b3-theme-on-surface) 7%,transparent);color:var(--b3-theme-on-surface-variant);font-size:11px;font-weight:500;line-height:18px;user-select:none;transition:background .15s,color .15s}
+.sr-title:hover .sr-fc-mask{background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary)}
+.sr-fc-heading{font-weight:600;color:var(--b3-theme-on-surface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-fc-row{display:flex;align-items:baseline;gap:5px;min-width:0}
+.sr-fc-front{min-width:0;font-weight:600;color:var(--b3-theme-on-surface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr-fc-tag{flex:0 0 auto;padding:0 4px;border-radius:3px;background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary);font-size:10px;font-weight:700;line-height:16px}
+.sr-fc-tag--ans{background:color-mix(in srgb,var(--b3-theme-on-surface) 9%,transparent);color:var(--b3-theme-on-surface-variant)}
+.sr-fc-blank{padding:0 4px;margin:0 1px;border-radius:3px;background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary);border-bottom:1.5px solid color-mix(in srgb,var(--b3-theme-primary) 55%,transparent);font-weight:600;transition:background .15s,color .15s}
+.sr-fc-blank.is-hidden{color:transparent;background:color-mix(in srgb,var(--b3-theme-primary) 22%,var(--b3-theme-surface));border-bottom-style:dashed;user-select:none}
+
+.sr-note-box{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;padding:3px 7px;border-radius:5px;background:color-mix(in srgb,var(--b3-theme-on-surface) 4.5%,transparent);color:var(--b3-theme-on-surface);font-size:11.5px;line-height:1.4;white-space:pre-wrap;word-break:break-word}
+
+.sr-tag-list{display:flex;flex-wrap:wrap;align-items:center;gap:4px;max-height:19px;overflow:hidden}
+.sr-tag-chip{display:inline-flex;align-items:center;height:17px;padding:0 5px;border:0;border-radius:4px;background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary);font-size:10.5px;line-height:17px;cursor:default}
+button.sr-tag-chip{cursor:pointer;opacity:.62;transition:opacity .12s}
+button.sr-tag-chip:hover,button.sr-tag-chip.active{opacity:1}
+
+.sr-edit-body{display:flex;flex-direction:column;gap:6px;min-width:0}
+.sr-edit-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;border:1px solid var(--b3-border-color);border-radius:6px;background:var(--b3-theme-surface)}
+.sr-color-picker{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.sr-color-swatch{width:16px;height:16px;padding:0;border:1px solid #0002;border-radius:50%;cursor:pointer;transition:transform .12s;box-shadow:inset 0 0 0 1px #fff6}
+.sr-color-swatch:hover{transform:scale(1.1)}
+.sr-color-swatch.active{border-color:var(--b3-theme-primary);box-shadow:0 0 0 1.5px var(--b3-theme-primary),inset 0 0 0 1.5px #fff}
+.sr-style-picker{display:inline-flex;align-items:center;gap:2px}
+.sr-style-btn{display:inline-flex;align-items:center;justify-content:center;width:21px;height:20px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);cursor:pointer}
+.sr-style-btn:hover{background:var(--b3-list-hover);color:var(--b3-theme-on-surface)}
+.sr-style-btn.active{background:var(--b3-theme-primary);color:var(--b3-theme-on-primary,#fff)}
+.sr-style-svg{width:12px;height:12px}
+.sr-style-icon{font-size:11.5px;font-weight:700;line-height:1}
+.sr-style-icon[data-type="underline"]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:2px}
 .sr-style-icon[data-type="strikeout"]{text-decoration:line-through;text-decoration-thickness:2px}
 .sr-style-icon[data-type="outline"]{padding:0 2px;border:1px solid currentColor;border-radius:2px}
 .sr-style-icon[data-type="dotted"]{border-bottom:2px dotted currentColor}
 .sr-style-icon[data-type="dashed"]{border-bottom:2px dashed currentColor}
 .sr-style-icon[data-type="double"]{border-bottom:3px double currentColor}
-.sr-style-icon[data-type="squiggly"]{text-decoration:underline wavy;text-decoration-thickness:1px;text-underline-offset:3px}
-.sr-note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:var(--b3-theme-on-surface);cursor:text;white-space:normal}
-.sr-note-edit{width:100%;min-height:76px;resize:vertical;font-size:13px;line-height:1.5}
-.sr-card-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--sr-gap,4px)}
-.sr-text-btn{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0;border:none;background:transparent;color:var(--b3-theme-on-surface-variant);font-size:12px;line-height:1;cursor:pointer}
-.sr-text-btn svg{width:14px;height:14px;flex-shrink:0}
-.sr-text-btn--primary{height:22px;padding:0 5px;border:1px solid var(--b3-border-color);border-radius:5px;background:var(--b3-theme-surface);color:var(--b3-theme-on-surface)}
-</style>
+.sr-style-icon[data-type="squiggly"]{text-decoration:underline wavy;text-decoration-thickness:1px;text-underline-offset:2px}
 
+.sr-note-edit{width:100%;box-sizing:border-box;min-height:68px;resize:vertical;padding:6px 8px;font-family:inherit;font-size:12.5px;line-height:1.58}
+.sr-tag-editor{display:flex;flex-direction:column;gap:5px}
+.sr-tag-input{width:100%;box-sizing:border-box;height:26px;font-size:12px}
+.sr-tag-options{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.sr-tag-group-title{flex:0 0 auto;height:18px;padding:0 6px;border:1px dashed var(--b3-border-color);border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);font-size:10.5px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}
+.sr-tag-group-title.active{border-color:var(--b3-theme-primary);color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest)}
+
+.sr-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--b3-border-color) 55%,transparent)}
+.sr-foot-hint{font-size:10.5px;color:var(--b3-theme-on-surface-variant);opacity:.65}
+.sr-foot-actions{display:flex;align-items:center;gap:6px}
+.sr-text-btn{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 4px;border:0;border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);font:inherit;font-size:11px;line-height:1;cursor:pointer;transition:background .12s,color .12s}
+.sr-text-btn:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}
+.sr-text-btn svg{width:12px;height:12px;flex-shrink:0}
+.sr-text-btn--outline{padding:0 7px;border:1px solid var(--b3-border-color);border-radius:5px;background:var(--b3-theme-surface);color:var(--b3-theme-on-surface)}
+.sr-text-btn--outline:hover{border-color:var(--b3-theme-primary);color:var(--b3-theme-primary);background:var(--b3-theme-surface)}
+.sr-btn-ghost{height:24px;padding:0 9px;border:1px solid var(--b3-border-color);border-radius:5px;background:transparent;color:var(--b3-theme-on-surface-variant);font:inherit;font-size:11.5px;cursor:pointer}
+.sr-btn-ghost:hover{background:var(--b3-list-hover);color:var(--b3-theme-on-surface)}
+.sr-btn-primary{height:24px;padding:0 11px;border:0;border-radius:5px;background:var(--b3-theme-primary);color:var(--b3-theme-on-primary,#fff);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer}
+.sr-btn-primary:hover{filter:brightness(1.06)}
+</style>

@@ -183,6 +183,7 @@ import { createDocInfo, searchDocs } from '@/composables/useSetting'
 import { useBookImport } from '@/bookshelf/useBookImport'
 import { useLicense } from '@/core/license'
 import { importPdfAnnotationsForBook } from '@/pdf/annotationImport'
+import { createDefaultIRState } from '@/core/incrementalReading'
 
 type ImportMode = 'file' | 'link' | 'cloud'
 type GroupType = 'folder' | 'smart'
@@ -616,6 +617,13 @@ const importBookAnnotations = async (book: Book) => {
     showMessage(e instanceof Error ? e.message : '批注导入失败', 3000, 'error')
   }
 }
+const toggleBookIR = async (book: Book) => {
+  const next = book.ir?.enabled ? { ...book.ir, enabled: false } : createDefaultIRState(book.ir?.priority || 50)
+  await bookshelfManager.updateBook(book.url, { ir: next })
+  book.ir = next
+  window.dispatchEvent(new CustomEvent('sireader:bookshelf-updated'))
+  showMessage(next.enabled ? '已加入漫游队列' : '已移出漫游队列', 1500, 'info')
+}
 const showContextMenu = (book: Book, e: MouseEvent) => {
   e.preventDefault(); const hasBinding = !!(book as any).bindDocId
   const ratingMenu = ratingItems(rating => updateBookField(book, 'rating', rating, rating ? `已评 ${rating} 星` : '已清除评分'))
@@ -630,7 +638,7 @@ const showContextMenu = (book: Book, e: MouseEvent) => {
   const clearMoveGroups = moveGroupKeyword.value ? { icon: 'iconClose', label: tx('clearGroupSearch', 'Clear Group Search'), click: () => { moveGroupKeyword.value = ''; closeMenu(); showContextMenu(book, e) } } : null
   const groupMenu = [searchMoveGroups, ...(clearMoveGroups ? [clearMoveGroups] : []), ...(book.groups.length ? [{ icon: 'iconFiles', label: tx('bookshelf', 'Bookshelf'), click: () => updateBookField(book, 'group', 'home', tx('bookshelf', 'Bookshelf')) }, ...(moveGroups.length ? [{ type: 'separator' }] : [])] : []), ...moveGroups.map(g => ({ icon: 'iconFolder', label: g.name, click: () => updateBookField(book, 'group', g.id, `${tx('moveTo', 'Move to')}: ${g.name}`) }))]
   const m = new Menu()
-  ;[{ icon: 'iconPlay', label: tx('openBook', 'Open Book'), click: () => readBook(book) }, { icon: 'iconInfo', label: tx('bookDetails', 'Book Details'), click: () => openBookPanel('detail', book) }, { icon: 'iconFolder', label: tx('openDataLocation', '打开数据所在位置'), click: () => revealBookFile(book) }, { icon: 'iconCopy', label: tx('copyLink', 'Copy Link'), click: () => handleCopyBookLink(book) }, { icon: 'iconCheck', label: selectedBookUrls.value.includes(book.url) ? tx('unselectBook', 'Cancel Selection') : tx('selectBook', 'Select This Book'), click: () => toggleSelectBook(book) }, { icon: 'iconStar', label: tx('rate', 'Rating'), type: 'submenu', submenu: ratingMenu }, { icon: 'iconCheck', label: tx('markStatus', 'Mark Status'), type: 'submenu', submenu: statusItems(status => updateBookField(book, 'status', status, tx(status, status))) }, { icon: 'iconFolder', label: tx('moveTo', 'Move To'), type: 'submenu', submenu: groupMenu }, { icon: hasBinding ? 'iconLinkOff' : 'iconLink', label: hasBinding ? tx('unbindDocument', 'Unbind Document') : tx('bindDocument', 'Bind Document'), click: () => openBookPanel('edit', book, { bindOnly: true }) }, { icon: 'iconDownload', label: tx('importAnnotations', 'Import Annotations'), click: () => importBookAnnotations(book) }, { type: 'separator' }, { icon: 'iconEdit', label: tx('editInfo', 'Edit Information'), click: () => openBookPanel('edit', book) }, { icon: 'iconTrashcan', label: tx('removeBook', 'Remove'), click: () => { closeMenu(); confirmDelete.value = { type: 'book', id: book.url, item: book } } }].forEach(item => m.addItem(item as any))
+  ;[{ icon: 'iconPlay', label: tx('openBook', 'Open Book'), click: () => readBook(book) }, { icon: 'iconInfo', label: tx('bookDetails', 'Book Details'), click: () => openBookPanel('detail', book) }, ...(!book.url.startsWith('weread://') ? [{ icon: 'lucide-dices', label: book.ir?.enabled ? tx('irRemove', '移出漫游') : tx('irAdd', '加入漫游'), click: () => { void toggleBookIR(book) } }] : []), { icon: 'iconFolder', label: tx('openDataLocation', '打开数据所在位置'), click: () => revealBookFile(book) }, { icon: 'iconCopy', label: tx('copyLink', 'Copy Link'), click: () => handleCopyBookLink(book) }, { icon: 'iconCheck', label: selectedBookUrls.value.includes(book.url) ? tx('unselectBook', 'Cancel Selection') : tx('selectBook', 'Select This Book'), click: () => toggleSelectBook(book) }, { icon: 'iconStar', label: tx('rate', 'Rating'), type: 'submenu', submenu: ratingMenu }, { icon: 'iconCheck', label: tx('markStatus', 'Mark Status'), type: 'submenu', submenu: statusItems(status => updateBookField(book, 'status', status, tx(status, status))) }, { icon: 'iconFolder', label: tx('moveTo', 'Move To'), type: 'submenu', submenu: groupMenu }, { icon: hasBinding ? 'iconLinkOff' : 'iconLink', label: hasBinding ? tx('unbindDocument', 'Unbind Document') : tx('bindDocument', 'Bind Document'), click: () => openBookPanel('edit', book, { bindOnly: true }) }, { icon: 'iconDownload', label: tx('importAnnotations', 'Import Annotations'), click: () => importBookAnnotations(book) }, { type: 'separator' }, { icon: 'iconEdit', label: tx('editInfo', 'Edit Information'), click: () => openBookPanel('edit', book) }, { icon: 'iconTrashcan', label: tx('removeBook', 'Remove'), click: () => { closeMenu(); confirmDelete.value = { type: 'book', id: book.url, item: book } } }].forEach(item => m.addItem(item as any))
   openMenu(m, e)
 }
 

@@ -11,44 +11,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, createApp, onBeforeUnmount, ref, watch } from 'vue'
-import { Dialog, showMessage } from 'siyuan'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { showMessage } from 'siyuan'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { alignLegacyPdfAnnotations, needsLegacyPdfTextAlign } from '@/core/dataMigration'
 import { createLatestSaver, deleteEmbedPdfAnnotation, readEmbedPdfAnnotations, readEmbedPdfProgress, trackPending, upsertEmbedPdfAnnotation } from '@/core/storage'
 import { showTooltip } from '@/marks/MarkManager'
-import { buildEmbedPdfLook, capturePdfAnnotationImage, embedPdfLocale, initEmbedPdfViewer, legacyPdfDraft, makePdfSelectionMark, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationToolOptions, pdfAnnotationTransfer, pdfMarkForSource, pdfMarkFromAnnotation, pdfBox, sendPdfMarkToDoc } from './actions'
-import { copyMark } from '@/marks/copy'
-import { isMobile } from '@/utils/mobile'
+import { buildEmbedPdfLook, initEmbedPdfViewer, installPdfInstantScrollHook, legacyPdfDraft, makePdfSelectionMark, openPdf, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationTransfer, pdfBox, watchHostTheme } from './actions'
 import { PRESET_THEMES, settingsManager, type ReaderSettings, type ReadTheme } from '@/composables/useSetting'
 import { usePdfReflow } from './usePdfReflow'
-import { readerIconPaths } from '@/utils/icon'
-import { sireaderDocPlugin } from './sdt'
 import { createPdfTTSSource, getTTSController } from '@/tts/TTSPlayer'
 import { pdfQuickSendCommandId, pdfViewerCommand } from '@/utils/keyboard'
-import Translate from '@/components/Translate.vue'
+import { handlePdfFlashcardSelect, openPdfFlashcardEditor } from './pdfFlashcard'
+import { PDF_FEATURES, QUICK_SEND_KINDS, buildEmbedPdfConfig, quickSendSlot } from './pdfCommands'
 
-const insidePdfViewer = (node: any) => {
-  let current = node
-  for (let i = 0; current && i < 40; i++) {
-    if (String(current.tagName || '').toLowerCase().startsWith('embedpdf')) return true
-    const root = current.getRootNode?.()
-    current = root instanceof ShadowRoot ? root.host : current.parentElement
-  }
-  return false
-}
-if (typeof Element !== 'undefined' && !(Element.prototype as any).__sireaderScrollHook) {
-  // 上游注释面板跳转写死了 smooth；只把阅读器自己的 shadow 树改成瞬时，外层页面不受影响。
-  const instant = (arg: any) => typeof arg === 'object' && arg ? { ...arg, behavior: 'instant' } : arg
-  const patch = (name: 'scrollIntoView' | 'scrollTo' | 'scrollBy') => {
-    const native = Element.prototype[name] as any
-    Element.prototype[name] = function (this: Element, ...args: any[]) {
-      return native.apply(this, insidePdfViewer(this) ? args.map(instant) : args)
-    } as any
-  }
-  ;(Element.prototype as any).__sireaderScrollHook = true
-  for (const name of ['scrollIntoView', 'scrollTo', 'scrollBy'] as const) patch(name)
-}
+installPdfInstantScrollHook()
 
 const props = defineProps<{ source: File | string | null; settings?: ReaderSettings; theme?: string; customTheme?: ReadTheme; bookUrl?: string; storageKey?: string; i18n?: any; onAnnotationPersisted?: (event: any) => void }>()
 const emit = defineEmits<{ ready: [viewer: any, context: { documentId: string; bookUrl: string; storageKey: string }]; 'read-only': [value: boolean]; detached: [] }>()
@@ -65,7 +42,6 @@ const ttsPlaying = computed(() => ttsController.isActive.value && !ttsController
 const ttsEnabled = computed(() => !!props.settings?.tts?.enabled)
 const quickDocs = computed(() => (props.settings?.quickSendDocs || []).filter(doc => doc.id).slice(0, 5))
 const appState = () => ({ toolbarHidden: toolbarHidden.value, quickDocs: quickDocs.value, readOnly: readOnly.value, keepTool: keepTool.value, sdtActive: sdtReflow.active.value, ttsEnabled: ttsEnabled.value, ttsPlaying: ttsPlaying.value })
-const pdfFeatures = { snapshots: true, redaction: true, 'forms.building': true, measurement: true }
 const noteTooltip = ref<HTMLElement>()
 let pointer: PointerEvent | undefined
 const rememberPointer = (event: PointerEvent) => { pointer = event.pointerType === 'mouse' ? event : undefined }
@@ -150,22 +126,14 @@ const noteText = (annotation: any, item: any) => {
 }
 const onFailure = (error: any) => showMessage(error?.message || props.i18n?.pdfOperationFailed || 'PDF operation failed', 3000, 'error')
 const flushAnnotations = () => persistence
-const quickKinds = ['selection', 'annotation'] as const
-const quickSlot = (kind: typeof quickKinds[number], index: number) => `sireader:send-${kind}:slot-${index}`
 const executeCommand = (id: string) => {
-  const kind = quickKinds.find(kind => id.startsWith(`sireader:send-${kind}:`))
+  const kind = QUICK_SEND_KINDS.find(k => id.startsWith(`sireader:send-${k}:`))
   if (!kind) return viewer?.commands.execute(pdfViewerCommand(id))
   const slot = quickDocs.value.findIndex(doc => pdfQuickSendCommandId(kind, doc.id) === id)
-  return viewer?.commands.execute(slot < 0 ? id : quickSlot(kind, slot))
+  return viewer?.commands.execute(slot < 0 ? id : quickSendSlot(kind, slot))
 }
 let copyNextSnapshot = false
 const ownsActiveDocument = (id = viewer?.documents.getActiveId()) => !!documentId && id === documentId
-
-const downloadPdfData = (blob: Blob, name: string) => {
-  const url = URL.createObjectURL(blob)
-  Object.assign(document.createElement('a'), { href: url, download: name }).click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 const pickPdfData = (accept: string) => {
   if (!pdfImport.value) return
@@ -203,19 +171,6 @@ async function importPdfData(event: Event) {
 function queueSave(work: () => Promise<void>) {
   persistence = persistence.catch(() => {}).then(work)
   void trackPending(persistence).catch(onFailure)
-}
-
-function openTranslation(text: string, onAddToAnnotation?: (translation: string) => Promise<void>) {
-  if (!text.trim()) return
-  let app: ReturnType<typeof createApp>
-  const dialog = new Dialog({
-    title: props.i18n?.translate || 'Translate',
-    content: '<div class="b3-dialog__content sireader-pdf-translate" style="display:flex;flex-direction:column;max-height:min(82vh,780px);overflow:hidden"></div>',
-    width: 'min(720px, 92vw)',
-    destroyCallback: () => app?.unmount(),
-  })
-  app = createApp(Translate, { text, onAddToAnnotation, i18n: props.i18n })
-  app.mount(dialog.element.querySelector('.sireader-pdf-translate')!)
 }
 
 async function selectionMark() {
@@ -466,7 +421,20 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       window.dispatchEvent(new Event('sireader:marks-updated'))
     })
   }
+  let hoveredAnnotationRef: any = null
+  const flashcardCtx = { bookUrl: props.bookUrl || '', annotations: annotation, metadata, annotationId, changeMetadata }
+  const onPdfContextMenu = (e: MouseEvent) => {
+    if (readOnly.value || !hoveredAnnotationRef) return
+    const item = annotation.get(hoveredAnnotationRef)
+    if (!item || !metadata.get(annotationId(item))?.flashcard) return
+    e.preventDefault()
+    e.stopPropagation()
+    clearHover()
+    openPdfFlashcardEditor(item, flashcardCtx, { x: e.clientX, y: e.clientY })
+  }
+  host.value?.addEventListener('contextmenu', onPdfContextMenu, true)
   const subscriptions = [
+    () => host.value?.removeEventListener('contextmenu', onPdfContextMenu, true),
     render.onSnapshotChanged(({ snapshot }: any) => {
       if (!snapshot || !copyNextSnapshot) return
       copyNextSnapshot = false
@@ -476,6 +444,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       if (toolId !== 'snapshot') copyNextSnapshot = false
     }),
     annotation.onHoverChanged(({ ref }: any) => {
+      hoveredAnnotationRef = ref || null
       clearHover()
       if (!ref || !pointer || !noteTooltip.value) return
       const item = annotation.get(ref)
@@ -483,6 +452,10 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       if (!text) return
       noteTooltip.value.textContent = text
       showTooltip(noteTooltip.value, pointer.clientX + 12, pointer.clientY + 12)
+    }),
+    annotation.onSelectionChanged(({ refs }: any) => {
+      if (readOnly.value || !Array.isArray(refs) || refs.length !== 1) return
+      handlePdfFlashcardSelect(annotation.get(refs[0]), flashcardCtx, pointer ? { x: pointer.clientX, y: pointer.clientY } : undefined)
     }),
     stage.onPageChanged(() => {
       const currentIdx = stage.getCurrentPageIndex()
@@ -595,243 +568,46 @@ const sdtReflow = usePdfReflow({
   getTitle: () => props.bookUrl,
   getLoadingLabel: () => props.i18n?.pdfReflow || '文字重排',
   getFontSize: () => Number(props.settings?.textSettings?.fontSize) || 17,
-  getThemePalette: () => {
-    const theme = (props.theme === 'custom' ? props.customTheme : PRESET_THEMES[props.theme || '']) || {}
-    return {
-      bg: (theme as any).bg || '#ffffff',
-      fg: (theme as any).fg || '#1f2329',
-    }
-  },
   annotationId,
   getAnnotationText: (id: string) => String(metadata.get(id)?.text || ''),
   setAnnotationMeta: (id: string, meta: any) => { metadata.set(id, meta) },
   onFailure,
 })
 
-function configuration() {
-  const command = (id: string, label: string, icon: string, run: () => unknown, owned = true) => ({
-    id: 'sireader:' + id, label, icon, run: () => Promise.resolve().then(() => {
-      if (!owned || ownsActiveDocument()) return run()
-    }).catch(onFailure),
-    visible: ({ documentId }: any) => !owned || ownsActiveDocument(documentId),
-  })
-  const dict = async (mark: any) => {
-    if (mark?.text) (await import('@/dict')).openDict(mark.text, innerWidth / 2, innerHeight / 2, mark)
-  }
-  const annotationMark = (current = selected(), record = current && recordOf(current)) =>
-    record && { ...pdfMarkFromAnnotation(record), note: noteText(scoped('annotation'), current) }
-  const annotationImageMark = async () => {
-    const item = selected()
-    const record = item && recordOf(item)
-    return record ? { ...annotationMark(item, record), image: await capturePdfAnnotationImage(scoped('render'), record, !!props.settings?.pdfMarkImageWithAnnotations) } : null
-  }
-  const send = async (mark: any, id: string) => {
-    if (!mark) return
-    await sendPdfMarkToDoc(pdfMarkForSource(mark, sdtReflow.getPageMap()), id, {
-      bookUrl: props.bookUrl || '',
-      settings: props.settings, i18n: props.i18n,
-      marks: { updateMark: (item: any, updates: any) => {
-        const target = annotationById(item.id)
-        if (target) return changeMetadata(target, updates)
-      } },
-      showMsg: (text: string) => showMessage(text, 1500),
-    })
-  }
-  const quick = (kind: typeof quickKinds[number]) => Array.from({ length: 5 }, (_, index) => ({
-    ...command('send', '{target}', 'send', async () => {
-      const doc = quickDocs.value[index]
-      if (doc) await send(await (kind === 'selection' ? selectionMark() : annotationImageMark()), doc.id)
-    }),
-    id: quickSlot(kind, index),
-    visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.quickDocs[index],
-    labelParams: ({ appState }: any) => ({ target: appState.quickDocs[index]?.name || appState.quickDocs[index]?.id || '' }),
-  }))
-  const quickMenus = quickKinds.map(kind => ({ kind, menu: `sireader-send-${kind}`, items: quick(kind) }))
-  const redactionsSelected = () => {
-    const items = scoped('annotation')?.selection.getSelected()
-    return !!items?.length && items.every((item: any) => item.subtype === 'redact')
-  }
-  const commands = [
-    { ...command('pdf-reflow', props.i18n?.pdfReflow || 'Text reflow', 'text', () => sdtReflow.toggle()), active: ({ appState }: any) => !!appState.sdtActive },
-    {
-      ...command('export-reflow', props.i18n?.exportReflow || '导出重排 PDF', 'download', async () => {
-        const result = await sdtReflow.exportPdf()
-        if (result) {
-          downloadPdfData(new Blob([result.bytes.slice(0)], { type: 'application/pdf' }), result.name)
-          showMessage(props.i18n?.exportSuccess || '已保存重排 PDF', 2000)
-        }
-      }),
-      visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.sdtActive,
-    },
-    command('dict-selection', props.i18n?.dict || 'Dictionary', 'book', async () => dict(await selectionMark())),
-    {
-      ...command('tts-selection', props.i18n?.ttsSpeakSelection || '朗读选中', 'volume-2', async () => {
-        const mark = await selectionMark()
-        const cfg = latestSettings().tts
-        if (!mark?.text) return
-        if (!cfg?.enabled) return showMessage('请先在设置中开启语音朗读', 2000, 'info')
-        void getTTSController().speak(mark.text, cfg, '选中文本')
-        scoped('selection')?.clear?.()
-      }),
-      visible: ({ documentId }: any) => ownsActiveDocument(documentId) && !!latestSettings().tts?.enabled,
-    },
-    command('dict-annotation', props.i18n?.dict || 'Dictionary', 'book', () => dict(annotationMark())),
-    command('translate-selection', props.i18n?.translate || 'Translate', 'languages', async () => {
-      const selection = scoped('selection'), annotations = scoped('annotation'), id = documentId
-      const segments = selection.listSelectedPages().map((page: any) => ({
-        page,
-        quadPoints: selection.listSegments(page).map((segment: any) => segment.quad),
-      }))
-      const mark = await selectionMark()
-      if (mark?.text) openTranslation(mark.text, async translation => {
-        if (readOnly.value || !ownsActiveDocument(id) || !ownsActiveDocument()) return
-        for (const { page, quadPoints } of segments) {
-          const nm = crypto.randomUUID()
-          metadata.set(nm, { type: 'translation', text: mark.text })
-          const { annotation } = await annotations.create(page, { subtype: 'highlight', nm, quadPoints, color: '#ffcd45' })
-          await annotations.comments.reply(annotation.ref, translation)
-        }
-        selection.clear()
-      })
-    }),
-    command('translate-annotation', props.i18n?.translate || 'Translate', 'languages', () => {
-      const item = selected(), mark = annotationMark(item), id = documentId
-      if (mark?.text || mark?.note) openTranslation(mark.text || mark.note, async text => {
-        if (!readOnly.value && ownsActiveDocument(id) && ownsActiveDocument()) await scoped('annotation').comments.reply(item.ref, text)
-      })
-    }),
-    { ...command('create-hole', props.i18n?.pdfCreateHole || 'Mask selection', 'redact', async () => {
-      if (readOnly.value) return
-      const selection = scoped('selection'), annotations = scoped('annotation')
-      for (const page of selection.listSelectedPages()) {
-        const quadPoints = selection.listSegments(page).map((segment: any) => segment.quad)
-        await annotations.create(page, { subtype: 'highlight', quadPoints, color: '#000000', opacity: 1, blendMode: 'normal' })
-      }
-      selection.clear()
-    }), requires: ['doc.annotate.modify'], visible: ({ documentId }: any) => !readOnly.value && ownsActiveDocument(documentId) },
-    command('copy-annotation-link', props.i18n?.copyBacklink || 'Copy annotation link', 'copy', async () => {
-      const mark = await annotationImageMark()
-      if (mark) {
-        await copyMark(pdfMarkForSource(mark, sdtReflow.getPageMap()), { bookUrl: props.bookUrl, isPdf: true, settings: { ...props.settings, noteInsertTarget: 'clipboard' }, showMsg: (text: string) => showMessage(text) } as any)
-      }
-    }),
-    {
-      ...command('open-block', props.i18n?.openBlock || '打开块', 'ref', () => { const id = selectedBlockId(); if (id) window.open(`siyuan://blocks/${id}`) }),
-      visible: ({ documentId }: any) => ownsActiveDocument(documentId) && !!selectedBlockId(),
-    },
-    command('notes', props.i18n?.quickNotes || 'Notebook', 'notebook-pen', () => window.dispatchEvent(new Event('sireader:open-quick-notes'))),
-    {
-      ...command('tts-play', props.i18n?.ttsPlay || '开始朗读', 'play', () => window.dispatchEvent(new Event('sireader:togglePdfTts'))),
-      visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.ttsEnabled && !appState.ttsPlaying,
-    },
-    {
-      ...command('tts-pause', props.i18n?.ttsPause || '暂停朗读', 'pause', () => window.dispatchEvent(new Event('sireader:togglePdfTts'))),
-      active: () => true,
-      visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.ttsEnabled && !!appState.ttsPlaying,
-    },
-    command('toc', props.i18n?.sidebarToc || 'Table of contents', 'listTree', () => window.dispatchEvent(new Event('sireader:togglePdfToc'))),
-    {
-      ...command('toggle-toolbar', '{action}', 'eye', () => {
-        toolbarHidden.value = !toolbarHidden.value
-      }),
-      active: () => toolbarHidden.value,
-      labelParams: () => ({ action: toolbarHidden.value ? props.i18n?.showTopToolbar || 'Show top toolbar' : props.i18n?.hideTopToolbar || 'Hide top toolbar' }),
-    },
-    {
-      ...command('delete-redactions', props.i18n?.delete || 'Delete redactions', 'trash', () => {
-        if (redactionsSelected()) return viewer.commands.execute('annotation:delete')
-      }),
-      enabled: () => !readOnly.value && redactionsSelected(),
-    },
-    { id: 'annotation:delete', shortcut: [] },
-    command('capture-copy', props.i18n?.copyScreenshot || 'Copy screenshot', 'screenshot', async () => {
-      const render = scoped('render')
-      if (render?.getSnapshot()) return viewer.commands.execute('snapshot:copy')
-      if (!render?.canSnapshot()) return
-      window.dispatchEvent(new Event('sireader:close-reader-panels'))
-      copyNextSnapshot = (await viewer.commands.execute('tool:snapshot')).status === 'executed'
-    }),
-    {
-      ...command('lock-annotation-tool', props.i18n?.pdfKeepTool || 'Keep the tool active after drawing', 'lock', () => {
-        keepTool.value = !keepTool.value
-        scoped('annotation')?.updateSettings?.({ afterCreate: { tool: keepTool.value ? 'stay' : 'default' } })
-        void settingsManager.patch({ pdfAnnotationKeepTool: keepTool.value }).catch(onFailure)
-      }),
-      active: ({ appState }: any) => appState.keepTool,
-    },
-    {
-      ...command('read-only', props.i18n?.pdfReadOnly || 'Read-only mode', 'lock', () => {
-        element.readOnly = readOnly.value = !readOnly.value
-        emit('read-only', readOnly.value || !ownsActiveDocument())
-      }, false),
-      active: ({ appState }: any) => appState.readOnly,
-    },
-    { ...command('import-annotations', props.i18n?.pdfImportAnnotations || 'Import PDF annotations', 'fileImport', () => pickPdfData('.json'), false),
-      enabled: ({ documentId }: any) => !!documentId && !readOnly.value },
-    { ...command('export-annotations', props.i18n?.pdfExportAnnotations || 'Export PDF annotations', 'fileExport', async () => {
-      const annotation = viewer.tryGet('annotation')
-      if (!annotation) return
-      const transfer = await pdfAnnotationTransfer()
-      downloadPdfData(new Blob([transfer.stringify(await annotation.export())], { type: 'application/json' }), 'annotations.json')
-    }, false), requires: ['doc.annotate.read', 'doc.download'] },
-    { ...command('import-layer', props.i18n?.pdfImportLayer || 'Open PDF change layer', 'fileImport', () => pickPdfData('.epdf-layer')),
-      enabled: () => !readOnly.value && documentId === initialDocumentId },
-    { ...command('export-layer', props.i18n?.pdfExportLayer || 'Export PDF change layer', 'fileExport', async () => {
-      const bytes = await viewer.documents.downloadLayer(documentId)
-      downloadPdfData(new Blob([bytes]), 'changes.epdf-layer')
-    }), enabled: () => documentId === initialDocumentId, requires: ['doc.download'] },
-    ...(isMobile() ? [command('close', props.i18n?.close || 'Close', 'x', () => window.dispatchEvent(new Event('reader:mobile-close')), false)] : []),
-    ...quickMenus.flatMap(({ kind, menu, items }) => [...items, {
-      id: `sireader:send-${kind}-menu`, label: props.i18n?.sendTo || 'Send to', icon: 'send', menu,
-      visible: ({ appState, documentId }: any) => ownsActiveDocument(documentId) && !!appState.quickDocs.length,
-    }]),
-  ]
-  return {
-    locale: embedPdfLocale((window as any).siyuan?.config?.lang || '', props.i18n?.name),
-    theme: look().theme,
-    appState: appState(),
-    icons: readerIconPaths,
-    identity: { displayName: 'SiReader' },
-    readOnly: readOnly.value,
-    features: { ...pdfFeatures, 'documents.open': false },
-    plugins: {
-      stage: { ...latestSettings().pdfStageLayout, zoom: zoom(), scrollBehavior: 'instant', scrollChaining: false },
-      // 底图预算 640 太小：大尺寸扫描页放大后全靠瓦片补锐，瓦片没覆盖到的地方会一直发虚。
-      render: { snapshot: { scale: 2 }, fullPage: { maxWidth: Number(props.settings?.pdfRenderMaxWidth) || 640 } },
-      annotation: {
-        afterCreate: { tool: keepTool.value ? 'stay' : 'default' },
-        tools: pdfAnnotationToolOptions(props.settings?.pdfAnnotationToolDefaults),
-      },
-      sireaderDoc: sireaderDocPlugin(),
-    },
-    commands,
-    layout: (layout: any) => {
-      let result = layout
-        .add('sireader:pdf-reflow', { to: 'main' })
-        .add('sireader:export-reflow', { to: 'document' })
-        .add({ custom: 'view-only' }, { to: 'main' })
-        .place('pager', { float: 'bottom', hideWhenIdle: false })
-        .add('sireader:toc', { to: 'pager' })
-        .add('sireader:tts-play', { to: 'pager' })
-        .add('sireader:tts-pause', { to: 'pager' })
-        .add('sireader:notes', { to: 'pager' })
-        .add('sireader:toggle-toolbar', { to: 'pager' })
-        .add('sireader:capture-copy', { to: 'document' })
-        // afterCreate 是整份文档的绘制设置，注释条和形状条都放同一个开关，避免切模式才能改。
-        .add('sireader:lock-annotation-tool', { to: 'annotate' })
-        .add('sireader:lock-annotation-tool', { to: 'shapes' })
-      for (const id of ['read-only', 'import-annotations', 'export-annotations', 'import-layer', 'export-layer']) {
-        result = result.add('sireader:' + id, { to: 'document' })
-      }
-      if (isMobile()) result = result.add('sireader:close', { to: 'pager' })
-      for (const id of ['dict-selection', 'tts-selection', 'translate-selection', 'create-hole']) result = result.add('sireader:' + id, { to: 'selection' })
-      for (const id of ['open-block', 'copy-annotation-link', 'dict-annotation', 'translate-annotation']) result = result.add('sireader:' + id, { to: 'annotation' })
-      return quickMenus.reduce((layout, { kind, menu, items }) => layout
-        .addMenu(menu, [items.map(item => item.id)])
-        .add(`sireader:send-${kind}-menu`, { to: kind }), result)
-    },
-  }
-}
+const configuration = () => buildEmbedPdfConfig({
+  i18n: props.i18n,
+  bookUrl: () => props.bookUrl || '',
+  settings: () => props.settings,
+  latestSettings,
+  zoom,
+  theme: () => look().theme,
+  appState,
+  quickDocs: () => quickDocs.value,
+  pointer: () => pointer,
+  viewer: () => viewer,
+  element: () => element,
+  documentId: () => documentId,
+  initialDocumentId: () => initialDocumentId,
+  readOnly,
+  keepTool,
+  toolbarHidden,
+  metadata,
+  scoped,
+  annotationId,
+  recordOf,
+  selected,
+  selectedBlockId,
+  noteText,
+  annotationById,
+  selectionMark,
+  changeMetadata,
+  ownsActiveDocument,
+  sdtReflow,
+  pickPdfData,
+  setCopyNextSnapshot: v => { copyNextSnapshot = v },
+  onReadOnlyChange: v => emit('read-only', v),
+  onFailure,
+})
 
 watch([host, () => props.source], async ([target, source], _, onCleanup) => {
   if (!target || !source) return
@@ -884,7 +660,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
             await attachDocument(id, signal)
             if (!signal.aborted) {
               status.value = ''
-              if (element) element.features = pdfFeatures
+              if (element) element.features = PDF_FEATURES
             }
           } catch (error: any) {
             if (!signal.aborted) status.value = error?.message || 'PDF load failed'
@@ -897,7 +673,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
     else {
       element = next
       paintPages()
-      if (documentId) element.features = pdfFeatures
+      if (documentId) element.features = PDF_FEATURES
       // 上游评论/笔记输入框不判断输入法组合态，回车确认候选词会被当成提交；组合期间拦在本层，不进上游。
       const guardIme = (event: KeyboardEvent) => {
         if (event.isComposing || event.keyCode === 229) event.stopPropagation()
@@ -932,9 +708,15 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
 
 const createTTSSource = () => createPdfTTSSource(scoped('sireaderDoc'), scoped('stage'), scoped('selection'))
 
-watch(() => [props.theme, props.customTheme], () => { if (!element) return; element.theme = look().theme; paintPages() }, { deep: true })
+const applyLook = () => { if (!element) return; element.theme = look().theme; paintPages() }
+const stopHostTheme = watchHostTheme(applyLook)
+
+watch(() => [props.theme, props.customTheme], applyLook, { deep: true })
 watch(appState, value => { if (element) element.appState = value }, { deep: true })
-onBeforeUnmount(() => session?.abort())
+onBeforeUnmount(() => {
+  session?.abort()
+  stopHostTheme()
+})
 defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore, createTTSSource })
 </script>
 
@@ -952,5 +734,5 @@ defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore,
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-redact)),
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-measure)){display:none}
 .tts-reading :deep(embedpdf-viewer::part(toolbar-selection)){display:none}
-.embed-pdf-reader__note{display:none;position:fixed;z-index:99999;box-sizing:border-box;max-width:min(300px,calc(100vw - 20px));max-height:144px;overflow:hidden;padding:8px 12px;border:1px solid var(--b3-border-color);border-radius:8px;background:var(--b3-theme-surface);color:var(--b3-theme-on-surface);box-shadow:0 4px 16px #0002;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.embed-pdf-reader__note{display:none;position:fixed;z-index:99999;box-sizing:border-box;max-width:min(312px,calc(100vw - 20px));max-height:160px;overflow:hidden;padding:7px 10px;border:1px solid color-mix(in srgb,var(--b3-border-color) 92%,transparent);border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,var(--b3-theme-background) 96%,white),var(--b3-theme-background));color:var(--b3-theme-on-surface);font-size:12.5px;line-height:1.55;box-shadow:0 10px 28px #0002,0 2px 8px #0001;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>

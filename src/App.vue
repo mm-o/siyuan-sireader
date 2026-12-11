@@ -1,5 +1,7 @@
 <template>
   <TTSMini :i18n="plugin.i18n" />
+  <FlashcardDialog />
+  <Stats :visible="showStats" @close="showStats=false" @open="handleOpenBook" />
 </template>
 
 <script setup lang="ts">
@@ -23,7 +25,9 @@ import OnlineReader from '@/online/OnlineReader.vue'
 import ReaderToc from '@/components/ReaderToc.vue'
 import ReaderMarks from '@/marks/ReaderMarks.vue'
 import Settings from '@/components/Settings.vue'
+import Stats from '@/components/Stats.vue'
 import TTSMini from '@/tts/TTSMini.vue'
+import FlashcardDialog from '@/flashcard/FlashcardDialog.vue'
 import Weread from '@/weread/Weread.vue'
 import { getTTSController } from '@/tts/TTSPlayer'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
@@ -34,6 +38,7 @@ import { installLifecycleIntegration, registerRecentBooksWidget, resolveLocalDat
 
 const plugin = usePlugin()
 const { settings, isLoaded } = useSetting(plugin)
+const showStats = ref(false), handleStatsToggle = () => showStats.value = !showStats.value
 const quickNotesWindow = createQuickNotesWindow(plugin)
 const handleOpenQuickNotes = () => quickNotesWindow.open()
 window.addEventListener('sireader:open-quick-notes', handleOpenQuickNotes)
@@ -405,7 +410,30 @@ plugin.addTopBar({ icon: `<svg><use xlink:href="#${iconId}"/></svg>`, title: plu
 // 启用底部右下角的阅读统计功能
 const statsInstance = useStats(plugin)
 registerCleanup(statsInstance.init())
-registerCleanup(installLifecycleIntegration(sireaderApi, ({ localDate } = {}) => statsInstance.getSessionFocus({ localDate: resolveLocalDate(localDate) })))
+registerCleanup(installLifecycleIntegration(
+  sireaderApi,
+  ({ localDate } = {}) => statsInstance.getSessionFocus({ localDate: resolveLocalDate(localDate) }),
+  {
+    listBooks: async () => (await bookshelfManager.getBooks()).map(b => ({
+      url: b.url,
+      title: b.title,
+      author: b.author || '',
+      format: b.format,
+      status: b.status,
+      progress: Number(b.progress) || 0,
+      read: Number(b.read) || 0,
+      ...(b.ir ? { ir: { ...b.ir } } : {}),
+    })),
+    openBook: async (bookUrl: string, location?: string) => {
+      if (!bookUrl) return false
+      const book = await bookshelfManager.getBook(bookUrl)
+      if (!book) return false
+      const target = location ? { ...book, cfi: location } : book
+      await openOrActivateBook(plugin, target, settings.value)
+      return true
+    },
+  },
+))
 window.dispatchEvent(new CustomEvent('sireader:api-ready', { detail: sireaderApi }))
 registerCleanup(registerRecentBooksWidget({
   app: (plugin as any).app,
@@ -439,7 +467,6 @@ watch([ttsController.isActive, ttsController.paused], syncTtsBar, { immediate: t
 window.addEventListener('sireader:reader-state', syncTtsBar)
 registerCleanup(() => { ttsBar.removeEventListener('click', toggleTts); window.removeEventListener('sireader:reader-state', syncTtsBar) })
 
-// 处理统计面板切换
 const handleOpenWeread = openWereadTab
 const handleOpenOnlineReader = async (e: CustomEvent) => {
   const { title, url, context } = e.detail || {}
@@ -447,6 +474,7 @@ const handleOpenOnlineReader = async (e: CustomEvent) => {
   openOnlineReaderTab(plugin, title || plugin.i18n?.readOnline || 'Online Reading', url, settings.value, undefined, context)
 }
 const handleOpenBook = async (book: any) => {
+  showStats.value = false
   const full = await bookshelfManager.getBook(book.url)
   if (!full) return showMessage(plugin.i18n?.loadFailed || 'Failed to load', 3000, 'error')
   openOrActivateBook(plugin, full, settings.value)
@@ -481,12 +509,14 @@ onMounted(() => {
   window.addEventListener('mouseout', handleEbookLinkLeave, true)
   window.addEventListener('sireader:open-weread', handleOpenWeread as any)
   window.addEventListener('sireader:open-online-reader', handleOpenOnlineReader as any)
+  window.addEventListener('stats:toggle', handleStatsToggle as any)
   registerCleanup(() => {
     window.removeEventListener('click', handleEbookLink, true)
     window.removeEventListener('mouseover', handleEbookLinkEnter, true)
     window.removeEventListener('mouseout', handleEbookLinkLeave, true)
       window.removeEventListener('sireader:open-weread', handleOpenWeread as any)
     window.removeEventListener('sireader:open-online-reader', handleOpenOnlineReader as any)
+    window.removeEventListener('stats:toggle', handleStatsToggle as any)
   })
   
   if (isMobile()) {

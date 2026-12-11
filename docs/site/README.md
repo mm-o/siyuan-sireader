@@ -36,7 +36,7 @@ pnpm docs:check:strict # 生成页过期视为失败（发版前用）
 
 - 只允许小写字母、数字与连字符，建议两级（`sireader/xxx`）。
 - **slug 一旦发布不要改**：改标题可以，改 slug 会让旧链接失效。必须改时同时更新 `doc-aliases.json` 与 `_redirects`。
-- 现有 slug 与线上地址保持一致：`overview`、`usage`、`bookshelf`、`annotations`、`tools`、`online`、`faq`、`features-and-access`、`integration`。
+- 现有 slug 与线上地址保持一致：`overview`、`usage`、`bookshelf`、`annotations`、`flashcards`、`incremental-reading`、`tools`、`online`、`faq`、`features-and-access`、`integration`。
 
 ## 发布
 

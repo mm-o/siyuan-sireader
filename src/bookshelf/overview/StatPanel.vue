@@ -6,6 +6,7 @@
       <div class="ov-kpi"><span class="ov-k">{{ t('week', '本周') }}</span><b>{{ weekStat.text }}<em>{{ weekStat.unit }}</em></b></div>
       <div class="ov-kpi"><span class="ov-k">{{ t('streak', '连续') }}</span><b>{{ streak }}<em>{{ t('dayUnit', '天') }}</em></b></div>
       <div class="ov-kpi"><span class="ov-k">{{ t('readingCount', '在读') }}</span><b>{{ byStatus.reading }}<em>{{ t('bookUnit', '本') }}</em></b></div>
+      <div v-if="irStats.total" class="ov-kpi"><span class="ov-k">{{ t('irRoam', '漫游') }}</span><b>{{ irStats.due }}<em>/{{ irStats.total }}</em></b></div>
       <div class="ov-kpi is-muted"><span class="ov-k">{{ t('accumulated', '累计') }}</span><b>{{ totalStat.text }}<em>{{ totalStat.unit }}</em></b></div>
 
       <div class="ov-mini" :title="t('stats', '统计')">
@@ -113,6 +114,18 @@
               <span v-if="!topBooks.length" class="ov-muted">{{ t('noData', '暂无数据') }}</span>
             </div>
           </article>
+
+          <article class="ov-card">
+            <header class="ov-ph"><b>{{ t('irTitle', '渐进漫游') }}</b><span>{{ irStats.due }} 待 · {{ irStats.today }} 今日 · {{ irStats.roams }} 次</span></header>
+            <div class="ov-fill ov-col-center">
+              <div v-for="item in irStats.top" :key="item.book.url" class="ov-r is-clickable" :title="item.book.title" @click="emit('open', item.book)">
+                <em class="ov-r-name">{{ shortTitle(item.book.title, 11) }}</em>
+                <div class="ov-track"><i :style="{ width: `${item.priority}%` }" /></div>
+                <b>{{ item.due ? '待' : `${item.days}d` }}</b>
+              </div>
+              <span v-if="!irStats.top.length" class="ov-muted">{{ t('irEmptyShort', '暂未加入漫游队列') }}</span>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -186,6 +199,7 @@
 import { computed, ref, watch } from 'vue'
 import type { Book } from '@/bookshelf/bookshelf'
 import { pad } from '@/bookshelf/shared'
+import { countIRDue, countIRToday, getIRQueue } from '@/core/incrementalReading'
 
 export interface StatsPayload {
   total: number
@@ -199,6 +213,7 @@ const props = defineProps<{
   open?: boolean
   i18n?: any
   stats: StatsPayload
+  books?: Book[]
   daily: Record<string, { total: number; books: Array<{ url: string; duration: number }> }>
   todaySeconds: number
   weekSeconds: number
@@ -232,6 +247,20 @@ const byStatus = computed(() => ({
   finished: props.stats.byStatus?.finished || 0,
 }))
 const total = computed(() => props.stats.total || 0)
+const irStats = computed(() => {
+  const list = props.books || []
+  const now = Date.now()
+  const queue = getIRQueue(list).slice().sort((a, b) => (b.ir?.priority || 0) - (a.ir?.priority || 0))
+  const roams = list.reduce((sum, b) => sum + (Number(b.ir?.roamCount) || 0), 0)
+  const top = queue.slice(0, 5).map(book => {
+    const priority = Math.max(1, Math.min(100, Number(book.ir?.priority) || 50))
+    const nextAt = Number(book.ir?.nextReviewAt) || 0
+    const due = nextAt <= now
+    const days = Math.max(1, Math.ceil((nextAt - now) / DAY_MS))
+    return { book, priority, due, days }
+  })
+  return { total: queue.length, due: countIRDue(list, now), today: countIRToday(list, now), roams, top }
+})
 const year = computed(() => new Date().getFullYear())
 
 const shortNum = (sec: number) => {

@@ -35,6 +35,10 @@
       <button class="ov-iconbtn ariaLabel" type="button" data-position="south" data-tooltip-encoding="none" :aria-label="t('refresh', '刷新')" @click="reload">
         <svg><use href="#lucide-refresh-cw" xlink:href="#lucide-refresh-cw" /></svg>
       </button>
+      <button class="ov-batch-btn" :class="{ on: irDueCount > 0 }" type="button" :title="t('irTitle', '渐进阅读')" @click="sheet = 'ir'">
+        <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irRoam', '漫游') }}
+        <span v-if="irDueCount" class="ov-dot">{{ irDueCount }}</span>
+      </button>
       <button class="ov-batch-btn" :class="{ on: batchOn }" type="button" @click="toggleBatch">
         <svg><use href="#iconCheck" xlink:href="#iconCheck" /></svg>{{ t('batch', '批量') }}
       </button>
@@ -47,6 +51,7 @@
       v-model:open="statOpen"
       :i18n="props.i18n"
       :stats="stats"
+      :books="books"
       :daily="daily"
       :today-seconds="todaySeconds"
       :week-seconds="summary.weekSeconds"
@@ -120,6 +125,7 @@
         <option value="">{{ t('addToGroup', '加入分组…') }}</option>
         <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
       </select>
+      <button type="button" class="ov-bulk-btn" @click="bulkToggleIR(true)">{{ t('irAdd', '加入渐进') }}</button>
       <button type="button" class="ov-bulk-btn is-danger" @click="bulkRemove">{{ t('delete', '删除') }}</button>
       <span class="ov-sp" />
       <button type="button" class="ov-bulk-btn" @click="selectAll">{{ t('selectAll', '全选') }}</button>
@@ -304,6 +310,9 @@
       </div>
       <template #footer>
         <button class="b3-button b3-button--outline" type="button" @click="sheet = null">{{ t('close', '关闭') }}</button>
+        <button v-if="!detailBook.url.startsWith('weread://')" class="b3-button b3-button--outline" type="button" @click="toggleBookIR(detailBook)">
+          {{ detailBook.ir?.enabled ? t('irRemove', '移出渐进') : t('irAdd', '加入渐进') }}
+        </button>
         <span class="ov-sp" />
         <button class="b3-button b3-button--text" type="button" @click="openBook(detailBook)">{{ t('openRead', '打开阅读') }}</button>
       </template>
@@ -403,6 +412,63 @@
         <button class="b3-button b3-button--text" type="button" @click="sheet = null">{{ t('done', '完成') }}</button>
       </template>
     </SheetModal>
+
+    <SheetModal v-if="sheet === 'ir'" :title="t('irTitle', '渐进阅读')" :subtitle="`${irQueue.length} ${t('bookUnit', '本')} · 今日已漫游 ${irTodayCount} · 待漫游 ${irDueCount}`" size="md" :i18n="props.i18n" @close="sheet = null">
+      <div class="ov-ir-head">
+        <div class="ov-seg">
+          <button type="button" :class="{ on: irMode === 'roam' }" @click="irMode = 'roam'">
+            <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irModeRoam', '漫游模式') }}
+          </button>
+          <button type="button" :class="{ on: irMode === 'priority' }" @click="irMode = 'priority'">
+            <svg><use href="#iconFocus" xlink:href="#iconFocus" /></svg>{{ t('irModePriority', '攻坚模式') }}
+          </button>
+        </div>
+        <span class="ov-sp" />
+        <button class="ov-primary" type="button" :disabled="!irQueue.length" @click="startRoam">
+          <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irStart', '开始漫游') }}
+        </button>
+      </div>
+      <div v-if="irQueue.length" class="ov-ir-list">
+        <div v-for="b in irQueue" :key="b.url" class="ov-ir-item">
+          <div class="ov-ir-info" @click="openInIR(b)">
+            <div class="ov-ir-title" :title="b.title">{{ b.title }}</div>
+            <div class="ov-ir-meta">
+              <span>{{ Math.round(b.progress || 0) }}%</span>
+              <span>·</span>
+              <span :class="{ 'ov-ir-due': (b.ir?.nextReviewAt || 0) <= Date.now() }">{{ irDueText(b) }}</span>
+              <span>·</span>
+              <span>{{ t('irPriority', '优先级') }} {{ b.ir?.priority ?? 50 }}</span>
+            </div>
+          </div>
+          <input
+            type="range"
+            min="1"
+            max="100"
+            class="b3-slider ov-ir-slider"
+            :value="b.ir?.priority ?? 50"
+            :title="t('irPriority', '优先级')"
+            @change="setIRPriority(b, Number(($event.target as HTMLInputElement).value))"
+          />
+          <button type="button" class="ov-iconbtn" :title="t('irRemove', '移出渐进')" @click="toggleBookIR(b)">
+            <svg><use href="#iconClose" xlink:href="#iconClose" /></svg>
+          </button>
+        </div>
+      </div>
+      <div v-else class="ov-ir-empty">{{ t('irEmpty', '队列为空，从下方挑选几本书加入渐进阅读吧') }}</div>
+      <div v-if="irCandidates.length" class="ov-ir-add">
+        <div class="ov-k">{{ t('irQuickAdd', '快速加入队列') }}</div>
+        <div class="ov-chips ov-ir-chips">
+          <button v-for="b in irCandidates" :key="b.url" type="button" class="ov-tagbtn" @click="toggleBookIR(b)">
+            + {{ b.title }}
+          </button>
+        </div>
+      </div>
+      <template #footer>
+        <span class="ov-muted">{{ irMode === 'roam' ? t('irRoamHint', '按优先级与新鲜度加权抽取，防止冷门好书吃灰') : t('irPriorityHint', '严格按到期与最高优先级顺序推进') }}</span>
+        <span class="ov-sp" />
+        <button class="b3-button b3-button--outline" type="button" @click="sheet = null">{{ t('close', '关闭') }}</button>
+      </template>
+    </SheetModal>
   </div>
 </template>
 
@@ -414,6 +480,7 @@ import {
   type Book, type BookFormat, type GroupConfig,
 } from '@/bookshelf/bookshelf'
 import { computeReadingSummary, formatBookProgress, getBookCoverUrl, hueOf, matchBookQuery, pad } from '@/bookshelf/shared'
+import { countIRDue, countIRToday, createDefaultIRState, getIRQueue, normalizeIRState, pickNextIRBook, startIRSession, type IRMode } from '@/core/incrementalReading'
 import { fetchWereadOverview } from '@/weread/agent'
 import View from '@/bookshelf/View.vue'
 import ShelfWall, { type ShelfMaterial } from './ShelfWall.vue'
@@ -465,7 +532,8 @@ const setShelfMaterial = (m: ShelfMaterial) => {
   shelfMaterial.value = m
   try { localStorage.setItem(MATERIAL_KEY, m) } catch { /* ignore */ }
 }
-const sheet = ref<null | 'filter' | 'detail' | 'edit'>(null)
+const sheet = ref<null | 'filter' | 'detail' | 'edit' | 'ir'>(null)
+const irMode = ref<IRMode>('roam')
 const panelOpen = ref(false)
 const detailBook = ref<Book | null>(null)
 const editBook = ref<Book | null>(null)
@@ -832,6 +900,66 @@ const removeBook = async (book: Book) => {
   }
 }
 
+const bulkToggleIR = async (enabled: boolean) => {
+  const urls = [...selected.value]
+  if (!urls.length) return
+  for (const url of urls) {
+    const b = books.value.find(x => x.url === url)
+    if (!b || b.status === 'finished') continue
+    const next = enabled ? (normalizeIRState(b.ir) || createDefaultIRState()) : { ...(b.ir || createDefaultIRState()), enabled: false }
+    await bookshelfManager.updateBook(url, { ir: next }).catch(() => {})
+  }
+  selected.value = []
+  await load()
+  showMessage(enabled ? t('irAdded', '已加入渐进阅读') : t('irRemoved', '已移出渐进阅读'), 1500, 'info')
+}
+
+const irQueue = computed(() =>
+  getIRQueue(books.value).sort((a, b) => (b.ir?.priority ?? 50) - (a.ir?.priority ?? 50)),
+)
+const irDueCount = computed(() => countIRDue(books.value))
+const irTodayCount = computed(() => countIRToday(books.value))
+const irCandidates = computed(() =>
+  books.value.filter(b => !b.ir?.enabled && b.status !== 'finished').slice(0, 12),
+)
+
+const irDueText = (book: Book) => {
+  const next = book.ir?.nextReviewAt || 0
+  const diff = Math.ceil((next - Date.now()) / 86_400_000)
+  return diff <= 0 ? t('irDueNow', '待漫游') : `${diff} ${t('dayUnit', '天')}后`
+}
+
+const toggleBookIR = async (book: Book) => {
+  try {
+    const enabled = !book.ir?.enabled
+    const next = enabled ? createDefaultIRState(book.ir?.priority ?? 50) : { ...(book.ir || createDefaultIRState()), enabled: false }
+    await bookshelfManager.updateBook(book.url, { ir: next })
+    await load()
+    if (detailBook.value?.url === book.url) detailBook.value = books.value.find(b => b.url === book.url) || detailBook.value
+    showMessage(enabled ? t('irAdded', '已加入渐进阅读') : t('irRemoved', '已移出渐进阅读'), 1400, 'info')
+  } catch (e) {
+    toastErr(t('updateFailed', '操作失败'), e)
+  }
+}
+
+const setIRPriority = async (book: Book, priority: number) => {
+  const base = normalizeIRState(book.ir) || createDefaultIRState(priority)
+  await bookshelfManager.updateBook(book.url, { ir: { ...base, priority } }).catch(() => {})
+  await load()
+}
+
+const openInIR = (book: Book) => {
+  startIRSession(book.url, irMode.value)
+  sheet.value = null
+  void openBook(book)
+}
+
+const startRoam = () => {
+  const next = pickNextIRBook(books.value, { mode: irMode.value })
+  if (!next) return showMessage(t('irEmpty', '渐进阅读队列为空'), 1600, 'info')
+  openInIR(next)
+}
+
 const bulkRemove = async () => {
   const urls = [...selected.value]
   if (!urls.length) return
@@ -880,6 +1008,9 @@ const buildLocalMenu = (book: Book, e: MouseEvent) => {
     menu.addItem({ icon: 'iconCopy', label: t('copyLink', '复制链接'), click: () => copyLink(book) })
     if (book.path) menu.addItem({ icon: 'iconFolder', label: t('revealLocation', '打开数据所在位置'), click: () => revealFile(book) })
     menu.addItem({ icon: 'iconEdit', label: t('editTitle', '编辑书籍'), click: () => openEdit(book) })
+    if (!book.url.startsWith('weread://') && book.status !== 'finished') {
+      menu.addItem({ icon: 'lucide-dices', label: book.ir?.enabled ? t('irRemove', '移出漫游') : t('irAdd', '加入漫游'), click: () => toggleBookIR(book) })
+    }
     menu.addItem({ icon: 'iconCheck', label: t('addToBatch', '加入批量选择'), click: () => { batchOn.value = true; toggleSelect(book) } })
     menu.addSeparator()
     menu.addItem({ icon: 'iconUncheck', label: t('markUnread', '标为未读'), click: () => patchBook(book, { status: 'unread', progress: 0 }) })
@@ -1222,4 +1353,17 @@ onBeforeUnmount(() => {
 .ov-tagbtn em { font-style: normal; font-size: 9px; opacity: .7; }
 .ov-tagbtn.on { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); background: var(--b3-theme-primary-lightest); font-weight: 600; }
 .ov-muted { font-size: 10.5px; color: var(--b3-theme-on-surface-variant); }
+
+.ov-ir-head { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.ov-ir-list { display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow-y: auto; }
+.ov-ir-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 7px; border: 1px solid var(--b3-border-color); background: var(--b3-theme-surface); }
+.ov-ir-info { flex: 1; min-width: 0; cursor: pointer; }
+.ov-ir-title { font-size: 12px; font-weight: 600; color: var(--b3-theme-on-background); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-ir-info:hover .ov-ir-title { color: var(--b3-theme-primary); }
+.ov-ir-meta { margin-top: 2px; display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--b3-theme-on-surface-variant); }
+.ov-ir-due { color: var(--b3-theme-primary); font-weight: 600; }
+.ov-ir-slider { width: 80px; flex: 0 0 auto; }
+.ov-ir-empty { padding: 18px 0; text-align: center; font-size: 11.5px; color: var(--b3-theme-on-surface-variant); }
+.ov-ir-add { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--b3-border-color); }
+.ov-ir-chips { margin-top: 6px; max-height: 88px; overflow-y: auto; }
 </style>

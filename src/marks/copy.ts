@@ -218,6 +218,34 @@ export const importMark = async (item: any, ctx: any) => {
   return blockId || ''
 }
 
+/** 打开制卡工坊：自动生成精准书籍回链并预填划词内容，支持挖空/问答/标题/摘录 4 种闪卡及无绑定文档自动兜底 */
+export const exportFlashcard = async (item: any, ctx: any) => {
+  const [exportItem, meta] = await Promise.all([
+    markToExportItem(item, ctx),
+    resolveExportMeta(ctx),
+  ])
+  const text = String(exportItem.text || item?.text || '').trim()
+  if (!text) { ctx.showMsg?.('请先选中需要制卡的文本', 'error'); return '' }
+  let linkUrl = ''
+  if (ctx.bookUrl) {
+    const { buildSireaderLink } = await import('@/composables/useSetting')
+    linkUrl = buildSireaderLink(ctx.bookUrl, exportItem.cfi || '') || ''
+  }
+  const { openFlashcardStudio } = await import('@/flashcard')
+  openFlashcardStudio({
+    text,
+    note: exportItem.note || item?.note || '',
+    linkUrl,
+    chapter: exportItem.chapter || '',
+    bookUrl: ctx.bookUrl || '',
+    bookTitle: meta.title || '',
+    isPdf: !!ctx.isPdf,
+    anchor: ctx.anchor,
+    onCreated: ctx.onCreated,
+  })
+  return 'studio'
+}
+
 // 块源码和模板 md 比对：忽略块属性行和末尾的空引用行。
 const blockText = (value: any) => {
   const lines = String(value?.kramdown || value?.data?.kramdown || '').split('\n').filter(line => !/^\s*>?\s*\{:[^}]*\}\s*$/.test(line))

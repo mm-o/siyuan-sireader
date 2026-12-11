@@ -13,10 +13,10 @@ const compactNumber = (value: number, digits = 1) => {
 
 type Format='pdf'|'epub'
 type HighlightColor='yellow'|'red'|'green'|'blue'|'purple'|'orange'|'pink'
-type MarkStyle='highlight'|'underline'|'outline'|'dotted'|'dashed'|'double'|'squiggly'
+type MarkStyle='highlight'|'underline'|'outline'|'dotted'|'dashed'|'double'|'squiggly'|'mask'
 type MarkType='bookmark'|'highlight'|'note'|'vocab'
 
-interface Mark{id:string;type:MarkType;format:Format;cfi?:string;section?:number;page?:number;rects?:Array<{page?:number;x:number;y:number;w:number;h:number}>;text?:string;color?:HighlightColor;style?:MarkStyle;note?:string;tags?:string[];title?:string;image?:string;timestamp:number;progress?:number;textOffset?:number;blockId?:string;blockIds?:string[];chapter?:string;customOrder?:number}
+interface Mark{id:string;type:MarkType;format:Format;cfi?:string;section?:number;page?:number;rects?:Array<{page?:number;x:number;y:number;w:number;h:number}>;text?:string;color?:HighlightColor;style?:MarkStyle;flashcard?:any;note?:string;tags?:string[];title?:string;image?:string;timestamp:number;progress?:number;textOffset?:number;blockId?:string;blockIds?:string[];chapter?:string;customOrder?:number}
 
 export const COLORS=[{name:'黄色',color:'yellow'as const,bg:'#ffeb3b'},{name:'红色',color:'red'as const,bg:'#ef5350'},{name:'绿色',color:'green'as const,bg:'#66bb6a'},{name:'蓝色',color:'blue'as const,bg:'#42a5f5'},{name:'紫色',color:'purple'as const,bg:'#ab47bc'},{name:'橙色',color:'orange'as const,bg:'#ff9800'},{name:'粉色',color:'pink'as const,bg:'#ec407a'}]
 export const STYLES=[{type:'highlight'as const,name:'高亮',text:'A'},{type:'underline'as const,name:'下划线',text:'A'},{type:'outline'as const,name:'边框',text:'A'},{type:'squiggly'as const,name:'波浪线',text:'A',epubOnly:true}]
@@ -36,10 +36,164 @@ export const syncAnnotations=async(book:string,types:AnnotationType[],annotation
 }
 export const replaceAnnotationsByType=async(book:string,type:AnnotationType,annotations:Annotation[])=>syncAnnotations(book,[type],annotations)
 
-const getNoteIcon=(color?:string)=>color==='purple'?'🌐':'📒'
 const getNoteColor=(color?:string)=>color==='purple'?'#ab47bc':'#2196f3'
 const getColorBg=(color?:HighlightColor)=>COLORS.find(c=>c.color===color)?.bg||'#ffeb3b'
-const cleanTooltips=(markId:string)=>document.querySelectorAll(`[data-note-tooltip][data-mark-id="${markId}"]`).forEach(el=>el.remove())
+const clozeRectsFromRange=(range?:Range,cloze?:string[]):DOMRect[]=>{
+  if(!range||!cloze?.length)return[]
+  const doc=range.startContainer.ownerDocument
+  if(!doc)return[]
+  const segs:Array<{node:Text;start:number;end:number;offset:number}>=[]
+  let full=''
+  const pushNode=(node:Text)=>{
+    const startOff=node===range.startContainer?range.startOffset:0
+    const endOff=node===range.endContainer?range.endOffset:node.length
+    if(endOff<=startOff)return
+    const chunk=node.data.slice(startOff,endOff)
+    segs.push({node,start:full.length,end:full.length+chunk.length,offset:startOff})
+    full+=chunk
+  }
+  if(range.startContainer.nodeType===3&&range.startContainer===range.endContainer){
+    pushNode(range.startContainer as Text)
+  }else{
+    const walker=doc.createTreeWalker(range.commonAncestorContainer,NodeFilter.SHOW_TEXT)
+    let cur:Node|null
+    while((cur=walker.nextNode())){
+      if(range.intersectsNode(cur))pushNode(cur as Text)
+    }
+  }
+  const out:DOMRect[]=[]
+  let cursor=0
+  for(const word of cloze){
+    if(!word)continue
+    let idx=full.indexOf(word,cursor)
+    if(idx<0)idx=full.indexOf(word)
+    if(idx<0)continue
+    const endIdx=idx+word.length
+    cursor=endIdx
+    const s=segs.find(g=>idx>=g.start&&idx<g.end)
+    const e=segs.find(g=>endIdx>g.start&&endIdx<=g.end)
+    if(!s||!e)continue
+    try{
+      const sub=doc.createRange()
+      sub.setStart(s.node,s.offset+(idx-s.start))
+      sub.setEnd(e.node,e.offset+(endIdx-e.start))
+      for(const r of Array.from(sub.getClientRects()))if(r.width>0&&r.height>0)out.push(r)
+    }catch{}
+  }
+  return out
+}
+const drawMask=(rects:DOMRect[],{revealed=false,range,cloze,label,kind}:{color?:string;revealed?:boolean;range?:Range;cloze?:string[];label?:string;kind?:string}={})=>{
+  const g=document.createElementNS('http://www.w3.org/2000/svg','g')
+  try{
+    const doc=range?.startContainer?.ownerDocument
+    const bodyEl=doc?.body
+    const bodyStyle=bodyEl&&doc?.defaultView?.getComputedStyle?doc.defaultView.getComputedStyle(bodyEl):null
+    const pageBg=bodyStyle?.backgroundColor&&bodyStyle.backgroundColor!=='rgba(0, 0, 0, 0)'&&bodyStyle.backgroundColor!=='transparent'
+      ? bodyStyle.backgroundColor
+      : (getComputedStyle(document.documentElement).getPropertyValue('--b3-theme-background').trim()||'#ffffff')
+    const isDark=document.documentElement.getAttribute('data-theme-mode')==='dark'
+    const palette:Record<string,string>={
+      cloze:isDark?'#818cf8':'#4f46e5',
+      qa:isDark?'#a78bfa':'#7c3aed',
+      heading:isDark?'#2dd4bf':'#0d9488',
+      excerpt:isDark?'#fbbf24':'#d97706',
+    }
+    const accent=palette[kind||'']||getComputedStyle(document.documentElement).getPropertyValue('--b3-theme-primary').trim()||'#3575f0'
+    const fontFamily=bodyStyle?.fontFamily||'inherit'
+    const bodyFontSize=parseFloat(bodyStyle?.fontSize||'')
+    const safeRects=rects.filter(r=>r.width>0&&r.height>0&&r.height<200)
+    if(!safeRects.length)return g
+
+    const appendRects=(list:DOMRect[],fill:string,opacity:string,rx:string,stroke?:string,dash='3 2')=>{
+      const layer=document.createElementNS('http://www.w3.org/2000/svg','g')
+      layer.setAttribute('fill',fill);layer.setAttribute('fill-opacity',opacity)
+      if(stroke){layer.setAttribute('stroke',stroke);layer.setAttribute('stroke-width','1');if(dash)layer.setAttribute('stroke-dasharray',dash);layer.setAttribute('stroke-opacity','0.6')}
+      for(const {left,top,width,height} of list){
+        const el=document.createElementNS('http://www.w3.org/2000/svg','rect')
+        el.setAttribute('x',String(left));el.setAttribute('y',String(top));el.setAttribute('width',String(width));el.setAttribute('height',String(height));el.setAttribute('rx',rx)
+        layer.append(el)
+      }
+      g.append(layer)
+    }
+    const appendUnderline=(list:DOMRect[],color:string,opacity:string,dash?:string)=>{
+      for(const {left,top,width,height} of list){
+        const ln=document.createElementNS('http://www.w3.org/2000/svg','line')
+        ln.setAttribute('x1',String(left));ln.setAttribute('y1',String(top+height-1))
+        ln.setAttribute('x2',String(left+width));ln.setAttribute('y2',String(top+height-1))
+        ln.setAttribute('stroke',color);ln.setAttribute('stroke-width','1.4');ln.setAttribute('stroke-opacity',opacity)
+        if(dash)ln.setAttribute('stroke-dasharray',dash)
+        g.append(ln)
+      }
+    }
+    const appendLeftBar=(r:DOMRect,color:string,width:number,opacity:string,dash?:string)=>{
+      if(dash){
+        const ln=document.createElementNS('http://www.w3.org/2000/svg','line')
+        ln.setAttribute('x1',String(r.left+1.5));ln.setAttribute('y1',String(r.top+2))
+        ln.setAttribute('x2',String(r.left+1.5));ln.setAttribute('y2',String(r.top+Math.max(8,r.height-2)))
+        ln.setAttribute('stroke',color);ln.setAttribute('stroke-width',String(width));ln.setAttribute('stroke-dasharray',dash);ln.setAttribute('stroke-opacity',opacity)
+        g.append(ln)
+        return
+      }
+      const bar=document.createElementNS('http://www.w3.org/2000/svg','rect')
+      bar.setAttribute('x',String(r.left));bar.setAttribute('y',String(r.top+2))
+      bar.setAttribute('width',String(width));bar.setAttribute('height',String(Math.max(8,r.height-4)))
+      bar.setAttribute('rx','1.2');bar.setAttribute('fill',color);bar.setAttribute('fill-opacity',opacity)
+      g.append(bar)
+    }
+
+    // 1. 摘录卡：琥珀暖金轻底 + 左侧引号竖线 + 底部细点线，优雅突出而不遮挡原文
+    if(kind==='excerpt'){
+      appendRects(safeRects,accent,'0.11','2')
+      appendLeftBar(safeRects[0],accent,2.5,'0.85')
+      appendUnderline(safeRects,accent,'0.55','2 2')
+      return g
+    }
+
+    // 2. 挖空卡：整句淡靛蓝底 + 局部关键词清晰虚线遮罩框
+    const targetRects=cloze?.length?clozeRectsFromRange(range,cloze).filter(r=>r.width>0&&r.height>0&&r.height<200):[]
+    if(targetRects.length){
+      appendRects(safeRects,accent,'0.11','2')
+      if(!revealed){
+        appendRects(targetRects,pageBg,'1','4')
+        appendRects(targetRects,accent,'0.24','4',accent,'3 2')
+      }else{
+        appendRects(targetRects,accent,'0.30','3')
+      }
+      return g
+    }
+
+    // 3. 问答（紫罗兰 + 虚线竖条 + Q ·）与 标题（青碧 + 实心粗竖条 + 底线 + # 粗体）差异化渲染
+    const isHeading=kind==='heading'
+    if(revealed){
+      appendRects(safeRects,accent,isHeading?'0.11':'0.13','2')
+      appendLeftBar(safeRects[0],accent,isHeading?3:2.5,'0.75',isHeading?undefined:'3 2')
+      if(isHeading)appendUnderline(safeRects,accent,'0.5')
+      return g
+    }
+    appendRects(safeRects,pageBg,'1','2')
+    appendRects(safeRects,accent,isHeading?'0.06':'0.07','2')
+    const first=safeRects[0]
+    appendLeftBar(first,accent,isHeading?3:2.5,'0.82',isHeading?undefined:'3 2')
+    if(isHeading)appendUnderline([first],accent,'0.45')
+    if(label){
+      const fontSize=Number.isFinite(bodyFontSize)&&bodyFontSize>0?Math.round(bodyFontSize):Math.max(12,Math.round(first.height*0.82))
+      const prefix=isHeading?'# ':'Q · '
+      const maxChars=Math.max(4,Math.floor((first.width-24)/fontSize))
+      const text=label.length>maxChars?`${label.slice(0,maxChars-1)}…`:label
+      const t=document.createElementNS('http://www.w3.org/2000/svg','text')
+      t.setAttribute('x',String(first.left+9))
+      t.setAttribute('y',String(first.top+first.height*0.78))
+      t.setAttribute('fill',accent)
+      t.setAttribute('font-size',String(fontSize))
+      t.setAttribute('font-family',fontFamily)
+      t.setAttribute('font-weight',isHeading?'600':'500')
+      t.textContent=`${prefix}${text}`
+      g.append(t)
+    }
+  }catch{}
+  return g
+}
+const formatTooltipHtml=(text:string)=>text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')
 const compactMarkRects=(rects?:Array<{page?:number;x:number;y:number;w:number;h:number}>)=>rects?.map(r=>({ ...r,x:compactNumber(r.x),y:compactNumber(r.y),w:compactNumber(r.w),h:compactNumber(r.h) }))
 const normalizeTags=(tags?:unknown[])=>Array.from(new Set((tags||[]).map(tag=>String(tag||'').trim()).filter(Boolean)))
 export const parseMarkTags=(value='')=>normalizeTags(value.split(/[#;\uFF1B,\uFF0C\u3001\n]/))
@@ -53,7 +207,7 @@ export const parseMarkTagPresets=(value=''):MarkTagGroup[]=>value.split('\n').ma
 export const collectMarkTagGroups=(source:any[]|any=[],extra:unknown[]=[],preset=(globalThis as any).window?.__sireader_settings?.annotationTagPresets||'')=>{const presetGroups=parseMarkTagPresets(preset),groups=presetGroups.filter(group=>group.name!==UNGROUPED_TAG_GROUP),ungroupedPreset=presetGroups.find(group=>group.name===UNGROUPED_TAG_GROUP),used=collectMarkTags(source,extra),presetTags=new Set(groups.flatMap(group=>group.tags)),ungrouped=normalizeTags([...(ungroupedPreset?.tags||[]),...used.filter(tag=>!presetTags.has(tag))]);return[...groups,{name:UNGROUPED_TAG_GROUP,tags:ungrouped}]}
 export const createTooltip=(config:{icon:string;iconColor:string;title:string;content:string;id?:string})=>{
   const{icon,iconColor,title,content,id}=config
-  const header=`<div style="display:flex;align-items:center;gap:8px;padding:12px 14px;border-left:4px solid ${iconColor};background:linear-gradient(135deg,var(--b3-theme-surface) 0%,var(--b3-theme-background-light) 100%)"><svg style="width:16px;height:16px;color:${iconColor};flex-shrink:0;filter:drop-shadow(0 1px 2px ${iconColor}4d)"><use xlink:href="${icon}"/></svg><span style="font-size:13px;font-weight:600;color:var(--b3-theme-on-surface);text-shadow:0 1px 2px rgba(0,0,0,.05)">${title}</span>${id?`<span style="font-size:10px;color:var(--b3-theme-on-surface-variant);margin-left:auto;opacity:0.6;font-weight:400">${id}</span>`:''}</div>`
+  const header=`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-bottom:1px solid color-mix(in srgb,var(--b3-border-color) 65%,transparent)"><span style="display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:4px;background:color-mix(in srgb,${iconColor} 14%,transparent);color:${iconColor};font-size:11px;font-weight:600;line-height:1"><svg style="width:11px;height:11px;flex-shrink:0"><use xlink:href="${icon}"/></svg><span>${title}</span></span>${id?`<span style="font-size:11px;color:var(--b3-theme-on-surface-variant);opacity:.72">${id}</span>`:''}</div>`
   return header+content
 }
 
@@ -88,6 +242,11 @@ export class MarkManager{
   private view:any
   private bookUrl:string
   private marks:Mark[]=[]
+  private revealedMasks=new Set<string>()
+  private noteTooltip:HTMLDivElement|null=null
+  private noteTooltipTimer=0
+  private noteTooltipMarkId=''
+  private docRanges=new WeakMap<Document,Map<string,{range:Range;mark:Mark}>>()
   private marksMap=new Map<string,Mark>()
   private markIndex:Map<number,Mark[]>|null=null
   private undoStack:Mark[]=[]
@@ -133,6 +292,7 @@ export class MarkManager{
           text:a.text,
           color:a.color as HighlightColor,
           style:data.style,
+          flashcard:data.flashcard||undefined,
           note:a.note,
           tags:normalizeTags(a.tags),
           timestamp:a.created,
@@ -166,6 +326,7 @@ export class MarkManager{
           page:m.page,
           rects:compactMarkRects(m.rects),
           style:m.style,
+          ...(m.flashcard?{flashcard:m.flashcard}:{}),
           title:m.title,
           image:m.image,
           progress:m.progress,
@@ -283,60 +444,85 @@ export class MarkManager{
       // EPUB支持的样式：highlight, underline, outline, squiggly
       // PDF新增样式映射到EPUB已有样式
       const styleMap:Record<string,string>={dotted:'underline',dashed:'underline',double:'underline'}
-      const epubStyle=styleMap[style]||style
-      const styles={underline:[Overlayer.underline,{color,width:2}],outline:[Overlayer.outline,{color,width:3}],squiggly:[Overlayer.squiggly,{color,width:2}],highlight:[Overlayer.highlight,{color}]}
+      const epubStyle=m?.flashcard?'mask':(style==='mask'?'highlight':(styleMap[style]||style))
+      const fc=m?.flashcard
+      const fcCloze=fc?.kind==='cloze'&&typeof fc.clozeText==='string'?Array.from(fc.clozeText.matchAll(/==([^=\n]+)==/g),(x:any)=>x[1]):undefined
+      const fcLabel=fc&&(fc.kind==='qa'||fc.kind==='heading')?(fc.front||(fc.kind==='heading'?'标题卡':'问答卡')):undefined
+      const styles={underline:[Overlayer.underline,{color,width:2}],outline:[Overlayer.outline,{color,width:3}],squiggly:[Overlayer.squiggly,{color,width:2}],highlight:[Overlayer.highlight,{color}],mask:[drawMask,{revealed:!!(m&&this.revealedMasks.has(m.id)),range,cloze:fcCloze,label:fcLabel,kind:fc?.kind}]}
       const[fn,opts]=styles[epubStyle]||styles.highlight
       draw(fn,opts)
-      if(m?.note&&range)this.renderNote(range,m)
+      if((m?.note||m?.flashcard)&&range)this.registerDocMark(range,m)
     })as EventListener)
   }
 
-  private renderNote(range:Range,mark:Mark){
-    try{
-      const doc=range.startContainer.ownerDocument
-      if(doc.querySelector(`[data-note-marker][data-mark-id="${mark.id}"]`))return
-      
-      const icon=getNoteIcon(mark.color),themeColor=getNoteColor(mark.color),isVocab=mark.color==='purple'
-      const marker=doc.createElement('span')
-      marker.setAttribute('data-note-marker','true')
-      marker.setAttribute('cfi-inert','')
-      if(isVocab)marker.setAttribute('data-vocab','true')
-      marker.setAttribute('data-mark-id',mark.id)
-      marker.textContent=icon
-      marker.style.cssText='position:relative;top:-0.5em;font-size:1.1em;margin-left:3px;cursor:pointer;user-select:none;opacity:0.85'
-      
-      cleanTooltips(mark.id)
-      const tooltip=window.document.createElement('div')
-      tooltip.setAttribute('data-note-tooltip','true')
-      if(isVocab)tooltip.setAttribute('data-vocab','true')
-      tooltip.setAttribute('data-mark-id',mark.id)
-      tooltip.style.cssText='position:fixed;display:none;width:340px;background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12),0 4px 8px rgba(0,0,0,.08),0 0 1px rgba(0,0,0,.1);z-index:99999;pointer-events:auto;overflow:hidden;backdrop-filter:blur(10px);transform:translateY(0);transition:transform .2s cubic-bezier(.4,0,.2,1),opacity .2s cubic-bezier(.4,0,.2,1)'
-      const formatText=(text:string)=>text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>')
-      const quoteText=mark.text?`<div style="padding:8px 14px;background:var(--b3-theme-background-light);border-bottom:1px solid var(--b3-border-color);font-size:12px;color:var(--b3-theme-on-surface-variant);font-style:italic;line-height:1.5">"${formatText(mark.text)}"</div>`:''
-      const noteContent=`<div style="padding:14px;font-size:13px;line-height:1.7;color:var(--b3-theme-on-surface);max-height:300px;overflow-y:auto;word-wrap:break-word;word-break:break-word;background:var(--b3-theme-surface)">${formatText(mark.note||'')}</div>`
-      const timestamp=new Date(mark.timestamp).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
-      tooltip.innerHTML=createTooltip({icon:isVocab?'#iconLanguage':'#iconEdit',iconColor:themeColor,title:isVocab?'词典':'笔记',content:quoteText+noteContent,id:timestamp})
-      window.document.body.appendChild(tooltip)
-      let timer:any
-      const iframe=doc.defaultView?.frameElement as HTMLIFrameElement,ir=()=>iframe?.getBoundingClientRect()
-      const show=(x:number,y:number)=>{clearTimeout(timer);marker.style.opacity='1';const r=ir();showTooltip(tooltip,(r?.left||0)+x,(r?.top||0)+y+8)}
-      const hide=()=>{timer=setTimeout(()=>{marker.style.opacity='0.85';hideTooltip(tooltip)},100)}
-      marker.onmouseenter=()=>{const r=marker.getBoundingClientRect();show(r.left,r.bottom)}
-      marker.onmouseleave=hide
-      tooltip.onmouseenter=()=>clearTimeout(timer)
-      tooltip.onmouseleave=hide
-      const onMove=(e:MouseEvent)=>{
-        const rect=[...range.getClientRects()].find(r=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)
-        rect?show(rect.right,rect.bottom):hide()
-      }
-      ;[range.startContainer,range.endContainer].map(n=>n.nodeType===1?n:n.parentElement).forEach(el=>{
-        el?.addEventListener('mousemove',onMove as EventListener)
-        el?.addEventListener('mouseleave',hide)
-      })
-      const ec=range.endContainer,eo=range.endOffset
-      if(ec.nodeType===3){const tn=ec as Text;eo===tn.length?tn.parentNode?.insertBefore(marker,tn.nextSibling):tn.parentNode?.insertBefore(marker,tn.splitText(eo))}
-      else{const nn=ec.childNodes[eo];nn?ec.insertBefore(marker,nn):ec.appendChild(marker)}
-    }catch(e){console.error('[Mark]',e)}
+  private registerDocMark(range:Range,mark:Mark){
+    const doc=range.startContainer.ownerDocument
+    if(!doc)return
+    let bucket=this.docRanges.get(doc)
+    if(!bucket){
+      bucket=new Map()
+      this.docRanges.set(doc,bucket)
+      let raf=0
+      const hide=()=>{this.noteTooltipTimer=window.setTimeout(()=>{this.noteTooltip&&hideTooltip(this.noteTooltip)},100)}
+      doc.addEventListener('mousemove',((e:MouseEvent)=>{
+        if(raf)return
+        raf=window.requestAnimationFrame(()=>{
+          raf=0
+          const entries=this.docRanges.get(doc)
+          if(!entries?.size)return
+          let hit:{mark:Mark;rect:DOMRect}|null=null
+          for(const entry of entries.values()){
+            if(!entry.mark.note)continue
+            const rect=Array.from(entry.range.getClientRects()).find(r=>e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom)
+            if(rect){hit={mark:entry.mark,rect};break}
+          }
+          if(!hit)return hide()
+          window.clearTimeout(this.noteTooltipTimer)
+          const tip=this.ensureNoteTooltip()
+          if(this.noteTooltipMarkId!==hit.mark.id){
+            this.noteTooltipMarkId=hit.mark.id
+            const m=hit.mark,isVocab=m.color==='purple',isMask=!!m.flashcard&&m.style==='mask',themeColor=getNoteColor(m.color)
+            const quote=!isMask&&m.text?`<div style="margin-bottom:6px;padding:2px 0 2px 8px;border-left:3px solid ${themeColor};font-size:12px;color:var(--b3-theme-on-surface-variant);line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">${formatTooltipHtml(m.text)}</div>`:''
+            const body=`<div style="padding:8px 10px;max-height:240px;overflow-y:auto">${quote}<div style="padding:5px 8px;border-radius:6px;background:color-mix(in srgb,var(--b3-theme-on-surface) 4.5%,transparent);font-size:12.5px;line-height:1.55;color:var(--b3-theme-on-surface);word-break:break-word">${formatTooltipHtml(m.note||'')}</div></div>`
+            const ts=new Date(m.timestamp).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+            tip.innerHTML=createTooltip({icon:isMask?'#lucide-sparkles':isVocab?'#iconLanguage':'#lucide-map-pin-pen',iconColor:isMask?'var(--b3-theme-primary)':themeColor,title:isMask?'备注':isVocab?'词典':'笔记',content:body,id:ts})
+          }
+          const iframe=doc.defaultView?.frameElement as HTMLIFrameElement|null
+          const ir=iframe?.getBoundingClientRect()
+          showTooltip(tip,(ir?.left||0)+hit.rect.right,(ir?.top||0)+hit.rect.bottom+8)
+        })
+      }) as EventListener,{passive:true})
+      doc.addEventListener('mouseleave',hide)
+      doc.addEventListener('contextmenu',((e:MouseEvent)=>{
+        const entries=this.docRanges.get(doc)
+        if(!entries?.size)return
+        for(const entry of entries.values()){
+          if(!entry.mark.flashcard)continue
+          const hit=Array.from(entry.range.getClientRects()).find(r=>e.clientX>=r.left-4&&e.clientX<=r.right+4&&e.clientY>=r.top-4&&e.clientY<=r.bottom+4)
+          if(hit){
+            e.preventDefault();e.stopPropagation();e.stopImmediatePropagation()
+            const iframe=doc.defaultView?.frameElement as HTMLIFrameElement|null
+            const ir=iframe?.getBoundingClientRect()
+            const x=ir?(e.clientX>ir.width?e.clientX%ir.width:e.clientX)+ir.left:e.clientX
+            const y=ir?e.clientY+ir.top:e.clientY
+            window.dispatchEvent(new CustomEvent('sireader:edit-flashcard-mark',{detail:{mark:entry.mark,bookUrl:this.bookUrl,x,y}}))
+            return
+          }
+        }
+      }) as EventListener,true)
+    }
+    bucket.set(mark.id,{range,mark})
+  }
+
+  private ensureNoteTooltip(){
+    if(this.noteTooltip)return this.noteTooltip
+    const el=window.document.createElement('div')
+    el.style.cssText='position:fixed;display:none;width:312px;max-width:calc(100vw - 20px);background:linear-gradient(180deg,color-mix(in srgb,var(--b3-theme-background) 96%,white),var(--b3-theme-background));border:1px solid color-mix(in srgb,var(--b3-border-color) 92%,transparent);border-radius:8px;box-shadow:0 10px 28px #0002,0 2px 8px #0001;color:var(--b3-theme-on-surface);z-index:99999;pointer-events:auto;overflow:hidden'
+    el.onmouseenter=()=>window.clearTimeout(this.noteTooltipTimer)
+    el.onmouseleave=()=>{this.noteTooltipTimer=window.setTimeout(()=>hideTooltip(el),100)}
+    window.document.body.appendChild(el)
+    this.noteTooltip=el
+    return el
   }
 
   async addHighlight(loc:string|number,text:string,color:HighlightColor,style:MarkStyle='highlight',rects?:any[],textOffset?:number,tags?:string[]):Promise<Mark>{
@@ -399,8 +585,9 @@ export class MarkManager{
     // 清理渲染
     {
       if(m.cfi)await this.view?.deleteAnnotation?.({value:m.cfi}).catch(()=>{})
-      cleanTooltips(m.id)
-      this.view?.renderer?.getContents?.()?.forEach(({doc}:any)=>doc?.querySelectorAll(`[data-mark-id="${m.id}"]`).forEach((el:Element)=>el.remove()))
+      this.revealedMasks.delete(m.id)
+      if(this.noteTooltipMarkId===m.id&&this.noteTooltip){hideTooltip(this.noteTooltip);this.noteTooltipMarkId=''}
+      this.view?.renderer?.getContents?.()?.forEach(({doc}:any)=>{this.docRanges.get(doc)?.delete(m.id)})
     }
     window.dispatchEvent(new Event('sireader:marks-updated'))
     // 思源块同步不应阻塞阅读器 UI；本地标注和高亮先完成删除。
@@ -440,6 +627,17 @@ export class MarkManager{
     return this.marks.some(m=>m.type==='bookmark'&&(m.cfi===useLoc||m.page===useLoc||m.section===useLoc))
   }
   
+  isMaskRevealed=(id:string)=>this.revealedMasks.has(id)
+
+  async toggleMask(mark:Mark):Promise<boolean>{
+    if(!mark?.id||!mark.cfi)return false
+    if(this.revealedMasks.has(mark.id))this.revealedMasks.delete(mark.id)
+    else this.revealedMasks.add(mark.id)
+    await this.view?.deleteAnnotation?.({value:mark.cfi}).catch(()=>{})
+    await this.view?.addAnnotation?.({value:mark.cfi,color:mark.color,note:mark.note}).catch(()=>{})
+    return this.revealedMasks.has(mark.id)
+  }
+
   getBookmarks=()=>this.marks.filter(m=>m.type==='bookmark').sort((a,b)=>(a.progress||0)-(b.progress||0))
   getAnnotations=(color?:HighlightColor)=>{const m=this.marks.filter(m=>m.type==='highlight'||m.type==='note');return color?m.filter(m=>m.color===color):m}
   getNotes=()=>this.marks.filter(m=>m.type==='note')
@@ -472,6 +670,9 @@ export class MarkManager{
   }
 
   async destroy(){
+    window.clearTimeout(this.noteTooltipTimer)
+    this.noteTooltip?.remove()
+    this.noteTooltip=null
     await this.saveNow()
     await this.autoSyncQueue
     await this.saveNow()

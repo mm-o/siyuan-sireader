@@ -15,6 +15,36 @@
         </DockShell>
       </div>
     </Transition>
+    <div
+      v-if="!loading && irBarVisible"
+      class="ir-bar"
+      :class="{ 'is-open': irBarExpanded }"
+      @mouseenter="irBarExpanded = true"
+      @mouseleave="irBarExpanded = false"
+      @click.stop
+    >
+      <button type="button" class="ir-bar__pill" @click="irBarExpanded = !irBarExpanded">
+        <svg><use xlink:href="#lucide-dices"/></svg>
+        <span>漫游 · 权重 {{ irPriority }}<template v-if="irDueRemaining > 0"> · 待 {{ irDueRemaining }}</template></span>
+      </button>
+      <div v-if="irBarExpanded" class="ir-bar__actions">
+        <button type="button" title="提高权重并缩短间隔，切到下一本" @click="finishIRStep('boost')">
+          <svg><use xlink:href="#iconUp"/></svg>重点
+        </button>
+        <button type="button" title="正常推进并温和拉长间隔，切到下一本" @click="finishIRStep('normal')">
+          <svg><use xlink:href="#iconRight"/></svg>下一本
+        </button>
+        <button type="button" title="降低权重稍后再看，切到下一本" @click="finishIRStep('defer')">
+          <svg><use xlink:href="#iconClock"/></svg>搁置
+        </button>
+        <button type="button" title="移出渐进阅读队列" @click="finishIRStep('done')">
+          <svg><use xlink:href="#iconCheck"/></svg>移出
+        </button>
+        <button type="button" class="ir-bar__close" title="退出漫游继续自由阅读" @click="stopIRSession">
+          <svg><use xlink:href="#iconClose"/></svg>
+        </button>
+      </div>
+    </div>
     <div v-if="!loading" class="reader-toolbar-group" :class="{'is-visible':toolbarVisible}">
       <div v-if="showSearch" class="reader-panel" @click.stop>
         <input v-model="searchQuery" class="search-input" :placeholder="i18n.searchPlaceholder||'Search...'" @keydown.enter="handleSearch" @keydown.esc="showSearch=false" ref="searchInputRef">
@@ -56,7 +86,7 @@
   <MarkPanel v-if="!isEmbedPdfMode" ref="markPanelRef" :root="containerRef" :book-url="getBookUrl()" :manager="markManager" :reader="reader" :current-view="currentView" :read-only="false" :i18n="i18n" :tts-controller="ttsController" :tts-config="currentSettings?.tts" :quick-mark-mode="quickMarkMode" :quick-mark-color="COLORS[quickMarkColor].color" :quick-mark-style="quickMarkStyle" :can="can" :show-upgrade="showUpgrade" @copy="(text,sel)=>handleCopy({text,cfi:sel?.cfi,page:sel?.page,section:sel?.section,rects:sel?.rects,textOffset:sel?.textOffset})" @dict="handleOpenDict" @copy-mark-only="handleCopyToClipboard" />
 </template>
 <script setup lang="ts">
-import { ref, shallowRef, computed, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
 import { Menu, showMessage } from 'siyuan'
 import type { Plugin } from 'siyuan'
 import type { ReaderSettings } from '@/composables/useSetting'
@@ -82,6 +112,9 @@ import { trackPending } from '@/core/storage'
 import { isUserEmbedPdfAnnotation } from '@/core/dataMigration'
 import { createKeyboardHandler, setupEpubKeyboard, shouldHandleReaderKeydown } from '@/utils/keyboard'
 import { getTTSController } from '@/tts/TTSPlayer'
+import { applyIRFeedback, countIRDue, describeIRFeedback, irSession, pickNextIRBook, startIRSession, stopIRSession, type IRFeedback } from '@/core/incrementalReading'
+import { bookshelfManager } from '@/bookshelf/bookshelf'
+import { openOrActivateBook } from '@/bookshelf/bookOpen'
 import { useLicense } from '@/core/license'
 import { upsertEmbedPdfAnnotation } from '@/core/storage'
 import { dispatchReaderLifecycle } from '@/utils/pluginBridge'
@@ -146,6 +179,7 @@ let footerTimer: number | undefined
 const progressJump = ref('')
 const hasBookmark = ref(false)
 const currentBookUrl = ref('')
+const getBookUrl = () => currentBookUrl.value || props.bookInfo?.url || props.url || ''
 let readerFocused = false
 let touchStartX=0,touchStartY=0
 const touchTargets = new Set<EventTarget>()
@@ -188,6 +222,38 @@ let reader: FoliateReader | null = null
 const ttsController = getTTSController()
 const ttsEnabled = computed(() => currentSettings.value?.tts?.enabled || false)
 const ttsPlaying = computed(() => ttsController.isActive.value && !ttsController.paused.value)
+const irBarVisible = computed(() => irSession.value.active && !!getBookUrl() && irSession.value.bookUrl === getBookUrl())
+const irBarExpanded = ref(false)
+const irPriority = ref(50)
+const irDueRemaining = ref(0)
+watch(irBarVisible, async visible => {
+  irBarExpanded.value = false
+  if (!visible) return
+  const [book, all] = await Promise.all([
+    bookshelfManager.getBook(getBookUrl()).catch(() => null),
+    bookshelfManager.getBooks().catch(() => []),
+  ])
+  irPriority.value = book?.ir?.priority ?? 50
+  irDueRemaining.value = countIRDue(all)
+}, { immediate: true })
+const finishIRStep = async (feedback: IRFeedback) => {
+  const url = getBookUrl()
+  if (!url) return
+  const current = await bookshelfManager.getBook(url).catch(() => null)
+  const nextIr = applyIRFeedback(current?.ir, feedback)
+  await bookshelfManager.updateBook(url, { ir: nextIr }).catch(() => {})
+  window.dispatchEvent(new CustomEvent('sireader:bookshelf-updated'))
+  const books = await bookshelfManager.getBooks().catch(() => [])
+  const nextBook = pickNextIRBook(books, { mode: irSession.value.mode, excludeUrl: url })
+  irBarExpanded.value = false
+  if (!nextBook) {
+    stopIRSession()
+    return showMessage(`${describeIRFeedback(current?.title || getBookName(), nextIr, feedback)} · 本轮漫游已完成`, 2600, 'info')
+  }
+  showMessage(describeIRFeedback(current?.title || getBookName(), nextIr, feedback, nextBook.title), 2600, 'info')
+  startIRSession(nextBook.url, irSession.value.mode)
+  await openOrActivateBook(props.plugin, nextBook, getSettings()!)
+}
 const clearReadingSelection=()=>{try{reader?.getView?.()?.renderer?.getContents?.()?.forEach(({doc}:any)=>doc.defaultView?.getSelection()?.removeAllRanges());document.getSelection()?.removeAllRanges()}catch{}}
 const syncReadingProgress=(detail?:any)=>{const location=detail||(reader as any)?.getProgress?.()||currentView.value?.lastLocation||reader?.getLocation?.();const f=location?.fraction??0;readingProgress.value=Number.isFinite(f)?Math.max(0,Math.min(1,f)):0;chapterTitle.value=location?.tocItem?.label||location?.tocItem?.title||props.bookInfo?.title||getBookName();const layout=currentSettings.value?.layoutSettings;const renderer=reader?.getView?.()?.renderer as any;const page=Number(renderer?.page);const pages=Number(renderer?.pages);const progress=layout?.showProgressInfo&&Number.isFinite(page)&&Number.isFinite(pages)&&pages>0?(layout.progressStyle==='percentage'?`${Math.round(((page+1)/pages)*100)}%`:layout.progressStyle==='reference'&&layout.referencePageCount>0?`${Math.max(1,Math.round(f*layout.referencePageCount))}/${layout.referencePageCount}`:`${Math.min(pages,Math.max(1,page+1))}/${pages}`):'';const minutes=Number(location?.time?.section);const remaining=layout?.showRemainingTime&&Number.isFinite(minutes)&&minutes>0?(i18n.value.chapterRemaining||'Chapter remaining: {minutes} min').replace(/\{minutes\}/g,String(Math.max(1,Math.round(minutes)))):'';const clock=layout?.showCurrentTime?new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', hour12:layout.use24HourClock?false:undefined }):'';const level=Number(battery.value?.level);const batteryInfo=layout?.showCurrentBatteryStatus&&Number.isFinite(level)?`${i18n.value.batteryStatus||'Battery'} ${Math.round(Math.max(0,Math.min(1,level))*100)}%`:'';footerInfo.value=[remaining,clock,batteryInfo,progress].filter(Boolean).join(' · ')}
 const submitProgressJump=async()=>{
@@ -219,13 +285,13 @@ const embedPdfMark=(item:any)=>{
   const a=item?.annotation||item, page=(a.pageIndex??0)+1, bookmark=a.custom?.type==='bookmark', redaction=a.type===PDF_REDACT_TYPE
   const text=a.custom?.title||a.custom?.text||a.contents||(redaction?i18n.value.redaction||'Redaction':PDF_SHAPE_TYPES.includes(a.type)?i18n.value.shapeAnnotation||'形状标注':i18n.value.annotation||i18n.value.mark||'Annotation')
   const color=[a.strokeColor,a.color,a.fontColor,a.backgroundColor].map(embedPdfColor).find(c=>c&&c!=='transparent')||'#ffcd45'
-  return Object.assign(item,{id:a.id,inReplyToId:a.inReplyToId,type:bookmark?'bookmark':redaction?'redaction':a.type===1||a.type===3?'note':'highlight',format:'pdf',readOnly:a.flags?.includes('readOnly'),page,cfi:`#page-${page}`,title:bookmark?text:a.custom?.title,text:bookmark?text:a.custom?.text||a.contents||text,note:bookmark||redaction?'':a.custom?.note||a.contents||'',tags:a.custom?.tags||[],blockId:a.custom?.blockId||a.custom?.blockIds?.[0],blockIds:a.custom?.blockIds,insertedAt:a.custom?.insertedAt,color,style:embedPdfStyle(a.type,a.custom),timestamp:new Date(a.created||a.modified||Date.now()).getTime(),chapter:bookmark?'':a.custom?.chapter||`${i18n.value.page||'Page '}${page}${i18n.value.pageSuffix||''}`,customOrder:a.custom?.customOrder,quote:a.custom?.text||''})
+  return Object.assign(item,{id:a.id,inReplyToId:a.inReplyToId,type:bookmark?'bookmark':redaction?'redaction':a.type===1||a.type===3?'note':'highlight',format:'pdf',readOnly:a.flags?.includes('readOnly'),page,cfi:`#page-${page}`,title:bookmark?text:a.custom?.title,text:bookmark?text:a.custom?.text||a.contents||text,note:bookmark||redaction?'':a.custom?.note||a.contents||'',tags:a.custom?.tags||[],blockId:a.custom?.blockId||a.custom?.blockIds?.[0],blockIds:a.custom?.blockIds,insertedAt:a.custom?.insertedAt,color,style:embedPdfStyle(a.type,a.custom),timestamp:new Date(a.created||a.modified||Date.now()).getTime(),chapter:bookmark?'':a.custom?.chapter||`${i18n.value.page||'Page '}${page}${i18n.value.pageSuffix||''}`,customOrder:a.custom?.customOrder,quote:a.custom?.text||'',flashcard:a.custom?.flashcard})
 }
 const compact=(value:Record<string,any>)=>Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined))
 // 重排是临时视图：只在写进笔记/复制链接时把重排页换算回源页（列表里的 mark 仍用重排页码）
 const pdfMarkForLink=(item:any)=>pdfMarkForSource(item,embedPdfDocumentContext.value?.pageMap)
 const refreshEmbedPdfMarks=()=>{
-  if(isEmbedPdfMode.value)embedPdfMarks.value=(embedPdfReaderRef.value?.annotationActions.list() || []).filter(isUserEmbedPdfAnnotation).map((annotation:any)=>embedPdfMark({annotation}))
+  if(isEmbedPdfMode.value)embedPdfMarks.value=(embedPdfReaderRef.value?.annotationActions.list() || []).filter((a:any)=>isUserEmbedPdfAnnotation(a)&&!a?.custom?.flashcardBackdrop).map((annotation:any)=>embedPdfMark({annotation}))
 }
 const latestPdfAnnotation=(item:any)=>embedPdfReaderRef.value?.annotationActions.get(item.id)||item.annotation||item
 const imageEmbedPdfMark = async (item: any, contextKey?: string) => {
@@ -290,7 +356,7 @@ const updateEmbedPdfMark=async(item:any,updates:any)=>{
   const requested=item.annotation||item
   const current=latestPdfAnnotation(requested)
   const a={...current,custom:{...(current.custom||{})}}
-  a.custom={...a.custom,...compact({text:updates.text,title:updates.title,note:updates.note,tags:updates.tags,style:updates.style,blockId:updates.blockId,blockIds:updates.blockIds})}
+  a.custom={...a.custom,...compact({text:updates.text,title:updates.title,note:updates.note,tags:updates.tags,style:updates.style,blockId:updates.blockId,blockIds:updates.blockIds,flashcard:updates.flashcard})}
   a.contents=updates.note??updates.text??a.contents
   if(updates.style)a.type=PDF_MARKUP_TYPES[updates.style]||a.type
   if(updates.color)a.strokeColor=a.color=updates.color
@@ -540,7 +606,6 @@ const handleSearchPrev=()=>moveSearch('prev')
 const handleSearchClear=()=>{searchQuery.value='';searchResults.value=[];searchCurrentIndex.value=0;reader?.clearSearch();showSearch.value=false}
 const updateBookmarkState=()=>hasBookmark.value=!!markManager.value?.hasBookmark?.()
 const toggleBookmark=async()=>{if(isEmbedPdfMode.value)return;try{hasBookmark.value=await marks.value?.toggleBookmark?.();window.dispatchEvent(new CustomEvent('sireader:marks-updated'))}catch(e:any){showMessage(e.message||i18n.value.operationFailed||'Operation failed',2000,'error')}}
-const getBookUrl=()=>currentBookUrl.value||props.bookInfo?.url||props.url||''
 // 重排的 bookUrl 只是内部 key（重排 PDF 不落盘），写进笔记的链接要用源书地址
 const getPdfBookUrl=()=>embedPdfDocumentContext.value?.linkBookUrl||embedPdfDocumentContext.value?.bookUrl||getBookUrl()
 const savePosition=()=>isMobile()&&getBookUrl()&&reader&&saveMobilePosition(getBookUrl(),{cfi:reader.getLocation()?.cfi})
@@ -631,6 +696,12 @@ onBeforeUnmount(()=>{
 .spinner{width:48px;height:48px;border:4px solid var(--b3-theme-primary-lighter);border-top-color:var(--b3-theme-primary);border-radius:50%;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .reader-toolbar-group{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1001;opacity:var(--toolbar-opacity);transition:opacity .2s;&:hover,&:focus-within,&.is-visible{opacity:1}}
+.ir-bar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1002;display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;border:1px solid var(--b3-border-color);background:color-mix(in srgb,var(--b3-theme-surface) 78%,transparent);box-shadow:0 4px 14px #0002;backdrop-filter:blur(8px);font-size:11px;color:var(--b3-theme-on-surface);white-space:nowrap;opacity:.72;transition:opacity .18s,background .18s}
+.ir-bar:hover,.ir-bar.is-open{opacity:1;background:color-mix(in srgb,var(--b3-theme-surface) 96%,transparent)}
+.ir-bar__pill{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;padding:2px 6px;background:transparent;font:inherit;font-weight:600;color:var(--b3-theme-primary);cursor:pointer;svg{width:13px;height:13px}}
+.ir-bar__actions{display:inline-flex;align-items:center;gap:3px;padding-left:4px;border-left:1px solid var(--b3-border-color)}
+.ir-bar__actions button{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;padding:3px 8px;background:transparent;color:var(--b3-theme-on-surface);font-size:11px;cursor:pointer;svg{width:11px;height:11px;opacity:.75}&:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary);svg{opacity:1}}}
+.ir-bar__close{padding:3px 6px!important;color:var(--b3-theme-on-surface-light)!important}
 .reader-toolbar,.reader-panel{display:flex;align-items:center;gap:2px;padding:3px 4px;background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:6px;box-shadow:0 2px 8px #0002;transition:opacity .2s}
 .toolbar-btn{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border:none;background:transparent;border-radius:4px;cursor:pointer;transition:all .15s;svg{width:14px;height:14px}&:hover{background:var(--b3-list-hover)}&.active{background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary)}}
 .toolbar-mark-btn{position:relative;.mark-indicator{position:absolute;right:2px;bottom:2px;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--b3-theme-surface);box-shadow:0 0 0 .5px var(--b3-border-color)}}

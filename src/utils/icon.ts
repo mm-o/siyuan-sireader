@@ -55,7 +55,16 @@ export const readerIconPaths = {
     "M19.364 18.364a9 9 0 0 0 0-12.728"
   ],
   "play": ["M6 4l14 8-14 8z"],
-  "pause": ["M6 4h4v16H6z", "M14 4h4v16h-4z"]
+  "pause": ["M6 4h4v16H6z", "M14 4h4v16h-4z"],
+  "sparkles": [
+    "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z",
+    "M20 3v4M22 5h-4M4 17v2M5 18H3"
+  ],
+  "dices": [
+    "M4 10h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z",
+    "M17.92 14l3.5-3.5a2.24 2.24 0 0 0 0-3l-5-4.92a2.24 2.24 0 0 0-3 0L10 6",
+    "M6 18h.01M10 14h.01M15 6h.01M18 9h.01"
+  ]
 }
 const READER_ICONS = `
   ${Object.entries(readerIconPaths).map(([id, paths]) => `<symbol id="lucide-${id}" viewBox="0 0 24 24">${paths.map(d => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</symbol>`).join('')}

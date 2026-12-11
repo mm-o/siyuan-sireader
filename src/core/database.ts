@@ -1,4 +1,5 @@
 import { bookRecordKey, deleteBookAnnotation, readBookRecord as loadBookRecord, removeBookRecord, transactBookRecord, type BookRecord, upsertBookAnnotation, flushStorage, storageEngine, type StorageKey, writeSequentially, storageTransactionStep, leafEntries } from './storage'
+import type { IRState } from './incrementalReading'
 
 const BOOK_INDEX_KEY = 'bookshelf.json'
 const SETTINGS_KEY = 'settings.json'
@@ -41,6 +42,7 @@ export interface Book {
   dataId?: string
   fingerprint?: string
   annotationCount?: number
+  ir?: IRState
 }
 
 export type AnnotationType = 'highlight' | 'note' | 'bookmark' | 'vocab' | 'shape' | 'ink' | 'daily_reading'
@@ -145,6 +147,7 @@ export class ReaderDatabase {
       bindDocName: book.bindDocName || '',
       dataId: book.dataId || '',
       fingerprint: book.fingerprint || '',
+      ...(book.ir ? { ir: book.ir } : {}),
     }
   }
 

@@ -5,6 +5,7 @@
     <div v-if="state.showMenu" class="mark-menu" :style="menuPosition" @click.stop>
       <button v-if="!readOnly" @pointerdown.stop.prevent="startSelectionEditor" @click.stop="startSelectionEditor" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.note || '笔记'"><svg><use xlink:href="#lucide-square-pen" /></svg></button>
       <button v-if="!readOnly" @click="() => handleCopy()" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.mark || '标注'"><svg><use xlink:href="#iconMark" /></svg></button>
+      <button v-if="!readOnly" @click="handleFlashcard" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.flashcard || '摘录制卡'"><svg><use xlink:href="#lucide-sparkles" /></svg></button>
       <button v-if="!readOnly" @click="toggleSendMenu" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.sendTo || '发送到'"><svg><use xlink:href="#lucide-send" /></svg></button>
       <button @click="handleCopyText" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><svg><use xlink:href="#iconCopy" /></svg></button>
       <button v-if="props.ttsConfig?.enabled" @click="handleSpeak" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.ttsPlay || '朗读'"><svg><use xlink:href="#iconPlay" /></svg></button>
@@ -20,7 +21,7 @@
       <button v-for="doc in sendDocs" :key="doc.id" class="send-item" @click="() => handleSendToDoc(doc.path?.split('/').pop()?.replace('.sy', '') || doc.id)">{{ doc.hPath || doc.content || '无标题' }}</button>
     </div>
 
-    <div v-if="state.showPanel" v-motion :initial="{ opacity: 0, y: 5 }" :enter="{ opacity: 1, y: 0 }" :class="['sr-popup sr-popup-panel',{ 'is-above': cardPlacement.dir === 'down' }]" :style="cardPosition" @click.stop>
+    <div v-if="state.showPanel" v-motion :initial="{ opacity: 0, y: 4 }" :enter="{ opacity: 1, y: 0 }" class="sr-popup sr-popup-panel" :style="cardPosition" @click.stop>
       <div class="sr-main">
         <Translate v-if="state.panel === 'translate'" :text="state.selection?.text || ''" :i18n="i18n" />
         <MarkCard
@@ -37,7 +38,7 @@
           :chapter="state.isEditing ? '' : (state.currentMark?.chapter || (state.currentMark?.page ? `第${state.currentMark.page}页` : ''))"
           :note="state.note"
           :mark-color="currentMarkColor"
-          :kind="state.currentMark?.type === 'note' ? 'note' : state.currentMark?.type === 'bookmark' ? 'bookmark' : 'highlight'"
+          :kind="getMarkType(state.currentMark)"
           :color-value="state.color"
           :color-options="state.isEditing ? colorOptions : []"
           :style-value="state.style"
@@ -52,12 +53,15 @@
           @cancel="handleCancel"
           @save="handleSave"
         >
-          <template v-if="!state.isEditing" #actions>
+          <template #actions>
             <div class="sr-icon-actions">
-              <button @click.stop="handleCopyMark" class="ariaLabel" data-position="west" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><svg><use xlink:href="#iconCopy" /></svg></button>
-              <button v-if="state.currentMark?.blockId" @click.stop="handleOpenBlock" @mouseenter="handleShowFloat" @mouseleave="hideFloat" class="ariaLabel" data-position="west" data-tooltip-encoding="none" aria-label="打开块"><svg><use xlink:href="#iconRef" /></svg></button>
-              <button v-else-if="!readOnly" @click.stop="handleImport" class="ariaLabel" data-position="west" data-tooltip-encoding="none" :aria-label="i18n?.import || '导入'"><svg><use xlink:href="#iconDownload" /></svg></button>
-              <button v-if="!readOnly" @click.stop="handleDelete" class="ariaLabel" data-position="west" data-tooltip-encoding="none" :aria-label="i18n?.delete || '删除'"><svg><use xlink:href="#iconTrashcan" /></svg></button>
+              <template v-if="!state.isEditing">
+                <button type="button" @click.stop="handleCopyMark" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><svg><use xlink:href="#iconCopy" /></svg></button>
+                <button v-if="state.currentMark?.blockId" type="button" @click.stop="handleOpenBlock" @mouseenter="handleShowFloat" @mouseleave="hideFloat" class="ariaLabel" data-position="north" data-tooltip-encoding="none" aria-label="打开块"><svg><use xlink:href="#iconRef" /></svg></button>
+                <button v-else-if="!readOnly" type="button" @click.stop="handleImport" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.import || '导入'"><svg><use xlink:href="#iconDownload" /></svg></button>
+                <button v-if="!readOnly" type="button" @click.stop="handleDelete" class="ariaLabel is-danger" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.delete || '删除'"><svg><use xlink:href="#iconTrashcan" /></svg></button>
+              </template>
+              <button type="button" @click.stop="closeAll" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.close || '关闭'"><svg><use xlink:href="#iconClose" /></svg></button>
             </div>
           </template>
         </MarkCard>
@@ -71,6 +75,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { showMessage } from 'siyuan'
 import type { HighlightColor, Mark, MarkManager } from '@/marks/MarkManager'
 import { COLORS, STYLES, collectMarkTagGroups, formatMarkTags, getMarkTags, parseMarkTags, toggleMarkTags } from '@/marks/MarkManager'
+import { getMarkType } from '@/marks/useReaderMarks'
 import { hideFloat, openBlock, showFloat } from '@/marks/copy'
 import { jump } from '@/utils/jump'
 import { isMobile } from '@/utils/mobile'
@@ -140,11 +145,8 @@ const getBookUrl = () => props.bookUrl || (window as any).__currentBookUrl || ''
 const readOnly = computed(() => !!props.readOnly)
 const isPdf = computed(() => (state.selection?.location.format || state.currentMark?.format) === 'pdf')
 const quickDocs = computed(() => (window as any).__sireader_settings?.quickSendDocs || [])
-const colorOptions = computed(() => COLORS.map(color => ({ key: color.color, value: color.color, bg: color.bg })))
-const textStyleOptions = computed(() => STYLES
-  .filter(item => !item.epubOnly)
-  .map(item => ({ value: item.type, label: item.name })))
-const markStyleOptions = computed(() => textStyleOptions.value)
+const colorOptions = COLORS.map(color => ({ key: color.color, value: color.color, bg: color.bg }))
+const markStyleOptions = STYLES.filter(item => !item.epubOnly).map(item => ({ value: item.type, label: item.name }))
 const colorMap = Object.fromEntries(COLORS.map(color => [color.color, color.bg]))
 const currentMarkColor = computed(() => colorMap[state.color] || state.color || '#e0e0e0')
 const displayTags = computed(() => state.isEditing ? parseMarkTags(state.tags) : getMarkTags(state.currentMark))
@@ -189,7 +191,7 @@ const popupStyle = ({ x, y, maxHeight }: { x: number; y: number; maxHeight?: num
   transform: 'translate(-50%,0)',
   maxHeight: maxHeight ? `${maxHeight}px` : undefined,
 })
-const cardPlacement = computed(() => placePopup(state.x, state.panelY || state.y + 24, 280, state.panel === 'translate' ? 420 : state.isEditing ? 560 : 220, false, true))
+const cardPlacement = computed(() => placePopup(state.x, state.panelY || state.y + 24, 332, state.panel === 'translate' ? 420 : state.isEditing ? 380 : 210, false, true))
 const menuPosition = computed(() => {
   if (!isMobile()) return popupStyle(placePopup(state.x, state.y, 240, 50, true))
   const pos = placePopup(state.x, (state.panelY || state.y + 24) + 12, 240, 50, false)
@@ -274,6 +276,15 @@ const openSelectionPanel = async (selection: MarkSelection, anchor: SelectionAnc
   Object.assign(state, { currentMark: null, isEditing: false, text: selection.text, note: '', tags: '', showMenu: true, showSendMenu: false })
 }
 const openMarkPanel = (mark: Mark, x: number, y: number, edit = false) => {
+  if (!edit && mark?.flashcard) {
+    if (mark.flashcard.kind !== 'excerpt' && mark.style === 'mask') {
+      closeAll()
+      void props.manager?.toggleMask?.(mark)
+      return
+    }
+    openFlashcardEditorForMark(mark, x, y)
+    return
+  }
   setPanelState('card', markData(mark, { x, y, panelY: y, isEditing: edit }))
 }
 
@@ -350,13 +361,46 @@ const handleGlobalEdit = (e: Event) => {
   detail?.item && openMarkPanel(detail.item, detail.position?.x, detail.position?.y, detail.edit === true)
 }
 
+const openFlashcardEditorForMark = (mark: Mark, x: number, y: number) => {
+  closeAll()
+  if (!mark.flashcard) return
+  void import('@/flashcard').then(({ openFlashcardStudio }) => {
+    openFlashcardStudio({
+      text: mark.text || '',
+      bookUrl: props.bookUrl || '',
+      bookTitle: '',
+      chapter: mark.chapter || '',
+      anchor: { x, y },
+      editing: mark.flashcard,
+      isMasked: mark.style === 'mask' ? !props.manager?.isMaskRevealed?.(mark.id) : false,
+      onToggleMask: mark.style === 'mask' ? () => { void props.manager?.toggleMask?.(mark) } : undefined,
+      onDelete: () => { void props.manager?.deleteMark?.(mark) },
+      onCreated: async (res) => {
+        await props.manager?.updateMark?.(mark, {
+          style: 'mask',
+          note: res.note || undefined,
+          flashcard: { ...mark.flashcard, ...res },
+        })
+      },
+    })
+  })
+}
+const handleGlobalEditFlashcard = (e: Event) => {
+  const detail = (e as CustomEvent).detail
+  if (!detail?.mark?.flashcard) return
+  if (detail.bookUrl && props.bookUrl && detail.bookUrl !== props.bookUrl) return
+  openFlashcardEditorForMark(detail.mark, detail.x || 0, detail.y || 0)
+}
+
 onMounted(() => {
   window.addEventListener('sireader:edit-mark', handleGlobalEdit)
+  window.addEventListener('sireader:edit-flashcard-mark', handleGlobalEditFlashcard)
   if (!isMobile()) window.addEventListener('resize', closeAll)
   window.addEventListener('scroll', handleScroll, true)
 })
 onUnmounted(() => {
   window.removeEventListener('sireader:edit-mark', handleGlobalEdit)
+  window.removeEventListener('sireader:edit-flashcard-mark', handleGlobalEditFlashcard)
   if (!isMobile()) window.removeEventListener('resize', closeAll)
   window.removeEventListener('scroll', handleScroll, true)
 })
@@ -401,6 +445,34 @@ const handleSendToDoc = async (docId: string) => {
   if (!docId) return
   const mark = state.selection ? await addSelectionMark(state.selection.text, props.quickMarkColor, props.quickMarkStyle) : state.currentMark
   if (mark) await (await import('@/marks/copy')).sendMarkToDoc(mark, docId, markExportCtx())
+  closeAll()
+}
+const handleFlashcard = async () => {
+  if (readOnly.value || !state.selection) return
+  const sel = state.selection
+  const args = selectionArgs()
+  const manager = props.manager
+  const color = props.quickMarkColor
+  await (await import('@/marks/copy')).exportFlashcard({
+    text: sel.text,
+    cfi: sel.cfi,
+    page: sel.page,
+    chapter: sel.chapter,
+  }, {
+    ...markExportCtx(),
+    anchor: { x: cardPlacement.value.x, y: cardPlacement.value.y },
+    onCreated: async (res: any) => {
+      if (!args || !manager) return
+      const mark = await manager.addHighlight(args[0], sel.text.trim(), color, 'mask', args[4], args[5])
+      if (mark) {
+        await manager.updateMark(mark, {
+          blockId: res.blockId,
+          flashcard: res,
+          ...(res.note ? { note: res.note } : {}),
+        })
+      }
+    },
+  })
   closeAll()
 }
 const handleCopyText = () => {
@@ -490,13 +562,11 @@ const handleImport = async () => {
 .send-input{margin:8px;width:calc(100% - 16px)}
 .send-empty{padding:16px 8px;text-align:center;color:var(--b3-theme-on-surface-variant);font-size:12px;opacity:.6}
 .send-item:hover{background:var(--b3-list-hover)}
-.sr-popup-panel{--sr-gap:4px;--sr-line:19px;position:fixed;z-index:10002!important;width:280px;max-width:min(280px,calc(100vw - 12px));max-height:calc(100vh - 32px);pointer-events:auto;cursor:default;overflow:visible;box-sizing:border-box;padding:7px;border:1px solid color-mix(in srgb,var(--b3-border-color) 92%,transparent);border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,var(--b3-theme-background) 96%,white),var(--b3-theme-background));color:var(--b3-theme-on-surface);box-shadow:0 10px 28px #0002,0 2px 8px #0001!important;transition:border-color .15s,box-shadow .15s}
-.sr-popup-panel::before{content:'';position:absolute;left:50%;top:-5px;width:10px;height:10px;transform:translateX(-50%) rotate(45deg);border-left:inherit;border-top:inherit;background:inherit;border-radius:2px}
-.sr-popup-panel.is-above::before{top:auto;bottom:-5px;border:0;border-right:inherit;border-bottom:inherit}
-.sr-popup-panel:hover{border-color:var(--b3-theme-primary);box-shadow:0 12px 32px #0003,0 2px 8px #0001!important}
-.sr-popup-panel>.sr-main{display:flex;flex-direction:column;gap:var(--sr-gap);box-sizing:border-box;min-height:100%;max-height:inherit;overflow:auto;overscroll-behavior:contain;padding-left:0;position:relative;z-index:1}
-.sr-icon-actions{display:flex;align-items:center;gap:4px}
-.sr-icon-actions button{display:flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:none;border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);line-height:1;cursor:pointer}
+.sr-popup-panel{position:fixed;z-index:10002!important;width:332px;max-width:min(332px,calc(100vw - 20px));max-height:calc(100vh - 28px);pointer-events:auto;cursor:default;overflow:hidden;box-sizing:border-box;padding:9px;border:1px solid color-mix(in srgb,var(--b3-border-color) 92%,transparent);border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,var(--b3-theme-background) 96%,white),var(--b3-theme-background));color:var(--b3-theme-on-surface);box-shadow:0 10px 28px #0002,0 2px 8px #0001!important}
+.sr-popup-panel>.sr-main{display:flex;flex-direction:column;gap:6px;box-sizing:border-box;max-height:calc(100vh - 48px);overflow-y:auto;overscroll-behavior:contain}
+.sr-icon-actions{display:flex;align-items:center;gap:2px}
+.sr-icon-actions button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);cursor:pointer}
 .sr-icon-actions button:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}
-.sr-icon-actions svg{width:14px;height:14px}
+.sr-icon-actions button.is-danger:hover{color:var(--b3-theme-error,#d23f31)}
+.sr-icon-actions svg{width:13px;height:13px}
 </style>
