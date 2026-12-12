@@ -817,7 +817,7 @@ html[data-theme-mode="dark"] .ov-wall.is-glass {
 .ov-plank-lip { stroke: var(--ov-plank-lip); stroke-width: 1; }
 .ov-book-shadow { fill: var(--ov-book-sh); }
 
-.ov-vol { will-change: transform; transition: transform 150ms cubic-bezier(.2, .75, .25, 1); }
+.ov-vol { transition: transform 150ms cubic-bezier(.2, .75, .25, 1); }
 .ov-cover, .ov-spine, .ov-top { pointer-events: all; }
 .ov-vol.is-selected .ov-spine-bg { stroke: var(--b3-theme-primary); stroke-width: 1.4; }
 .ov-spine-bg { fill: var(--ov-paper, #f4f2ec); stroke: rgba(146, 138, 120, .42); stroke-width: .45; }
@@ -831,6 +831,6 @@ html[data-theme-mode="dark"] .ov-wall.is-glass {
 .ov-progress.is-unread { fill: #b9c4d4; opacity: .7; }
 
 @media (prefers-reduced-motion: reduce) {
-  .ov-vol { will-change: transform; transition: none; }
+  .ov-vol { transition: none; }
 }
 </style>

@@ -149,7 +149,7 @@ const statsComposable=inject<any>('stats')
 const {can,showUpgrade}=useLicense({})
 
 const popupRef=ref<HTMLElement>(),showDetail=ref(false)
-const totalBooks=ref(0),finishedCount=ref(0),annotationCount=ref(0)
+const totalBooks=ref(0),finishedCount=ref(0)
 const topBooks=ref<any[]>([]),allBooks=ref<any[]>([]),statusStats=ref<any[]>([]),ratings=ref<any[]>([]),formats=ref<any[]>([])
 const quote=ref({content:'The only way to do great work is to love what you do.',note:'—— Steve Jobs'})
 const quoteVisible=ref(true)
@@ -198,8 +198,7 @@ const headers=computed(()=>{
     {label:'积阅',value:totalStr.match(/[\d.]+/)?.[0]||'0',unit:totalStr.replace(/[\d.]+/,'')},
     {label:'今阅',value:todayStr.match(/[\d.]+/)?.[0]||'0',unit:todayStr.replace(/[\d.]+/,'')},
     {label:'读完',value:finishedCount.value,unit:'本'},
-    {label:'读过',value:totalBooks.value,unit:'本'},
-    {label:'笔记',value:annotationCount.value,unit:'条'}
+    {label:'读过',value:totalBooks.value,unit:'本'}
   ]
 })
 
@@ -296,7 +295,6 @@ const load=async()=>{
   const dbStats=await bookshelfManager.getStats(books)
   totalBooks.value=books.length
   finishedCount.value=dbStats.byStatus.finished||0
-  annotationCount.value=dbStats.annotationCount||0
   allBooks.value=books
   topBooks.value=books.filter(b=>b.time>0).sort((a,b)=>(b.time||0)-(a.time||0)).slice(0,10)
   const statusMap={unread:'未读',reading:'在读',finished:'已完成'}

@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.1-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,20 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.1 (2026-12-12)
+
+### Improved
+
+- **Long-list rendering and scrolling**: the full-page shelf no longer reads every book record just to count annotations (that capability is gone from the database), cutting kernel file reads during a single refresh from 1057 to 30 and first-screen time from 3918 ms to 153 ms. Grid badges lost their frosted-glass blur and the status stamp its blur filter, removing roughly 4000 composited layers at 1000 books and bringing the grid switch down from seconds of stutter to 26 ms. The grid and list now render 150 items up front (WeRead shelf 80, notebooks 60) and append while you scroll; WeRead covers load on demand and its sync requests wait for the first frame; hidden tabs no longer reload on annotation broadcasts. (#69)
+- **Remembered shelf view state**: view mode, shelf material, sort field and direction, source (local / WeRead), current group, status/format/rating filters and roaming mode now share the settings store the sidebar shelf uses, so the full-page shelf comes back the way you left it.
+
+### Fixed
+
+- **EPUB selection toolbar placement**: foliate keeps one iframe per section and paging only moves the outer scroller, so an old section's iframe offset leaking into the current selection could throw the toolbar to the page edge. The anchor is now computed from the visible section only, guarded by a visible-column check, measured on the selection's last line instead of the whole selection's bounding box, and the old modulo fudge is gone. (#67)
+- Fixed the toolbar drifting to a random position after search jumps or repeated page turns, which previously needed closing and reopening the tab to recover. (#67)
+- Fixed an open selection toolbar surviving keyboard page turns; it now collapses on foliate's `relocate` event.
+- The bottom stats popup is trimmed to four counters (total / today / finished / read) and no longer reads every book record for an annotation total.
 
 ## v3.2.0 (2026-12-11)
 

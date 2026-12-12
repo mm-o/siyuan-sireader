@@ -12,7 +12,7 @@ export type BookStatus = 'unread' | 'reading' | 'finished';
 export interface GroupConfig { id: string; name: string; icon?: string; color?: string; cover?: string; coverMode?: 'default' | 'books' | 'custom'; parentId?: string; order: number; type: 'folder' | 'smart'; rules?: { tags?: string[]; format?: BookFormat[]; status?: BookStatus[]; rating?: number } }
 export type SortType = 'time' | 'name' | 'author' | 'update' | 'progress' | 'rating' | 'readTime' | 'added';
 export interface FilterOptions { query?: string; status?: BookStatus[]; rating?: number; formats?: BookFormat[]; tags?: string[]; groups?: string[]; sortBy?: SortType; reverse?: boolean }
-export interface BookStats { total: number; byStatus: Record<BookStatus, number>; byFormat: Record<string, number>; byRating: Record<number, number>; annotationCount: number }
+export interface BookStats { total: number; byStatus: Record<BookStatus, number>; byFormat: Record<string, number>; byRating: Record<number, number> }
 export interface BookshelfStateOptions { currentGroup?: string | null; keyword?: string; sortBy?: SortType; reverse?: boolean; status?: BookStatus[]; rating?: number; formats?: BookFormat[]; tags?: string[] }
 export interface GroupDisplayState { groups: GroupConfig[]; counts: Record<string, number> }
 export type BookshelfViewMode = 'grid' | 'list' | 'compact'

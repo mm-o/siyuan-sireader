@@ -190,10 +190,6 @@ export class ReaderDatabase {
     return full
   }
 
-  private async countRecordAnnotations(books: Book[]) {
-    return (await Promise.all(books.map(async book => (await this.readBookRecord(book))?.annotations?.length || 0))).reduce((sum, count) => sum + count, 0)
-  }
-
   async getBook(url: string) {
     const book = (await storageEngine.read(booksKey))[url]
     return book ? this.hydrateBook(book) : null
@@ -462,7 +458,7 @@ export class ReaderDatabase {
     return books
   }
 
-  async getStats(books?: Book[], includeAnnotations = true) {
+  async getStats(books?: Book[]) {
     books ??= Object.values(await storageEngine.read(booksKey))
     const byStatus: Record<string, number> = { unread: 0, reading: 0, finished: 0 }
     const byFormat: Record<string, number> = { epub: 0, pdf: 0, mobi: 0, azw3: 0, txt: 0 }
@@ -472,8 +468,7 @@ export class ReaderDatabase {
       byFormat[book.format] = (byFormat[book.format] || 0) + 1
       if ((book.rating || 0) > 0) byRating[book.rating] = (byRating[book.rating] || 0) + 1
     })
-    const annotationCount = includeAnnotations ? await this.countRecordAnnotations(books) : undefined
-    return { total: books.length, byStatus, byFormat, byRating, annotationCount }
+    return { total: books.length, byStatus, byFormat, byRating }
   }
 
   async getTodayReading() {

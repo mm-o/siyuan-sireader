@@ -206,7 +206,6 @@ export interface StatsPayload {
   byStatus: Record<string, number>
   byFormat: Record<string, number>
   byRating: Record<string, number>
-  annotationCount?: number
 }
 
 const props = defineProps<{

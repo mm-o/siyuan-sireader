@@ -86,10 +86,16 @@ interface MarkSelection {
   text: string
   location: { format: 'pdf' | 'epub'; cfi?: string; section?: number; page?: number; rects?: any[] }
 }
+/** 视口坐标下的锚点：x 为选区末行中心，y 为末行底边 */
 interface SelectionAnchor {
   x: number
   y: number
-  panelY?: number
+}
+interface Bounds {
+  left: number
+  right: number
+  top: number
+  bottom: number
 }
 type MarkStyle = 'highlight' | 'underline' | 'outline' | 'dotted' | 'dashed' | 'double' | 'squiggly'
 
@@ -130,7 +136,7 @@ const state = reactive({
   isEditing: false,
   x: 0,
   y: 0,
-  panelY: 0,
+  bounds: null as Bounds | null,
   selection: null as MarkSelection | null,
   currentMark: null as Mark | null,
   text: '',
@@ -157,53 +163,52 @@ const setMarkStyle = (style: string) => {
 }
 const formatDateTime = (ts?: number) => ts ? new Date(ts).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''
 
-const placePopup = (x: number, y: number, w: number, h: number, preferAbove = false, clampBelow = false) => {
-  const rect = props.root?.getBoundingClientRect() || document.querySelector('.reader-container')?.getBoundingClientRect()
-  const box = rect
-    ? { left: rect.left + 16, right: rect.right - 16, top: rect.top + 16, bottom: rect.bottom - 16 }
-    : { left: 16, right: innerWidth - 16, top: 16, bottom: innerHeight - 16 }
-  const pad = 6
-  const belowY = y + pad
-  const aboveY = y - h - pad
-  const availableBelow = Math.max(0, box.bottom - belowY - pad)
-  const availableAbove = Math.max(0, y - box.top - pad * 2)
-  const preferAboveHit = preferAbove && aboveY >= box.top
-  const overflowBottom = y + h + pad * 2 > box.bottom
-  if (clampBelow && overflowBottom) {
-    const placeAbove = availableAbove > availableBelow
-    const maxHeight = Math.max(0, placeAbove ? availableAbove : availableBelow)
-    return {
-      x: Math.max(box.left + w / 2 + pad, Math.min(x, box.right - w / 2 - pad)),
-      y: placeAbove ? Math.max(box.top + pad, y - Math.min(h, maxHeight) - pad) : belowY,
-      maxHeight,
-      dir: placeAbove ? 'down' : 'up',
-    }
-  }
+/** 阅读器可视区：打开弹窗时测一次，之后只做纯数学，不再触发同步布局 */
+const measureBounds = (): Bounds => {
+  const rect = props.root?.getBoundingClientRect()
+  if (!rect) return { left: 8, right: innerWidth - 8, top: 8, bottom: innerHeight - 8 }
+  return { left: rect.left + 8, right: rect.right - 8, top: rect.top + 8, bottom: rect.bottom - 8 }
+}
+
+/**
+ * 选区锚点：iframe 偏移 + 选区末行矩形。
+ * foliate 把一节的所有列横向铺在一个超宽 iframe 里、由父容器 scrollLeft 翻页，
+ * 所以先确认选区落在当前可见列内——否则说明命中的是相邻 section 的 iframe，直接判为无效。
+ */
+const anchorOfRange = (range: Range, doc: Document): SelectionAnchor | null => {
+  const rects = range.getClientRects()
+  const line = rects[rects.length - 1] ?? range.getBoundingClientRect()
+  const box = doc.defaultView?.frameElement?.getBoundingClientRect()
+  const root = props.root?.getBoundingClientRect()
+  if (box && root && (line.left < root.left - box.left - 2 || line.left > root.right - box.left + 2)) return null
   return {
-    x: Math.max(box.left + w / 2 + pad, Math.min(x, box.right - w / 2 - pad)),
-    y: preferAboveHit ? aboveY : overflowBottom ? Math.max(box.top + pad * 2, aboveY) : belowY,
-    dir: preferAboveHit || overflowBottom ? 'down' : 'up',
+    x: (box?.left ?? 0) + line.left + Math.max(1, line.width) / 2,
+    y: (box?.top ?? 0) + line.bottom,
   }
 }
-const popupStyle = ({ x, y, maxHeight }: { x: number; y: number; maxHeight?: number }) => ({
-  left: `${x}px`,
-  top: `${y}px`,
-  transform: 'translate(-50%,0)',
-  maxHeight: maxHeight ? `${maxHeight}px` : undefined,
-})
-const cardPlacement = computed(() => placePopup(state.x, state.panelY || state.y + 24, 332, state.panel === 'translate' ? 420 : state.isEditing ? 380 : 210, false, true))
-const menuPosition = computed(() => {
-  if (!isMobile()) return popupStyle(placePopup(state.x, state.y, 240, 50, true))
-  const pos = placePopup(state.x, (state.panelY || state.y + 24) + 12, 240, 50, false)
-  // 移动端选区正上方常被鸿蒙/安卓系统原生选词弹窗覆盖，下方放不下时避开选区上方改为贴顶显示
-  if (pos.dir === 'down') pos.y = Math.max(16, (props.root?.getBoundingClientRect().top || 0) + 12)
-  return popupStyle(pos)
-})
-const cardPosition = computed(() => popupStyle(cardPlacement.value))
+
+/** fixed 定位：水平钳制在容器内，垂直优先选区下方，放不下再翻到上方（移动端贴顶避开系统选词条） */
+const place = (size: { w: number; h: number }, options: { gap?: number; fit?: boolean; avoidAbove?: boolean } = {}) => {
+  const bounds = state.bounds ?? measureBounds()
+  const gap = options.gap ?? 8
+  const below = state.y + gap
+  const fitsBelow = below + size.h <= bounds.bottom
+  const above = state.y - size.h - gap
+  const useAbove = !fitsBelow && !options.avoidAbove && above >= bounds.top
+  const top = useAbove ? above : !fitsBelow && options.avoidAbove ? bounds.top : below
+  const maxHeight = options.fit && !useAbove && !fitsBelow ? Math.max(96, bounds.bottom - below) : undefined
+  return {
+    left: `${Math.round(Math.min(bounds.right - size.w / 2, Math.max(bounds.left + size.w / 2, state.x)))}px`,
+    top: `${Math.round(top)}px`,
+    transform: 'translate(-50%,0)',
+    maxHeight: maxHeight ? `${maxHeight}px` : undefined,
+  }
+}
+const menuPosition = computed(() => place({ w: 240, h: 52 }, { avoidAbove: isMobile() }))
+const cardPosition = computed(() => place({ w: 332, h: state.panel === 'translate' ? 420 : state.isEditing ? 380 : 210 }, { gap: 10, fit: true }))
 const sendMenuPosition = computed(() => {
-  const quickHeight = quickDocs.value.length * 40
-  const searchHeight = sendDocs.value.length ? Math.min(sendDocs.value.length, 5) * 40 : 60
-  return popupStyle(placePopup(state.x, state.panelY || state.y + 24, 280, quickHeight + searchHeight + 40, false, true))
+  const height = quickDocs.value.length * 40 + (sendDocs.value.length ? Math.min(sendDocs.value.length, 5) * 40 : 60) + 40
+  return place({ w: 280, h: height }, { fit: true })
 })
 
 const markData = (mark: any, extra: Record<string, any> = {}) => ({
@@ -254,7 +259,7 @@ const openSelectionEditor = async () => {
   selectionDoc?.defaultView?.getSelection()?.removeAllRanges()
   window.getSelection()?.removeAllRanges()
   selectionDoc = null
-  setPanelState('card', markData(mark, { x: state.x, y: state.y, panelY: state.panelY, selection: null, isEditing: true }))
+  setPanelState('card', markData(mark, { selection: null, isEditing: true }))
 }
 const startSelectionEditor = () => {
   if (selectionEditorPending) return
@@ -268,7 +273,7 @@ const closeAll = () => {
 }
 const openSelectionPanel = async (selection: MarkSelection, anchor: SelectionAnchor) => {
   const sameSelection = state.selection && getSelectionKey(state.selection) === getSelectionKey(selection)
-  Object.assign(state, { selection, x: anchor.x, y: anchor.y, panelY: anchor.panelY || 0 })
+  Object.assign(state, { selection, x: anchor.x, y: anchor.y, bounds: measureBounds() })
   if (props.quickMarkMode) return await handleCopy(props.quickMarkColor, props.quickMarkStyle)
   if ((window as any).__sireader_settings?.translation?.autoOnSelection && state.panel !== 'translate' && (!props.can || props.can('translate'))) return setPanelState('translate', { currentMark: null, isEditing: false, text: selection.text, note: '', tags: '' })
   if (sameSelection && state.showMenu && !state.showPanel && !state.showSendMenu) return
@@ -285,30 +290,27 @@ const openMarkPanel = (mark: Mark, x: number, y: number, edit = false) => {
     openFlashcardEditorForMark(mark, x, y)
     return
   }
-  setPanelState('card', markData(mark, { x, y, panelY: y, isEditing: edit }))
+  Object.assign(state, { x, y, bounds: measureBounds() })
+  setPanelState('card', markData(mark, { isEditing: edit }))
 }
 
 const showAnnotationCard = (mark: any) => {
   if (quickMarkCooldown) return
   const el = queryRoot().querySelector(`[data-id="${mark.id}"]`) as HTMLElement | null
   if (!el) return
-  openMarkAtRect(mark, el.getBoundingClientRect(), document)
+  const rect = el.getBoundingClientRect()
+  openMarkPanel(mark, rect.left + rect.width / 2, rect.bottom)
 }
 
-const getSelectionAnchor = (rect: DOMRect, doc: Document, center = true): SelectionAnchor => {
-  const iframe = doc.defaultView?.frameElement as HTMLIFrameElement | null
-  const box = iframe?.getBoundingClientRect()
-  const x = box ? (rect.left > box.width ? rect.left % box.width : rect.left) + box.left : rect.left
-  const y = box ? rect.top + box.top : rect.top
-  return { x: x + (center ? rect.width / 2 : 0), y, panelY: y + rect.height + 8 }
-}
 const getSelectionKey = (selection: MarkSelection) => `${selection.location.format}:${selection.location.cfi || selection.location.page || selection.location.section || ''}:${selection.text}`
-const openMarkAtRect = (mark: Mark, rect: DOMRect, doc: Document, center = true, edit = false) => {
-  const anchor = getSelectionAnchor(rect, doc, center)
-  openMarkPanel(mark, anchor.x, anchor.panelY || anchor.y, edit)
+const openMarkAtRange = (mark: Mark, range: Range, edit = false) => {
+  const anchor = anchorOfRange(range, range.startContainer.ownerDocument ?? document)
+  if (anchor) openMarkPanel(mark, anchor.x, anchor.y, edit)
 }
-const handleScroll = () => {
+/** 位置一变就收起，编辑中除外；没有弹窗时直接返回，避免滚动时每帧写状态 */
+const collapseOnMove = () => {
   if (state.isEditing || selectionEditorPending) return
+  if (!state.showMenu && !state.showPanel && !state.showSendMenu) return
   closeAll()
 }
 const checkSelection = (doc?: Document, e?: Event) => {
@@ -326,34 +328,49 @@ const checkSelection = (doc?: Document, e?: Event) => {
     }
     try {
       const range = selection.getRangeAt(0)
-      const rect = range.getBoundingClientRect()
       const cfi = index !== undefined ? props.reader?.getView().getCFI(index, range) : undefined
+      const anchor = anchorOfRange(range, targetDoc)
+      if (!anchor) return false
       selectionDoc = targetDoc
-      openSelectionPanel({ text: selection.toString().trim(), location: { format: 'epub', cfi } }, getSelectionAnchor(rect, targetDoc, index === undefined))
+      openSelectionPanel({ text: selection.toString().trim(), location: { format: 'epub', cfi } }, anchor)
       return true
     } catch {
       return false
     }
   }
   if (props.reader) {
-    const contents = props.reader.getView().renderer?.getContents?.()
-    if (!contents) return
-    for (const { doc: targetDoc, index } of contents) if (process(targetDoc, index)) return
+    const view = props.reader.getView()
+    const contents = view.renderer?.getContents?.() ?? []
+    // 只认当前可见的 section：其余 section 的 iframe 偏在一屏之外，残留选区会把坐标算飞
+    const primary = contents.find((item: any) => item.index === view.renderer?.primaryIndex) ?? contents[0]
+    if (primary) process(primary.doc, primary.index)
   } else if (props.currentView && doc) process(doc)
 }
 
+/** 阅读器位置变化（翻页、跳转、滚动）就收起弹窗；用 foliate 的 relocate 比监听 window scroll 更准，也能覆盖键盘翻页 */
+let boundView: any = null
+const onShowAnnotation = ((e: CustomEvent) => {
+  if (quickMarkCooldown) return
+  const { value, range } = e.detail || {}
+  if (!range || !props.manager) return
+  const mark = props.manager.getAll().find(item => item.cfi === value)
+  if (!mark) return
+  try {
+    openMarkAtRange(mark, range)
+  } catch {}
+}) as EventListener
 const setupAnnotationListeners = () => {
-  if (!props.reader || !props.manager) return
-  props.reader.getView().addEventListener('show-annotation', ((e: CustomEvent) => {
-    if (quickMarkCooldown) return
-    const { value, range, rect } = e.detail
-    if (!rect) return
-    const mark = props.manager?.getAll().find(item => item.cfi === value)
-    if (!mark) return
-    try {
-      openMarkAtRect(mark, range.getBoundingClientRect(), range.startContainer.ownerDocument, false)
-    } catch {}
-  }) as EventListener)
+  const view = props.reader?.getView()
+  if (!view || !props.manager || boundView === view) return
+  boundView = view
+  view.addEventListener('show-annotation', onShowAnnotation)
+  view.addEventListener('relocate', collapseOnMove)
+}
+const teardownAnnotationListeners = () => {
+  if (!boundView) return
+  boundView.removeEventListener('show-annotation', onShowAnnotation)
+  boundView.removeEventListener('relocate', collapseOnMove)
+  boundView = null
 }
 const handleGlobalEdit = (e: Event) => {
   const detail = (e as CustomEvent).detail
@@ -396,13 +413,12 @@ onMounted(() => {
   window.addEventListener('sireader:edit-mark', handleGlobalEdit)
   window.addEventListener('sireader:edit-flashcard-mark', handleGlobalEditFlashcard)
   if (!isMobile()) window.addEventListener('resize', closeAll)
-  window.addEventListener('scroll', handleScroll, true)
 })
 onUnmounted(() => {
   window.removeEventListener('sireader:edit-mark', handleGlobalEdit)
   window.removeEventListener('sireader:edit-flashcard-mark', handleGlobalEditFlashcard)
   if (!isMobile()) window.removeEventListener('resize', closeAll)
-  window.removeEventListener('scroll', handleScroll, true)
+  teardownAnnotationListeners()
 })
 
 defineExpose({
@@ -413,7 +429,7 @@ defineExpose({
   checkSelection,
   setupAnnotationListeners,
   showSelectionMenu: openSelectionPanel,
-  showMenu: (selection: MarkSelection, anchor: SelectionAnchor | number, y?: number) => openSelectionPanel(selection, typeof anchor === 'number' ? { x: anchor, y: y || 0, panelY: (y || 0) + 24 } : anchor),
+  showMenu: (selection: MarkSelection, anchor: SelectionAnchor | number, y?: number) => openSelectionPanel(selection, typeof anchor === 'number' ? { x: anchor, y: y || 0 } : anchor),
   showCard: openMarkPanel,
 })
 
@@ -460,7 +476,7 @@ const handleFlashcard = async () => {
     chapter: sel.chapter,
   }, {
     ...markExportCtx(),
-    anchor: { x: cardPlacement.value.x, y: cardPlacement.value.y },
+    anchor: { x: state.x, y: state.y },
     onCreated: async (res: any) => {
       if (!args || !manager) return
       const mark = await manager.addHighlight(args[0], sel.text.trim(), color, 'mask', args[4], args[5])
@@ -489,7 +505,7 @@ const handleSpeak = () => {
 const handleDict = async () => {
   if (!state.selection) return
   const { openDict } = await import('@/dict')
-  openDict(state.selection.text, cardPlacement.value.x, cardPlacement.value.y, { text: state.selection.text, cfi: state.selection.location?.cfi, section: state.selection.location?.section, page: state.selection.location?.page, rects: state.selection.location?.rects })
+  openDict(state.selection.text, state.x, state.y, { text: state.selection.text, cfi: state.selection.location?.cfi, section: state.selection.location?.section, page: state.selection.location?.page, rects: state.selection.location?.rects })
   closeMenus()
 }
 const handleTranslate = () => {

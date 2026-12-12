@@ -187,7 +187,7 @@
           @open="onBookOpen"
           @menu="showMenu"
         />
-        <component :is="View" v-else :key="viewMode" v-bind="listProps" @book-click="onBookOpen" @book-menu="showMenu" />
+        <component :is="View" v-else v-bind="listProps" @book-click="onBookOpen" @book-menu="showMenu" />
       </template>
       <div v-else class="ov-empty">
         <p>{{ keyword ? t('emptySearch', '没有找到匹配的书') : t('emptyGroup', '这一组还没有书') }}</p>
@@ -252,7 +252,7 @@
           <div class="ov-goal-meta">
             <span>{{ t('weekLabel', '本周') }} {{ weekText }}</span>
             <span>{{ t('avgLabel', '日均') }} {{ avgText }}</span>
-            <span>{{ t('annotationLabel', '标注') }} {{ stats.annotationCount || 0 }}</span>
+            <span>{{ stats.total }} {{ t('bookUnit', '本') }}</span>
           </div>
           <div class="ov-targets">
             <button v-for="m in TARGETS" :key="m" type="button" class="ov-target" :class="{ on: dailyTarget === m }" @click="setTarget(m)">{{ m }}m</button>
@@ -521,17 +521,8 @@ const rating = ref(0)
 const sortBy = ref<SortKey>('read')
 const reverse = ref(false)
 const viewMode = ref<ViewMode>('shelf')
-const MATERIAL_KEY = 'sireader:overview:shelf-material'
-const shelfMaterial = ref<ShelfMaterial>((() => {
-  try {
-    const v = localStorage.getItem(MATERIAL_KEY)
-    return v === 'wood' || v === 'glass' || v === 'none' ? v : 'none'
-  } catch { return 'none' }
-})())
-const setShelfMaterial = (m: ShelfMaterial) => {
-  shelfMaterial.value = m
-  try { localStorage.setItem(MATERIAL_KEY, m) } catch { /* ignore */ }
-}
+const shelfMaterial = ref<ShelfMaterial>('none')
+const setShelfMaterial = (m: ShelfMaterial) => { shelfMaterial.value = m }
 const sheet = ref<null | 'filter' | 'detail' | 'edit' | 'ir'>(null)
 const irMode = ref<IRMode>('roam')
 const panelOpen = ref(false)
@@ -547,6 +538,25 @@ const selected = ref<string[]>([])
 const batchOn = ref(false)
 const dragging = ref(false)
 const groupDialog = ref<null | { mode: 'create' | 'rename'; id: string; name: string }>(null)
+
+/** 界面状态存到插件设置（与侧栏书架同一套存储，随思源数据同步）；搜索词、批量模式、统计抽屉等临时状态不落盘 */
+const UI_KEY = 'overview_ui'
+const uiRefs = { viewMode, sortBy, reverse, statusFilter, formatFilter, rating, sourceFilter, activeGroup, shelfMaterial, irMode }
+let uiTimer = 0
+const loadUi = async () => {
+  const state: any = await bookshelfManager.getSetting(UI_KEY, null)
+  if (!state) return
+  for (const [key, stateRef] of Object.entries(uiRefs)) {
+    if (state[key] !== undefined) (stateRef as any).value = state[key]
+  }
+}
+const saveUi = () => {
+  window.clearTimeout(uiTimer)
+  uiTimer = window.setTimeout(() => {
+    void bookshelfManager.saveSetting(UI_KEY, Object.fromEntries(Object.entries(uiRefs).map(([key, stateRef]) => [key, (stateRef as any).value])))
+  }, 300)
+}
+watch([viewMode, sortBy, reverse, statusFilter, formatFilter, rating, sourceFilter, activeGroup, shelfMaterial, irMode], saveUi, { deep: true })
 
 const stats = ref<StatsPayload>({ total: 0, byStatus: { unread: 0, reading: 0, finished: 0 }, byFormat: {}, byRating: {} })
 const daily = ref<Record<string, { total: number; books: Array<{ url: string; duration: number }> }>>({})
@@ -1155,14 +1165,27 @@ const onDrop = async (e: DragEvent) => {
 
 let timer = 0
 let observer: ResizeObserver | null = null
+let visibility: IntersectionObserver | null = null
+let visible = true
+let reloadPending = false
+/** 隐藏页签只登记待刷新，回到可见再一次性 load，避免后台空转上千次记录读取 */
 const scheduleReload = () => {
   window.clearTimeout(timer)
-  timer = window.setTimeout(() => void load(), 300)
+  timer = window.setTimeout(() => {
+    if (!visible) { reloadPending = true; return }
+    void load()
+  }, 300)
 }
 
-onMounted(() => {
+onMounted(async () => {
+  await loadUi()
   void load()
   if (rootRef.value) {
+    visibility = new IntersectionObserver(([entry]) => {
+      visible = !!entry?.isIntersecting
+      if (visible && reloadPending) { reloadPending = false; void load() }
+    })
+    visibility.observe(rootRef.value)
     viewWidth.value = rootRef.value.clientWidth
     observer = new ResizeObserver(() => {
       if (rootRef.value) viewWidth.value = rootRef.value.clientWidth
@@ -1176,8 +1199,11 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.clearTimeout(timer)
+  window.clearTimeout(uiTimer)
   observer?.disconnect()
   observer = null
+  visibility?.disconnect()
+  visibility = null
   window.removeEventListener('sireader:bookshelf-updated', scheduleReload)
   window.removeEventListener('sireader:storage-changed', scheduleReload)
   window.removeEventListener('sireader:marks-updated', scheduleReload)

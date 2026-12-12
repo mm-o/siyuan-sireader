@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="wr-page">
     <div class="wr-top">
       <div class="wr-brand">
@@ -67,7 +67,7 @@
               <em>{{ group.currentCount || group.books?.length || 0 }} / {{ group.scopeCount || group.books?.length || 0 }}</em>
             </div>
             <article v-for="book in group.books || []" :key="bookKey(book)" class="wr-row b3-list-item--hide-action bs-row" @click="selectBook(book)">
-              <img :src="coverOf(book)" @error="hideBrokenCover">
+              <img :src="coverOf(book)" loading="lazy" decoding="async" @error="hideBrokenCover">
               <div class="wr-row-main">
                 <h3>{{ titleOf(book) }}</h3>
                 <p>{{ authorOf(book) }}</p>
@@ -86,12 +86,12 @@
             <strong>{{ shelfAlbums.length }}</strong><span>有声书</span>
             <strong>{{ shelfArchives.length }}</strong><span>分组</span>
           </div>
-          <template v-for="group in shelfGroups" :key="group.name">
+          <template v-for="group in visibleShelfGroups" :key="group.name">
             <div v-if="shelfGroups.length > 1" class="wr-group-title is-toggle" @click="toggleShelfGroup(group.name)">
-              <span><i :class="{ open: isShelfGroupOpen(group.name) }"></i>{{ group.name }}</span><em>{{ group.books.length }}</em>
+              <span><i :class="{ open: isShelfGroupOpen(group.name) }"></i>{{ group.name }}</span><em>{{ group.total }}</em>
             </div>
             <article v-for="book in isShelfGroupOpen(group.name) ? group.books : []" :key="bookKey(book)" class="wr-row b3-list-item--hide-action bs-row" @click="selectBook(book)">
-              <img :src="coverOf(book)" @error="hideBrokenCover">
+              <img :src="coverOf(book)" loading="lazy" decoding="async" @error="hideBrokenCover">
               <div class="wr-row-main">
                 <div class="wr-row-head">
                   <h3>{{ titleOf(book) }}</h3>
@@ -106,13 +106,14 @@
           </template>
           <div v-if="shelfAlbums.length" class="wr-group-title"><span>有声书</span><em>{{ shelfAlbums.length }}</em></div>
           <article v-for="album in shelfAlbums" :key="bookKey(album)" class="wr-row is-muted">
-            <img :src="coverOf(album)" @error="hideBrokenCover">
+            <img :src="coverOf(album)" loading="lazy" decoding="async" @error="hideBrokenCover">
             <div class="wr-row-main">
               <h3>{{ titleOf(album) }}</h3>
               <p>{{ authorOf(album) }}</p>
               <div class="wr-meta"><span v-for="tag in bookTags(album, 'album')" :key="tag">{{ tag }}</span></div>
             </div>
           </article>
+          <div v-if="shelfHasMore" ref="shelfSentinel" class="wr-lazy" aria-hidden="true"></div>
           <div v-if="!filteredShelfBooks.length && !loading.shelf" class="wr-empty">{{ keyword ? '当前书架没有匹配书籍' : '暂无书架数据' }}</div>
         </section>
 
@@ -123,7 +124,7 @@
             <strong>{{ notebookSummary.hasMore ? '有' : '无' }}</strong><span>更多</span>
           </div>
           <article v-for="item in mergedNotebooks" :key="bookKey(item)" class="wr-row b3-list-item--hide-action bs-row" @click="selectBook(item)">
-            <img :src="coverOf(item)" @error="hideBrokenCover">
+            <img :src="coverOf(item)" loading="lazy" decoding="async" @error="hideBrokenCover">
             <div class="wr-row-main">
               <h3>{{ titleOf(item) }}</h3>
               <p>{{ authorOf(item) }}</p>
@@ -132,6 +133,7 @@
             </div>
             <div class="wr-row-actions" @click.stop><button v-for="action in bookActions(item)" :key="action.icon" class="wr-icon ariaLabel" data-position="west" data-tooltip-encoding="none" :aria-label="action.label" :class="{ done: action.done }" @click="action.run"><svg><use :xlink:href="action.icon"/></svg></button></div>
           </article>
+          <div v-if="noteHasMore" ref="noteSentinel" class="wr-lazy" aria-hidden="true"></div>
         </section>
 
         <section v-else-if="activeTab === 'stats'" class="wr-stats">
@@ -168,7 +170,7 @@
 
         <section v-else class="wr-list">
           <article v-for="book in recommendBooks" :key="bookKey(book)" class="wr-row b3-list-item--hide-action bs-row" @click="selectBook(book)">
-            <img :src="coverOf(book)" @error="hideBrokenCover">
+            <img :src="coverOf(book)" loading="lazy" decoding="async" @error="hideBrokenCover">
             <div class="wr-row-main">
               <h3>{{ titleOf(book) }}</h3>
               <p>{{ authorOf(book) }}</p>
@@ -187,7 +189,7 @@
         <div v-if="!selectedBook" class="wr-empty detail">选择一本书查看目录和笔记</div>
         <template v-else>
           <div class="wr-detail-head">
-            <img :src="coverOf(selectedBook)" @error="hideBrokenCover">
+            <img :src="coverOf(selectedBook)" loading="lazy" decoding="async" @error="hideBrokenCover">
             <div class="wr-detail-main">
               <div class="wr-detail-title">
                 <h2>{{ titleOf(selectedBook) }}</h2>
@@ -282,7 +284,7 @@
             </template>
             <template v-else-if="detailTab === 'similar'">
               <article v-for="book in similarBooks" :key="bookKey(book)" class="wr-similar" @click="selectBook(book)">
-                <img :src="coverOf(book)" @error="hideBrokenCover">
+                <img :src="coverOf(book)" loading="lazy" decoding="async" @error="hideBrokenCover">
                 <div><span>{{ titleOf(book) }}</span><em>{{ authorOf(book) }}</em></div>
               </article>
             </template>
@@ -295,6 +297,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useLazyList } from '@/bookshelf/shared'
 import { showMessage } from 'siyuan'
 import { addOnlineBookToShelf } from '@/bookshelf/useBookImport'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
@@ -374,7 +377,10 @@ const filteredShelfBooks = computed(() => {
   const books = shelfBooks.value.map(mergeBook)
   return activeTab.value !== 'shelf' || !q ? books : books.filter(book => [titleOf(book), authorOf(book), categoryOf(book)].join(' ').toLowerCase().includes(q))
 })
-const mergedNotebooks = computed(() => notebooks.value.map(mergeBook))
+/** 书架与笔记按批次渲染：哨兵滚入视口再追加，避免一次铺满上百行 */
+const { count: shelfCount, hasMore: shelfHasMore, sentinel: shelfSentinel } = useLazyList(() => filteredShelfBooks.value, { step: 80 })
+const { visible: visibleNotebooks, hasMore: noteHasMore, sentinel: noteSentinel } = useLazyList(() => notebooks.value, { step: 60 })
+const mergedNotebooks = computed(() => visibleNotebooks.value.map(mergeBook))
 const shelfGroups = computed(() => {
   const books = filteredShelfBooks.value
   const archives = shelfArchives.value || []
@@ -389,6 +395,18 @@ const shelfGroups = computed(() => {
   }).filter(group => group.books.length)
   const rest = books.filter(book => !used.has(bookIdOf(book)))
   return rest.length ? [...groups, { name: '未分组', books: rest }] : groups
+})
+/** 书架与笔记按批次渲染：首批 80 本，哨兵滚入视口再追加，避免一次铺满上百行 */
+const visibleShelfGroups = computed(() => {
+  let budget = shelfCount.value
+  const out: Array<{ name: string; books: any[]; total: number }> = []
+  for (const group of shelfGroups.value) {
+    if (budget <= 0) break
+    const books = group.books.slice(0, budget)
+    out.push({ name: group.name, books, total: group.books.length })
+    budget -= books.length
+  }
+  return out
 })
 const notebookTotal = computed(() => {
   const totalNote = Number(notebookSummary.value.totalNoteCount || 0)
@@ -867,7 +885,8 @@ const startResize = (event: MouseEvent) => {
 
 onMounted(async () => {
   await loadKey()
-  if (apiKey.value) refreshAll()
+  // 让首帧先画完再发请求，避免切页签时渲染与四个接口抢主线程
+  if (apiKey.value) requestAnimationFrame(() => void refreshAll())
 })
 onUnmounted(() => localStorage.setItem('sireader.weread.leftWidth', String(leftWidth.value)))
 </script>
@@ -891,6 +910,7 @@ onUnmounted(() => localStorage.setItem('sireader.weread.leftWidth', String(leftW
 .wr-resizer{width:8px;cursor:col-resize;background:transparent}
 .wr-resizer:hover{background:color-mix(in srgb,var(--wr-green) 10%,transparent)}
 .wr-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));align-content:start;gap:8px;padding:8px}
+.wr-lazy{grid-column:1/-1;height:1px}
 .wr-summary{display:flex;align-items:baseline;gap:6px;padding:8px 9px;border-radius:8px;background:var(--wr-mint);color:var(--wr-green-dark);border:1px solid color-mix(in srgb,var(--wr-green) 26%,var(--wr-line));strong{font-size:16px}span{font-size:11px;margin-right:8px}}
 .wr-summary,.wr-group-title,.wr-empty{grid-column:1/-1}
 .wr-group-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;padding:4px 3px;color:var(--b3-theme-on-surface-variant);font-size:12px;font-weight:700;em{font-style:normal;font-size:11px;font-weight:500}span{display:flex;align-items:center;gap:6px;min-width:0}i{width:0;height:0;border-top:4px solid transparent;border-bottom:4px solid transparent;border-left:5px solid currentColor;transition:transform .15s;&.open{transform:rotate(90deg)}}&.is-toggle{cursor:pointer;border-radius:5px;&:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}}}

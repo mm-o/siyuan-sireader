@@ -1,3 +1,4 @@
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { bookshelfManager, type Book, type GroupConfig } from './bookshelf'
 
 /** Shared bookshelf presentation & query helpers used by both sidebar Bookshelf and full-page Overview. */
@@ -64,4 +65,36 @@ export const computeReadingSummary = (daily: DailyReadingMap) => {
   const avgSeconds = values.reduce((sum, d) => sum + (d.total || 0), 0) / activeDays
 
   return { monthSeconds, weekSeconds, streak, avgSeconds }
+}
+
+/**
+ * 长列表渐进渲染：先渲染首批，末尾哨兵滚入视口附近再追加。
+ * 只影响渲染量，不改变数据源、排序与选中语义；数据源长度变化时回到首批。
+ */
+export function useLazyList<T>(items: () => T[], options: { step?: number, rootMargin?: string } = {}) {
+  const step = options.step ?? 120
+  const count = ref(step)
+  const sentinel = ref<HTMLElement | null>(null)
+  let observer: IntersectionObserver | null = null
+
+  const hasMore = computed(() => count.value < items().length)
+  const visible = computed(() => items().slice(0, count.value))
+
+  watch(sentinel, (el, previous) => {
+    if (previous) observer?.unobserve(previous)
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    observer ??= new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting) && hasMore.value) count.value += step
+    }, { rootMargin: options.rootMargin ?? '600px 0px' })
+    observer.observe(el)
+  }, { immediate: true })
+
+  watch(() => items().length, () => { count.value = step })
+
+  onBeforeUnmount(() => {
+    observer?.disconnect()
+    observer = null
+  })
+
+  return { count, visible, hasMore, sentinel }
 }
