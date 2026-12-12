@@ -259,6 +259,8 @@
   "marginLeftPx": "左边距",
   "marginRightPx": "右边距",
   "gapPercent": "分栏间距",
+  "fillWidth": "铺满宽度",
+  "fillWidthDesc": "关闭时正文按舒适行宽（约 720px）排版，窗口变窄会自动退成单页；开启后正文铺满阅读区",
   "showHeader": "显示页眉",
   "showFooter": "显示页脚",
   "showProgressInfo": "显示阅读进度",

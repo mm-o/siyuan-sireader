@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.3-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.3 (2026-12-12)
+
+### Improved
+
+- **Text width follows foliate's native measure again**: the body no longer stretches to the whole reading area by default; it uses foliate's built-in 720px measure, which keeps lines comfortable on large screens. Turn on "Fill Width" under paragraph settings when you do want full-width text.
+- **Column count handed back to foliate**: no longer hard-coded per view mode — foliate derives it from the available width, so a narrow window falls back to a single page instead of squeezing two columns. (#69)
+
+### Fixed
+
+- Corrected the v3.2.2 side effect of setting `max-inline-size` to the container width, which made single-page lines too long and pushed two-page spreads past the container. (#69)
 
 ## v3.2.2 (2026-12-12)
 

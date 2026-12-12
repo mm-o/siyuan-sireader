@@ -173,6 +173,7 @@ function getLayoutMetrics(settings: ReaderSettings) {
     scroll,
     columns: isMobile() || scroll || viewMode === 'single' ? 1 : 2,
     gap: Math.max(0, layout?.gapPercent ?? layout?.gap ?? 5),
+    fillWidth: Boolean(layout?.fillWidth),
     margins: {
       top: Math.max(0, layout?.marginTopPx ?? legacyMargin),
       right: Math.max(0, layout?.marginRightPx ?? legacyMargin),
@@ -191,11 +192,11 @@ function configureView(view: FoliateView, settings: ReaderSettings) {
     return
   }
   const pageTurnStyle = pageAnimation === 'slide' || pageAnimation === 'curl' ? pageAnimation : 'push'
-  const { scroll, columns, gap, margins } = getLayoutMetrics(settings)
+  const { scroll, columns, gap, margins, fillWidth } = getLayoutMetrics(settings)
   setAttr(view, 'flow', scroll ? 'scrolled' : 'paginated')
   setAttr(renderer, 'flow', scroll ? 'scrolled' : 'paginated')
-  // foliate 用 max-inline-size 同时决定列宽与列数：只给滚动模式设会让分页沿用默认 720px
-  setAttr(renderer, 'max-inline-size', `${Math.max(0, view.clientWidth - margins.left - margins.right)}px`)
+  // 默认交给 foliate 的 720px 行宽上限（窄容器会自动退成单页）；只有开启「铺满宽度」才覆盖成容器宽
+  setAttr(renderer, 'max-inline-size', `${Math.max(0, view.clientWidth - margins.left - margins.right)}px`, fillWidth)
   setAttr(renderer, 'max-column-count', String(columns))
   const animated = !scroll && pageAnimation !== 'none'
   setAttr(renderer, 'animated', '', animated)
