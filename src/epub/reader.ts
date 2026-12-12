@@ -194,7 +194,8 @@ function configureView(view: FoliateView, settings: ReaderSettings) {
   const { scroll, columns, gap, margins } = getLayoutMetrics(settings)
   setAttr(view, 'flow', scroll ? 'scrolled' : 'paginated')
   setAttr(renderer, 'flow', scroll ? 'scrolled' : 'paginated')
-  setAttr(renderer, 'max-inline-size', `${Math.max(0, view.clientWidth - margins.left - margins.right)}px`, scroll)
+  // foliate 用 max-inline-size 同时决定列宽与列数：只给滚动模式设会让分页沿用默认 720px
+  setAttr(renderer, 'max-inline-size', `${Math.max(0, view.clientWidth - margins.left - margins.right)}px`)
   setAttr(renderer, 'max-column-count', String(columns))
   const animated = !scroll && pageAnimation !== 'none'
   setAttr(renderer, 'animated', '', animated)

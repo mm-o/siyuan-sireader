@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.1-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,13 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.2 (2026-12-12)
+
+### Fixed
+
+- **Single / double-page text width**: foliate's `max-inline-size` drives both column width and column count; setting it only for continuous scrolling left paged mode on the 720px default, so the same margins produced a narrow strip of text. Both modes now use "container width minus side margins", and switching views no longer jumps. (#69)
+- **Continuous scrolling header/footer overlap**: scrolled mode reserved no room for the header and footer, so the first line sat under the header and the last line under the footer. The viewport now gives up their exact height and the text scrolls between them. (#69)
 
 ## v3.2.1 (2026-12-12)
 

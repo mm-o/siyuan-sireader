@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.1-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,13 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.2 (2026-12-12)
+
+### 修复
+
+- **单页 / 双页正文宽度**：foliate 的 `max-inline-size` 同时决定列宽与列数，此前只给连续滚动设置，分页模式因此沿用默认 720px，同一组边距下正文只剩一小条。现在两种模式统一按「容器宽 − 左右边距」计算，切换视图不再跳变。（#69）
+- **连续滚动页眉页脚压字**：滚动模式没有为页眉页脚预留空间，正文首行贴住页眉、末行被页脚盖住。现在视口按页眉页脚实际高度让位，正文始终在两者之间滚动。（#69）
 
 ## v3.2.1 (2026-12-12)
 

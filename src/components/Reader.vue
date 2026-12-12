@@ -5,7 +5,7 @@
     <div v-if="showToc&&!loading" class="reader-overlay" @click="closePanels"/>
     <EmbedPdfReader v-if="isEmbedPdfMode" ref="embedPdfReaderRef" :source="embedPdfSource" :book-url="currentBookUrl" :storage-key="props.bookInfo?.dataId || currentBookUrl" :settings="currentSettings" :theme="currentSettings?.theme" :custom-theme="currentSettings?.customTheme" :i18n="i18n" :on-annotation-persisted="syncEmbedPdfEvent" class="viewer-container" @ready="handleEmbedPdfReady" @read-only="setPdfReadOnly" @detached="detachPdfView"/>
     <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showHeader" class="reader-header" :style="{height:`${currentSettings.layoutSettings.marginTopPx||44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx||16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx||16)+8}px`}">{{ chapterTitle }}</div>
-    <div v-if="!isEmbedPdfMode" ref="viewerContainerRef" class="viewer-container"></div>
+    <div v-if="!isEmbedPdfMode" ref="viewerContainerRef" class="viewer-container" :style="viewerGutter"></div>
     <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showFooter" class="reader-footer" :style="{height:`${currentSettings.layoutSettings.marginBottomPx||44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx||16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx||16)+8}px`}">{{ footerInfo }}</div>
     <div v-if="!isEmbedPdfMode&&!loading" class="reader-progress" aria-hidden="true"><span :style="{transform:`scaleX(${readingProgress})`}"/></div>
     <Transition name="toc-popup">
@@ -167,6 +167,16 @@ const handleSettingsUpdate=async(e:Event)=>{
 }
 const containerRef = ref<HTMLElement>()
 const viewerContainerRef = ref<HTMLElement>()
+/** 连续滚动时让视口给页眉页脚让位；分页模式的页边距已经留好了，不必再缩 */
+const viewerGutter = computed(() => {
+  const layout = currentSettings.value?.layoutSettings
+  if (currentSettings.value?.viewMode !== 'scroll' || !layout) return undefined
+  return {
+    paddingTop: layout.showHeader ? `${layout.marginTopPx || 44}px` : '0px',
+    paddingBottom: layout.showFooter ? `${layout.marginBottomPx || 44}px` : '0px',
+    boxSizing: 'border-box' as const,
+  }
+})
 const embedPdfReaderRef = ref<InstanceType<typeof EmbedPdfReader> | null>(null)
 const readerSplashRef = ref<{ dismiss: () => void; cleanup: () => void; isVisible: () => boolean } | null>(null)
 const loading = ref(true)
