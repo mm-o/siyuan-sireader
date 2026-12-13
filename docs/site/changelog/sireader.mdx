@@ -1,13 +1,19 @@
 ---
 title: 思阅更新日志
 description: 思阅各版本的公开变化，随 CHANGELOG.md 自动生成。
-appliesTo: ">=3.2.3"
+appliesTo: ">=3.2.4"
 generated: true
 ---
 
 > 本页由脚本自动生成，请勿手改。修改来源：`src/composables/useSetting.ts`、`src/core/license.ts`、`src/utils/keyboard.ts` 或 `CHANGELOG.md`；改完运行 `pnpm docs:gen`。
 
 按版本倒序记录思阅的公开变化。安装步骤见 [安装思阅](/docs/getting-started/sireader-installation/)，升级注意事项见 [第一次阅读](/docs/sireader/usage/)。
+
+## v3.2.4 (2026-12-13)
+
+### 修复
+
+- **分屏拖拽分隔条**：阅读器正文在 iframe 内，鼠标事件不会冒泡到父文档，拖拽经过书页时分隔条收不到 `mousemove`/`mouseup`，表现为拖不动、以及松手后仍在调整。现在拖拽分隔条期间阅读器整体让出指针事件，松手即结束、无需再点一次复位；拖到最窄后不再缩小是思源布局自身的最小宽度，不受插件影响。（#70）
 
 ## v3.2.3 (2026-12-12)
 
@@ -106,21 +112,6 @@ generated: true
 - 修复刚点朗读时第一句先高亮却没声音、需要暂停再播才出声的问题。
 - 修复在线语音调音调无效、选中文本朗读无限循环，以及翻页遇到空白内容时朗读意外中断的问题。
 
-## v3.1.3 (2026-12-09)
-
-### 新增
-
-- **MDict（`.mdx` / `.mdd` / `.css`）高性能离线词典引擎**：支持 HTTP Range 按块随机读取、桌面端本地磁盘零复制挂载（不占思源同步空间）、块级 LRU 内存缓存、两级二分查词、前缀词头联想、StyleSheet 宏展开，以及 Shadow DOM 隔离渲染与 `.mdd` 按需加载图片/音频/内联样式表。
-- **思源文档原生划词查词**：通过思源原生选中浮动工具栏（`updateProtyleToolbar`）与全局「打开词典」命令，在任意思源笔记文档内选中文字即可一键弹窗查词。
-
-### 优化
-
-- **彻底重构词典架构与全新查词弹窗**：词典模块统一收拢至 `src/dict/`，弹窗改用 Vue 重写，支持**单本切换 / 多词典聚合瀑布流**一键切换、查词历史前进/后退、可编辑搜词框与实时前缀联想、英文词形还原与简繁回退、60 条会话级结果缓存，以及按词性分组、例句卡片和零权重 `:where(...)` 通用词典排版骨架，全面适配思源日间与夜间主题色。
-
-### 修复
-
-- 修复词典弹窗底部未正确裁切圆角的问题，以及快速切换词典标签时的异步结果竞态覆盖问题。
-
 ## 更早版本
 
-更早的 58 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
+更早的 59 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。

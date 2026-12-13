@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.3-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.4-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,12 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.4 (2026-12-13)
+
+### 修复
+
+- **分屏拖拽分隔条**：阅读器正文在 iframe 内，鼠标事件不会冒泡到父文档，拖拽经过书页时分隔条收不到 `mousemove`/`mouseup`，表现为拖不动、以及松手后仍在调整。现在拖拽分隔条期间阅读器整体让出指针事件，松手即结束、无需再点一次复位；拖到最窄后不再缩小是思源布局自身的最小宽度，不受插件影响。（#70）
 
 ## v3.2.3 (2026-12-12)
 

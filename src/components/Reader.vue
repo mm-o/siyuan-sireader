@@ -5,7 +5,7 @@
     <div v-if="showToc&&!loading" class="reader-overlay" @click="closePanels"/>
     <EmbedPdfReader v-if="isEmbedPdfMode" ref="embedPdfReaderRef" :source="embedPdfSource" :book-url="currentBookUrl" :storage-key="props.bookInfo?.dataId || currentBookUrl" :settings="currentSettings" :theme="currentSettings?.theme" :custom-theme="currentSettings?.customTheme" :i18n="i18n" :on-annotation-persisted="syncEmbedPdfEvent" class="viewer-container" @ready="handleEmbedPdfReady" @read-only="setPdfReadOnly" @detached="detachPdfView"/>
     <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showHeader" class="reader-header" :style="{height:`${currentSettings.layoutSettings.marginTopPx||44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx||16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx||16)+8}px`}">{{ chapterTitle }}</div>
-    <div v-if="!isEmbedPdfMode" ref="viewerContainerRef" class="viewer-container" :style="viewerGutter"></div>
+    <div v-if="!isEmbedPdfMode" ref="viewerContainerRef" class="viewer-container" :class="{ 'is-split-dragging': splitDragging }" :style="viewerGutter"></div>
     <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showFooter" class="reader-footer" :style="{height:`${currentSettings.layoutSettings.marginBottomPx||44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx||16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx||16)+8}px`}">{{ footerInfo }}</div>
     <div v-if="!isEmbedPdfMode&&!loading" class="reader-progress" aria-hidden="true"><span :style="{transform:`scaleX(${readingProgress})`}"/></div>
     <Transition name="toc-popup">
@@ -673,8 +673,14 @@ const setupTabObserver=()=>{if(isMobile())return;let el=containerRef.value?.pare
 const resize=()=>{
   reader?.resize?.()
 }
+/** 拖拽思源分隔条时让阅读器整体让出指针事件：iframe 会吞掉 mousemove/mouseup，导致拖不动或松手后仍在拖。 */
+const splitDragging = ref(false)
+const isSplitterTarget = (t: EventTarget | null) => t instanceof HTMLElement && (!!t.closest('[class*="resize"]') || /resize/.test(getComputedStyle(t).cursor))
+const endSplitDrag = () => { splitDragging.value = false }
+const onSplitPointerDown = (e: PointerEvent) => { if (isSplitterTarget(e.target)) splitDragging.value = true }
+const onSplitPointerMove = (e: PointerEvent) => { if (splitDragging.value && e.buttons === 0) endSplitDrag() }
 defineExpose({ resize })
-onMounted(()=>{init();
+onMounted(()=>{init();window.addEventListener('pointerdown',onSplitPointerDown,true);window.addEventListener('pointermove',onSplitPointerMove,true);window.addEventListener('pointerup',endSplitDrag,true);window.addEventListener('pointercancel',endSplitDrag,true);window.addEventListener('blur',endSplitDrag);
   const onFullscreenChange=()=>{isFullscreen.value=!!document.fullscreenElement}
   document.addEventListener('fullscreenchange',onFullscreenChange)
   onUnmounted(()=>document.removeEventListener('fullscreenchange',onFullscreenChange));if(!isPdfBook.value){footerTimer=window.setInterval(syncReadingProgress,60000);const getBattery=(navigator as any).getBattery;if(typeof getBattery==='function')void getBattery.call(navigator).then((value:any)=>{battery.value=value;syncReadingProgress()}).catch(()=>{})}containerRef.value?.focus();events.forEach(([e,h])=>window.addEventListener(e,h as any));window.addEventListener('keydown',handleKeydown);window.addEventListener('unhandledrejection',suppressError);window.addEventListener('blur',handleWindowBlur);window.addEventListener('focus',handleWindowFocus);document.addEventListener('visibilitychange',handleVisibilityChange);setupTabObserver();const c=containerRef.value;c&&(c.addEventListener('focusin',handleFocusIn),c.addEventListener('focusout',handleFocusOut));bindTouchPaging(c);bindTouchPaging(viewerContainerRef.value);dispatchReaderLifecycle('open',getBookUrl());syncReaderFocus(true)})
@@ -688,7 +694,7 @@ onBeforeUnmount(()=>{
   const closing = reader?.destroy()
   const closingTasks = Promise.allSettled([saving, closing, embedPdfReaderRef.value?.flushAnnotations?.()])
   readerSplashRef.value?.cleanup();clearActiveReader(view);closeMediaMenu()
-  events.forEach(([e,h])=>window.removeEventListener(e,h as any));window.removeEventListener('keydown',handleKeydown);window.removeEventListener('unhandledrejection',suppressError);window.removeEventListener('blur',handleWindowBlur);window.removeEventListener('focus',handleWindowFocus);document.removeEventListener('visibilitychange',handleVisibilityChange);(c as any)?.__observer?.disconnect();c&&(c.removeEventListener('focusin',handleFocusIn),c.removeEventListener('focusout',handleFocusOut));unbindTouchPaging()
+  events.forEach(([e,h])=>window.removeEventListener(e,h as any));window.removeEventListener('keydown',handleKeydown);window.removeEventListener('pointerdown',onSplitPointerDown,true);window.removeEventListener('pointermove',onSplitPointerMove,true);window.removeEventListener('pointerup',endSplitDrag,true);window.removeEventListener('pointercancel',endSplitDrag,true);window.removeEventListener('blur',endSplitDrag);window.removeEventListener('unhandledrejection',suppressError);window.removeEventListener('blur',handleWindowBlur);window.removeEventListener('focus',handleWindowFocus);document.removeEventListener('visibilitychange',handleVisibilityChange);(c as any)?.__observer?.disconnect();c&&(c.removeEventListener('focusin',handleFocusIn),c.removeEventListener('focusout',handleFocusOut));unbindTouchPaging()
   for (const result of await closingTasks) if (result.status === 'rejected') diagnosticLog('error', 'reader.close.failed', { error: result.reason })
   try{view?.cleanup?.()}catch{}
   await markManager.value?.destroy()
@@ -700,6 +706,8 @@ onBeforeUnmount(()=>{
 .reader-container{position:relative;width:100%;height:100%;outline:none;user-select:text;-webkit-user-select:text;isolation:isolate;display:flex;flex-direction:column;background:var(--b3-theme-background)}
 .reader-overlay{position:absolute;inset:0;z-index:999;background:transparent}
 .viewer-container{flex:1;min-width:0;min-height:0;position:relative;overflow:hidden;background:var(--b3-theme-background)}
+/* 拖拽分隔条期间整体让出指针事件，避免 iframe 把 mousemove/mouseup 吃掉 */
+.viewer-container.is-split-dragging{pointer-events:none}
 .reader-header,.reader-footer{position:absolute;left:0;right:0;z-index:2;display:flex;align-items:center;overflow:hidden;color:var(--b3-theme-on-background);font:12px/1 sans-serif;white-space:nowrap;text-overflow:ellipsis;pointer-events:none;opacity:.65}.reader-header{top:0;justify-content:flex-start}.reader-footer{bottom:0;justify-content:flex-start}
 .reader-progress{position:absolute;left:0;right:0;bottom:0;height:2px;z-index:1000;pointer-events:none;background:color-mix(in srgb,var(--b3-theme-primary) 14%,transparent);overflow:hidden;span{display:block;width:100%;height:100%;transform-origin:left center;background:var(--b3-theme-primary);transition:transform .18s ease-out}}
 .reader-loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--b3-theme-on-background);z-index:10;pointer-events:none}

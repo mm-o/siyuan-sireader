@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.3-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.4-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,12 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.4 (2026-12-13)
+
+### Fixed
+
+- **Dragging the split divider next to the reader**: the book body lives in an iframe, and mouse events inside it never bubble to the parent document, so the divider missed `mousemove`/`mouseup` while the pointer crossed the page — it felt stuck, and kept resizing after the button was released. The reader now yields pointer events for the duration of a divider drag, so releasing ends it immediately with no extra click. Not being able to shrink past a certain width is SiYuan's own layout minimum, not the plugin. (#70)
 
 ## v3.2.3 (2026-12-12)
 

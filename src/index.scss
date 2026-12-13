@@ -1,4 +1,4 @@
-﻿@use 'sass:math';
+@use 'sass:math';
 
 // ==================== Mixins ====================
 @mixin flex-center { display: flex; align-items: center; justify-content: center; }
@@ -356,4 +356,3 @@
 }
 .sr-empty { padding: 60px 20px; text-align: center; color: var(--b3-theme-on-surface-variant); opacity: .5; font-size: 14px; line-height: 1.8; }
 .sr-empty-small { padding: 12px; text-align: center; font-size: 12px; color: var(--b3-theme-on-surface-variant); }
-
