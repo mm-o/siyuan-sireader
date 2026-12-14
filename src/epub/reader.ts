@@ -424,19 +424,42 @@ export class FoliateReader {
   private repairIfStale(size: string) {
     if (this.repairing || size === this.repairedFor) return
     if (!this.contentStale(this.view.renderer as any)) return
+    // 拿不到当前位置就不要重开：重开只能落在第一页，比不修更糟
+    const location = this.view.lastLocation as any
+    const target = location?.cfi || (typeof location?.fraction === 'number' ? { fraction: location.fraction } : null)
+    if (!target) return
     this.repairedFor = size
-    void this.reopenAt((this.view.lastLocation as any)?.cfi)
+    void this.reopenAt(target)
   }
 
-  /** iframe 文档排版宽度明显超出容器宽度 = 还停在旧栏宽 */
+  /**
+   * 分栏排版下，每个 iframe 文档沿排版轴的一栏宽（横向书是宽，纵向书是高）
+   * 应当等于「容器尺寸 / 栏数」。不能用 documentElement.scrollWidth：多栏内容的
+   * 总宽本来就会超出容器，那样任何超过 1.25 页的章节都会被误判成陈旧，
+   * 每次调整窗口都会重开书（先闪第一页再跳回来）。
+   */
   private contentStale(renderer: any) {
-    const box = renderer?.clientWidth || 0
-    const frames = box ? Array.from(renderer?.shadowRoot?.querySelectorAll('iframe') || []) : []
-    return frames.some((f: any) => (f.contentDocument?.documentElement?.scrollWidth || 0) > box * 1.25)
+    if (!renderer || this.view.isFixedLayout) return false
+    // 连续滚动没有分栏：iframe 沿排版轴的长度就是全文长度，不能按栏宽判断
+    if (renderer.getAttribute?.('flow') === 'scrolled') return false
+    const axis = renderer.sideProp
+    const size = Number(renderer.size)
+    const columns = Math.max(1, Number(renderer.columnCount) || 1)
+    if ((axis !== 'width' && axis !== 'height') || !(size > 0)) return false
+    const expected = size / columns
+    const frames = Array.from(renderer.shadowRoot?.querySelectorAll('iframe') || [])
+    return frames.some((frame: any) => {
+      const doc = frame.contentDocument
+      // foliate 排版后才会在这个轴上写入栏宽；还没排版的文档不判陈旧
+      if (!doc?.documentElement?.style?.[axis]) return false
+      // 变大变小都可能停在旧栏宽，所以比绝对值；未陈旧时两者应当完全一致
+      const actual = doc.documentElement.getBoundingClientRect?.()[axis] || 0
+      return Math.abs(actual - expected) > expected * 0.1
+    })
   }
 
-  /** 视图重建只能靠重开书 */
-  private async reopenAt(cfi?: string) {
+  /** 视图重建只能靠重开书；位置交给 init，首屏直接落在原位而不是第一页 */
+  private async reopenAt(target: string | { fraction: number }) {
     if (this.repairing || this.destroyed || !this.source) return
     this.repairing = true
     try {
@@ -445,9 +468,13 @@ export class FoliateReader {
       if (this.destroyed) return
       recoverTransformErrors(this.view.book)
       this.applySettings()
-      await this.view.init?.({})
       if (this.destroyed) return
-      if (cfi) await this.view.goTo(cfi).catch(() => {})
+      try {
+        await this.view.init?.({ lastLocation: target })
+      } catch {
+        // 位置恢复失败时至少回到可读状态，别留一片空白
+        if (!this.destroyed) await this.view.init?.({}).catch(() => {})
+      }
     } finally {
       this.repairing = false
     }

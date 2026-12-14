@@ -52,6 +52,36 @@ test('resize delivery is deferred, coalesced, size-aware, and cancelled on disco
   deliver(entry(500)); run()
   expect(update).toHaveBeenCalledTimes(2)
 })
+test('stale layout detection compares per-column size, not total column width', () => {
+  const source = readFileSync('src/epub/reader.ts', 'utf8')
+  const ast = ts.createSourceFile('reader.ts', source, ts.ScriptTarget.Latest, true)
+  const reader = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'FoliateReader') as ts.ClassDeclaration
+  const method = reader.members.find(node => node.name?.getText(ast) === 'contentStale')!.getText(ast).replace(/^private\s+/, '')
+  const script = ts.transpileModule(`const lifecycle = { ${method} }`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const contentStale = new Function(`${script}; return lifecycle.contentStale`)()
+  const frame = (width: number, scrollWidth = width) => ({
+    contentDocument: { documentElement: { style: { width: `${width}px` }, scrollWidth, getBoundingClientRect: () => ({ width }) } },
+  })
+  const renderer = (size: number, columnCount: number, frames: any[], flow = 'paginated') => ({
+    getAttribute: () => flow, sideProp: 'width', size, columnCount, clientWidth: size,
+    shadowRoot: { querySelectorAll: () => frames },
+  })
+  const view = { isFixedLayout: false }
+  // 600px / 2 columns = 300px per column. A chapter spanning many columns must
+  // not look stale just because its total scrollWidth exceeds the container.
+  expect(contentStale.call({ view }, renderer(600, 2, [frame(300, 60000)]))).toBe(false)
+  // the container shrank but the document stayed at the old, wider column
+  expect(contentStale.call({ view }, renderer(400, 1, [frame(600)]))).toBe(true)
+  // the container grew but the document stayed at the old, narrower column
+  expect(contentStale.call({ view }, renderer(1000, 1, [frame(600)]))).toBe(true)
+  // scrolled flow has no columns, fixed layout manages its own size
+  expect(contentStale.call({ view }, renderer(600, 1, [frame(600)], 'scrolled'))).toBe(false)
+  expect(contentStale.call({ view: { isFixedLayout: true } }, renderer(600, 1, [frame(600)]))).toBe(false)
+  // a document that foliate has not laid out on this axis is not judged
+  const unrendered = { contentDocument: { documentElement: { style: {}, getBoundingClientRect: () => ({ width: 9999 }) } } }
+  expect(contentStale.call({ view }, renderer(600, 1, [unrendered]))).toBe(false)
+})
+
 test('paginator disconnects every observed target when destroyed', () => {
   const source = readFileSync('node_modules/foliate-js/paginator.js', 'utf8')
   expect(source).not.toContain('this.#observer.unobserve(this)')
