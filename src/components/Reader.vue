@@ -77,7 +77,7 @@
           <svg><use xlink:href="#iconMark"/></svg>
           <span class="mark-indicator" :style="{background:COLORS[quickMarkColor].bg}"></span>
         </button>
-        <button v-if="ttsEnabled" class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" :class="{active:ttsPlaying}" @click.stop="toggleTTS" :aria-label="ttsPlaying?(i18n.ttsPause||'暂停朗读'):(i18n.ttsPlay||'开始朗读')"><svg><use :xlink:href="ttsPlaying?'#iconPause':'#iconPlay'"/></svg></button>
+        <button v-if="ttsEnabled" class="toolbar-btn ariaLabel" data-tts-btn data-position="north" data-tooltip-encoding="none" :class="{active:ttsPlaying}" @click.stop="toggleTTS" :aria-label="ttsPlaying?(i18n.ttsPause||'暂停朗读'):(i18n.ttsPlay||'开始朗读')"><svg><use :xlink:href="ttsPlaying?'#iconPause':'#iconPlay'"/></svg></button>
         <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="toggleFullscreen" :aria-label="isFullscreen ? (i18n.exitFullscreen || '退出全屏') : (i18n.fullscreen || '全屏')"><svg><use :xlink:href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'"/></svg></button>
         <button v-if="isMobile()" class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="handleClose" aria-label="Close"><svg><use xlink:href="#iconClose"/></svg></button>
       </div>
@@ -275,6 +275,7 @@ const submitProgressJump=async()=>{
 }
 const toggleTTS = () => {
   if (!can.value('tts')) return showUpgrade(i18n.value.ttsReading || 'Read aloud')
+  window.dispatchEvent(new CustomEvent('tts:toggle-mini', { detail: { open: true } }))
   if (isEmbedPdfMode.value) {
     return ttsController.toggle(() => embedPdfReaderRef.value, currentSettings.value?.tts, undefined, getBookName())
   }
@@ -670,16 +671,13 @@ const events=[
 ]as const
 const suppressError=(e:PromiseRejectionEvent)=>/createTreeWalker|destroy/.test(e.reason?.message||'')&&e.preventDefault()
 const setupTabObserver=()=>{if(isMobile())return;let el=containerRef.value?.parentElement;while(el){if(el.hasAttribute('data-id')){const h=document.querySelector(`li[data-type="tab-header"][data-id="${el.getAttribute('data-id')}"]`);if(h){const obs=new MutationObserver(ms=>ms.forEach(m=>{if(m.type!=='attributes'||m.attributeName!=='class')return;const focused=(m.target as HTMLElement).classList.contains('item--focus');focused&&setActiveReader(currentView.value,reader,getSettings(),getBookUrl());focused&&window.dispatchEvent(new CustomEvent('sireader:tab-switched'));syncReaderFocus(focused&&hasReaderFocus())}));obs.observe(h,{attributes:true,attributeFilter:['class']});(containerRef.value as any).__observer=obs;break}}el=el.parentElement}}
-const resize=()=>{
-  reader?.resize?.()
-}
 /** 拖拽思源分隔条时让阅读器整体让出指针事件：iframe 会吞掉 mousemove/mouseup，导致拖不动或松手后仍在拖。 */
 const splitDragging = ref(false)
 const isSplitterTarget = (t: EventTarget | null) => t instanceof HTMLElement && (!!t.closest('[class*="resize"]') || /resize/.test(getComputedStyle(t).cursor))
 const endSplitDrag = () => { splitDragging.value = false }
 const onSplitPointerDown = (e: PointerEvent) => { if (isSplitterTarget(e.target)) splitDragging.value = true }
 const onSplitPointerMove = (e: PointerEvent) => { if (splitDragging.value && e.buttons === 0) endSplitDrag() }
-defineExpose({ resize })
+defineExpose({ resize: () => reader?.resize?.() })
 onMounted(()=>{init();window.addEventListener('pointerdown',onSplitPointerDown,true);window.addEventListener('pointermove',onSplitPointerMove,true);window.addEventListener('pointerup',endSplitDrag,true);window.addEventListener('pointercancel',endSplitDrag,true);window.addEventListener('blur',endSplitDrag);
   const onFullscreenChange=()=>{isFullscreen.value=!!document.fullscreenElement}
   document.addEventListener('fullscreenchange',onFullscreenChange)

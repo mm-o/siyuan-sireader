@@ -19,6 +19,19 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 
 ## 📝 Latest Updates
 
+## v3.2.5 (2026-12-14)
+
+### Fixed
+
+- **Reader no longer fits the pane after "split and move"**: SiYuan's "split right/down" creates a new tab (fine), while "split and move" re-parents the existing tab into the new pane. The iframes inside it are reloaded by the browser and re-laid out at the old column width, and no further size notification arrives — text stayed laid out at the old width, the right side was clipped, and fonts looked unapplied. The reader now watches the container size the same way foliate does, updates its layout config on every size change, and — when the iframes are still stuck at the old column width after a section loads — reopens the book at the current position to rebuild the views (once per size, so it never flickers). (#70)
+- **Two-page mode is no longer forced into a single page**: a fixed threshold used to override the "double page" setting just to avoid clipping. Column count now follows both the setting and the actually available width — two columns whenever they fit, single page only when the pane is too narrow — and each column matches the CSS column width, so text is never clipped.
+- **Dragging the split divider adapts live**: no more waiting for the mouse release, and iframe layout is never read mid-drag, so there is no stutter or white flash.
+- **Read-aloud entry** is back in the status bar (same pattern as the reading-stats icon) so TTS can start from any tab; the in-reader toolbar button stays, and the mini player docks to whichever button triggered it.
+
+### Improved
+
+- Reflow is handed back to foliate's native path: only `max-inline-size` / `max-column-count` and friends are updated, `render()` / `goTo()` are never called manually, matching the native feel.
+
 ## v3.2.4 (2026-12-13)
 
 ### Fixed

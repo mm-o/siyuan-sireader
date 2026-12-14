@@ -205,7 +205,7 @@ const currentFallbackVoice = computed(() => {
 })
 
 const position = () => nextTick(() => {
-  const btn = document.querySelector('#tts-btn') as HTMLElement | null
+  const btn = document.querySelector('[data-tts-btn], #tts-btn') as HTMLElement | null
   if (!btn || !popupRef.value) return
   const rect = btn.getBoundingClientRect()
   popupRef.value.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`
@@ -242,7 +242,7 @@ const toggle = (event?: Event) => {
 
 const clickOut = (e: MouseEvent) => {
   const target = e.target as HTMLElement | null
-  if (!target?.closest('#tts-btn,.tts-mini')) {
+  if (!target?.closest('[data-tts-btn], #tts-btn, .tts-mini')) {
     visible.value = false
     expanded.value = false
   }

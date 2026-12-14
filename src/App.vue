@@ -29,7 +29,6 @@ import Stats from '@/components/Stats.vue'
 import TTSMini from '@/tts/TTSMini.vue'
 import FlashcardDialog from '@/flashcard/FlashcardDialog.vue'
 import Weread from '@/weread/Weread.vue'
-import { getTTSController } from '@/tts/TTSPlayer'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { getOrAddAssetBook, openOnlineReaderTab, openOrActivateBook, openReaderTab } from '@/bookshelf/bookOpen'
 import { requestLinkJump } from '@/utils/jump'
@@ -444,28 +443,17 @@ registerCleanup(registerRecentBooksWidget({
 provide('stats', statsInstance)
 provide('plugin', plugin)
 
-const ttsController = getTTSController()
-const ttsBar = document.createElement('div')
-ttsBar.className = 'toolbar__item ariaLabel'
-ttsBar.dataset.position = 'north'
-ttsBar.dataset.tooltipEncoding = 'none'
-ttsBar.id = 'tts-btn'
-ttsBar.innerHTML = '<svg class="toolbar__icon"><use xlink:href="#lucide-volume-2"></use></svg>'
-ttsBar.setAttribute('aria-label', plugin.i18n?.ttsPlay || 'Start reading')
-ttsBar.style.cssText = 'cursor:pointer;display:none'
-const toggleTts = () => window.dispatchEvent(new CustomEvent('tts:toggle-mini', { detail: { open: true } }))
-ttsBar.addEventListener('click', toggleTts)
+// 状态栏朗读入口：与阅读统计图标同一套写法
+const ttsBar = Object.assign(document.createElement('div'), {
+  id: 'tts-btn',
+  className: 'toolbar__item ariaLabel',
+  innerHTML: '<svg class="toolbar__icon"><use xlink:href="#lucide-volume-2"></use></svg>',
+  onclick: () => window.dispatchEvent(new CustomEvent('tts:toggle-mini', { detail: { open: true } })),
+})
+Object.assign(ttsBar.dataset, { position: 'north', tooltipEncoding: 'none' })
+ttsBar.style.cursor = 'pointer'
+ttsBar.setAttribute('aria-label', plugin.i18n?.ttsPlay || '开始朗读')
 plugin.addStatusBar({ element: ttsBar, position: 'right' })
-const syncTtsBar = () => {
-  const active = !!(window as any).__sireader_active_reader
-  const playing = ttsController.isActive.value && !ttsController.paused.value
-  ttsBar.style.display = active ? 'flex' : 'none'
-  ttsBar.classList.toggle('toolbar__item--active', playing)
-  ttsBar.setAttribute('aria-label', ttsController.isActive.value ? (ttsController.paused.value ? (plugin.i18n?.ttsResume || 'Resume reading') : (plugin.i18n?.ttsReading || 'Reading aloud')) : (plugin.i18n?.ttsPlay || 'Start reading'))
-}
-watch([ttsController.isActive, ttsController.paused], syncTtsBar, { immediate: true })
-window.addEventListener('sireader:reader-state', syncTtsBar)
-registerCleanup(() => { ttsBar.removeEventListener('click', toggleTts); window.removeEventListener('sireader:reader-state', syncTtsBar) })
 
 const handleOpenWeread = openWereadTab
 const handleOpenOnlineReader = async (e: CustomEvent) => {

@@ -183,6 +183,9 @@ function getLayoutMetrics(settings: ReaderSettings) {
   }
 }
 
+/** 单栏可读性下限：容器放不下两栏这个宽度时，双页自动退回单栏 */
+const MIN_COLUMN_WIDTH = 340
+
 function configureView(view: FoliateView, settings: ReaderSettings) {
   const renderer = view.renderer
   if (!renderer) return
@@ -192,11 +195,18 @@ function configureView(view: FoliateView, settings: ReaderSettings) {
     return
   }
   const pageTurnStyle = pageAnimation === 'slide' || pageAnimation === 'curl' ? pageAnimation : 'push'
-  const { scroll, columns, gap, margins, fillWidth } = getLayoutMetrics(settings)
+  const { scroll, columns: wantedColumns, gap, margins, fillWidth } = getLayoutMetrics(settings)
   setAttr(view, 'flow', scroll ? 'scrolled' : 'paginated')
   setAttr(renderer, 'flow', scroll ? 'scrolled' : 'paginated')
-  // 默认交给 foliate 的 720px 行宽上限（窄容器会自动退成单页）；只有开启「铺满宽度」才覆盖成容器宽
-  setAttr(renderer, 'max-inline-size', `${Math.max(0, view.clientWidth - margins.left - margins.right)}px`, fillWidth)
+  // 栏数按设置走，但保留可读性下限：放不下两栏时自动退单栏（和 foliate 原生自适应一致）。
+  // max-inline-size 始终等于真正的单栏宽 → CSS 的 column-width 与栏数一致，不会溢出裁切。
+  const content = Math.max(1, view.clientWidth - margins.left - margins.right)
+  const gapPx = Math.round(view.clientWidth * gap / 100)
+  const columns = Math.max(1, Math.min(wantedColumns, Math.floor((content + gapPx) / (MIN_COLUMN_WIDTH + gapPx))))
+  const perColumn = Math.floor((content - gapPx * (columns - 1)) / columns)
+  // 单栏且未开「铺满宽度」时保留 foliate 的 720px 行宽上限
+  const inlineSize = fillWidth || columns > 1 ? Math.max(1, perColumn) : Math.max(1, Math.min(720, perColumn))
+  setAttr(renderer, 'max-inline-size', `${inlineSize}px`)
   setAttr(renderer, 'max-column-count', String(columns))
   const animated = !scroll && pageAnimation !== 'none'
   setAttr(renderer, 'animated', '', animated)
@@ -334,7 +344,13 @@ export class FoliateReader {
   private footnoteAnchor: HTMLElement | null = null
   private footnoteHref = ''
   private destroyed = false
-  private layoutActivity = { hostResizes: 0, relocations: 0 }
+  private layoutActivity = { relocations: 0 }
+  private hostSize = ''
+  private repairedFor = ''
+  private source: any = null
+  private repairing = false
+  private hostObserver?: ResizeObserver
+  private settle = 0
   private onSettingsChanged = (event: Event) => this.updateSettings((event as CustomEvent).detail)
   private closeFootnote = () => document.querySelectorAll<HTMLElement>('[data-footnote-tooltip]').forEach(el => Object.assign(el.style, { display: 'none', opacity: '0', transform: 'translateY(-8px)' }))
   private closeFloaters = () => { this.closeFootnote(); this.emit('content-interaction') }
@@ -353,6 +369,11 @@ export class FoliateReader {
     this.searchManager = new EPUBSearch(this.view)
     this.setupEventListeners()
     this.listenToSettingsChanges()
+    // 和 foliate 一样用 ResizeObserver 跟手：尺寸一变就更新配置，重排仍由 foliate 自己做
+    if (typeof ResizeObserver !== 'undefined') {
+      this.hostObserver = new ResizeObserver(() => this.resize())
+      this.hostObserver.observe(this.container)
+    }
   }
 
   async open(file: File | string | any | (() => Promise<File | string | any>), format?: string) {
@@ -361,28 +382,75 @@ export class FoliateReader {
       const input = typeof file === 'function' ? await file() : file
       const source = (isTxtSource(input) || (format === 'txt' && !isKnownEbookSource(input))) ? await createTxtBook(input) : input
       if (this.destroyed) return
+      this.source = source
       await this.view.open(source)
       if (this.destroyed) return this.view.close?.()
       recoverTransformErrors(this.view.book)
       this.applySettings()
       await this.view.init?.({})
       if (this.destroyed) return this.view.close?.()
+      this.hostSize = this.sizeKey()
       if (this.marks) await this.marks.init()
       diagnosticLog('debug', 'epub.opened', { title: readText(this.view.book?.metadata?.title) })
       this.emit('loaded', { book: this.view.book })
     })
   }
 
+  /** 主题/滤镜只在设置变化或打开时应用 */
   private applySettings() {
     if (this.destroyed) return
     configureView(this.view, this.settings)
     applyCustomCSS(this.view, this.settings)
   }
 
+  private sizeKey() {
+    const width = Math.round(this.container.clientWidth)
+    return width ? `${width}x${Math.round(this.container.clientHeight)}` : ''
+  }
+
+  /** 尺寸一变就跟手更新配置；重排交给 foliate 原生 render（属性变化即触发） */
   resize = () => {
-    if (this.destroyed || !this.container.isConnected) return
-    this.layoutActivity.hostResizes++
+    if (this.destroyed) return
+    const size = this.sizeKey()
+    if (!size || size === this.hostSize) return
+    this.hostSize = size
     configureView(this.view, this.settings)
+    // 陈旧判定要读 iframe 布局，等停手再做（拖动中逐帧读会卡）
+    clearTimeout(this.settle)
+    this.settle = window.setTimeout(() => this.repairIfStale(size), 150)
+  }
+
+  /** 同一个尺寸只重开一次：避免"重开后仍判陈旧"导致的无限重建（闪烁） */
+  private repairIfStale(size: string) {
+    if (this.repairing || size === this.repairedFor) return
+    if (!this.contentStale(this.view.renderer as any)) return
+    this.repairedFor = size
+    void this.reopenAt((this.view.lastLocation as any)?.cfi)
+  }
+
+  /** iframe 文档排版宽度明显超出容器宽度 = 还停在旧栏宽 */
+  private contentStale(renderer: any) {
+    const box = renderer?.clientWidth || 0
+    const frames = box ? Array.from(renderer?.shadowRoot?.querySelectorAll('iframe') || []) : []
+    return frames.some((f: any) => (f.contentDocument?.documentElement?.scrollWidth || 0) > box * 1.25)
+  }
+
+  /** 视图重建只能靠重开书 */
+  private async reopenAt(cfi?: string) {
+    if (this.repairing || this.destroyed || !this.source) return
+    this.repairing = true
+    try {
+      this.view.close?.()
+      await this.view.open(this.source)
+      if (this.destroyed) return
+      recoverTransformErrors(this.view.book)
+      this.applySettings()
+      await this.view.init?.({})
+      if (this.destroyed) return
+      if (cfi) await this.view.goTo(cfi).catch(() => {})
+    } finally {
+      this.repairing = false
+    }
   }
 
   private handleLoad(detail: any) { normalizeFootnoteTypes(detail?.doc); this.bindContentMedia(detail?.doc, detail?.index); this.emit('load', detail) }
@@ -619,6 +687,9 @@ export class FoliateReader {
   async destroy() {
     if (this.destroyed) return
     this.destroyed = true
+    this.hostObserver?.disconnect()
+    this.hostObserver = undefined
+    clearTimeout(this.settle)
     window.removeEventListener('sireaderSettingsUpdated', this.onSettingsChanged)
     this.themeObserver?.disconnect()
     this.eventListeners.clear()
