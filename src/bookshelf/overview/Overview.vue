@@ -14,11 +14,10 @@
         <button
           type="button"
           :class="{ on: sourceFilter === 'weread' }"
-          :disabled="!wereadBooks.length"
-          :title="wereadBooks.length ? t('wereadConnected', '微信读书云端书架') : t('wereadDisconnected', '未连接微信读书')"
+          :title="wereadBooks.length ? t('wereadConnected', '微信读书云端书架') : t('wereadDisconnected', '连接微信读书')"
           @click="sourceFilter = 'weread'"
         >
-          {{ t('weread', '微信读书') }}<em>{{ wereadBooks.length }}</em>
+          {{ t('weread', '微信读书') }}<em v-if="wereadBooks.length">{{ wereadBooks.length }}</em>
         </button>
       </div>
 
@@ -26,7 +25,11 @@
 
       <div class="ov-search">
         <svg><use href="#iconSearch" xlink:href="#iconSearch" /></svg>
-        <input v-model="keyword" :placeholder="t('searchPlaceholder', '搜索书名 / 作者 / 标签')" />
+        <input
+          v-model="keyword"
+          :placeholder="sourceFilter === 'weread' ? t('wereadSearchPlaceholder', '筛选当前列表 / 回车搜微信书城') : t('searchPlaceholder', '搜索书名 / 作者 / 标签')"
+          @keyup.enter="sourceFilter === 'weread' && runWereadSearch()"
+        />
         <button v-if="keyword" class="ov-clear" type="button" @click="keyword = ''">
           <svg><use href="#iconClose" xlink:href="#iconClose" /></svg>
         </button>
@@ -35,16 +38,26 @@
       <button class="ov-iconbtn ariaLabel" type="button" data-position="south" data-tooltip-encoding="none" :aria-label="t('refresh', '刷新')" @click="reload">
         <svg><use href="#lucide-refresh-cw" xlink:href="#lucide-refresh-cw" /></svg>
       </button>
-      <button class="ov-batch-btn" :class="{ on: irDueCount > 0 }" type="button" :title="t('irTitle', '渐进阅读')" @click="sheet = 'ir'">
-        <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irRoam', '漫游') }}
-        <span v-if="irDueCount" class="ov-dot">{{ irDueCount }}</span>
-      </button>
-      <button class="ov-batch-btn" :class="{ on: batchOn }" type="button" @click="toggleBatch">
-        <svg><use href="#iconCheck" xlink:href="#iconCheck" /></svg>{{ t('batch', '批量') }}
-      </button>
-      <button class="ov-import" type="button" @click="panelOpen = true">
-        <svg><use href="#iconDownload" xlink:href="#iconDownload" /></svg>{{ t('import', '导入') }}
-      </button>
+      <template v-if="sourceFilter === 'local'">
+        <button class="ov-batch-btn" :class="{ on: irDueCount > 0 }" type="button" :title="t('irTitle', '渐进阅读')" @click="sheet = 'ir'">
+          <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irRoam', '漫游') }}
+          <span v-if="irDueCount" class="ov-dot">{{ irDueCount }}</span>
+        </button>
+        <button class="ov-batch-btn" :class="{ on: batchOn }" type="button" @click="toggleBatch">
+          <svg><use href="#iconCheck" xlink:href="#iconCheck" /></svg>{{ t('batch', '批量') }}
+        </button>
+        <button class="ov-import" type="button" @click="panelOpen = true">
+          <svg><use href="#iconDownload" xlink:href="#iconDownload" /></svg>{{ t('import', '导入') }}
+        </button>
+      </template>
+      <template v-else>
+        <button class="ov-batch-btn" :class="{ on: !wereadConnected }" type="button" @click="openWereadKeySheet">
+          <svg><use href="#iconSettings" xlink:href="#iconSettings" /></svg>{{ wereadConnected ? 'API Key' : '连接微信读书' }}
+        </button>
+        <button class="ov-import" type="button" :disabled="wereadSyncing || !wereadBooks.length" @click="syncWereadShelf">
+          <svg><use href="#iconDownload" xlink:href="#iconDownload" /></svg>{{ wereadSyncText || '同步到思源' }}
+        </button>
+      </template>
     </header>
 
     <StatPanel
@@ -63,7 +76,7 @@
     />
 
     <div class="ov-toolbar">
-      <div class="ov-seg">
+      <div v-if="sourceFilter === 'local'" class="ov-seg">
         <button
           v-for="opt in statusOptions"
           :key="opt.value"
@@ -71,6 +84,15 @@
           :class="{ on: statusFilter === opt.value }"
           @click="statusFilter = opt.value"
         >{{ opt.label }}<em>{{ opt.count }}</em></button>
+      </div>
+      <div v-else class="ov-seg">
+        <button
+          v-for="opt in wereadTabOptions"
+          :key="opt.value"
+          type="button"
+          :class="{ on: wereadTab === opt.value }"
+          @click="wereadTab = opt.value"
+        >{{ opt.label }}<em v-if="opt.count">{{ opt.count }}</em></button>
       </div>
 
       <div class="ov-sorts">
@@ -132,7 +154,7 @@
       <button type="button" class="ov-bulk-btn" @click="toggleBatch">{{ t('exitBatch', '退出') }}</button>
     </div>
 
-    <div class="ov-groups">
+    <div v-if="sourceFilter === 'local'" class="ov-groups">
       <span class="ov-groups-label">{{ t('groups', '分组') }}</span>
       <button type="button" class="ov-gchip" :class="{ on: !activeGroup }" @click="activeGroup = ''">
         {{ t('all', '全部') }}<em>{{ allBooks.length }}</em>
@@ -153,6 +175,23 @@
       <span class="ov-sp" />
       <button type="button" class="ov-gadd" @click="openCreateGroup">
         <svg><use href="#iconAdd" xlink:href="#iconAdd" /></svg>{{ t('newGroup', '新建分组') }}
+      </button>
+    </div>
+    <div v-else-if="wereadTab === 'shelf' && wereadArchives.length" class="ov-groups">
+      <span class="ov-groups-label">{{ t('groups', '分组') }}</span>
+      <button type="button" class="ov-gchip" :class="{ on: !wereadArchive }" @click="wereadArchive = ''">
+        {{ t('all', '全部') }}<em>{{ wereadBooks.length }}</em>
+      </button>
+      <button
+        v-for="a in wereadArchives"
+        :key="a.id"
+        type="button"
+        class="ov-gchip"
+        :class="{ on: wereadArchive === a.id }"
+        @click="wereadArchive = a.id"
+      >
+        <svg><use href="#iconFolder" xlink:href="#iconFolder" /></svg>
+        {{ a.name }}<em>{{ a.count }}</em>
       </button>
     </div>
 
@@ -190,8 +229,16 @@
         <component :is="View" v-else v-bind="listProps" @book-click="onBookOpen" @book-menu="showMenu" />
       </template>
       <div v-else class="ov-empty">
-        <p>{{ keyword ? t('emptySearch', '没有找到匹配的书') : t('emptyGroup', '这一组还没有书') }}</p>
-        <button v-if="!keyword" class="ov-primary" type="button" @click="panelOpen = true">{{ t('importFirst', '导入第一本书') }}</button>
+        <template v-if="sourceFilter === 'weread'">
+          <p v-if="!wereadConnected">连接微信读书 Agent API 后，可在此直接同步书架、笔记与在线阅读</p>
+          <p v-else-if="wereadTab === 'search'">{{ wereadSearching ? '正在搜索微信读书书城…' : '在顶部搜索框输入书名或作者，按回车搜索微信读书书城' }}</p>
+          <p v-else>{{ keyword ? t('emptySearch', '没有找到匹配的书') : '暂无微信读书数据' }}</p>
+          <button v-if="!wereadConnected" class="ov-primary" type="button" @click="openWereadKeySheet">配置 API Key</button>
+        </template>
+        <template v-else>
+          <p>{{ keyword ? t('emptySearch', '没有找到匹配的书') : t('emptyGroup', '这一组还没有书') }}</p>
+          <button v-if="!keyword" class="ov-primary" type="button" @click="panelOpen = true">{{ t('importFirst', '导入第一本书') }}</button>
+        </template>
       </div>
     </div>
 
@@ -280,7 +327,9 @@
       </template>
     </SheetModal>
 
-    <SheetModal v-if="sheet === 'detail' && detailBook" :title="t('detailTitle', '书籍详情')" size="sm" :i18n="props.i18n" @close="sheet = null">
+    <SheetModal v-if="sheet === 'detail' && detailBook" :title="t('detailTitle', '书籍详情')" :size="detailBook.url.startsWith('weread://') ? 'lg' : 'sm'" :i18n="props.i18n" @close="sheet = null">
+      <WereadDetail v-if="detailBook.url.startsWith('weread://')" :book="detailBook" @pick="detailBook = $event" @close="sheet = null" />
+      <template v-else>
       <div class="ov-detail">
         <div class="ov-detail-cover" :style="{ background: coverGradient(detailBook) }">
           <img v-if="getBookCoverUrl(detailBook)" :src="getBookCoverUrl(detailBook)" :alt="detailBook.title" />
@@ -308,13 +357,36 @@
         <span class="ov-lb">{{ t('tags', '标签') }}</span>
         <div class="ov-chips"><span v-for="tg in detailBook.tags" :key="tg" class="ov-tagbtn">#{{ tg }}</span></div>
       </div>
-      <template #footer>
+      </template>
+      <template v-if="!detailBook.url.startsWith('weread://')" #footer>
         <button class="b3-button b3-button--outline" type="button" @click="sheet = null">{{ t('close', '关闭') }}</button>
-        <button v-if="!detailBook.url.startsWith('weread://')" class="b3-button b3-button--outline" type="button" @click="toggleBookIR(detailBook)">
+        <button class="b3-button b3-button--outline" type="button" @click="toggleBookIR(detailBook)">
           {{ detailBook.ir?.enabled ? t('irRemove', '移出渐进') : t('irAdd', '加入渐进') }}
         </button>
         <span class="ov-sp" />
         <button class="b3-button b3-button--text" type="button" @click="openBook(detailBook)">{{ t('openRead', '打开阅读') }}</button>
+      </template>
+    </SheetModal>
+
+    <SheetModal v-if="sheet === 'weread-key'" title="微信读书 Agent API" size="sm" :i18n="props.i18n" @close="sheet = null">
+      <div class="ov-frow">
+        <span class="ov-lb">API Key</span>
+        <div class="ov-key-box">
+          <input v-model.trim="wereadKeyInput" :type="wereadKeyVisible ? 'text' : 'password'" autocomplete="off" class="b3-text-field ov-input" placeholder="wrk- 开头的微信读书 API Key" @keyup.enter="saveWereadKey" />
+          <button class="ov-iconbtn ariaLabel" type="button" data-position="north" data-tooltip-encoding="none" :aria-label="wereadKeyVisible ? '隐藏 API Key' : '显示 API Key'" @click="wereadKeyVisible = !wereadKeyVisible">
+            <svg><use :href="wereadKeyVisible ? '#iconEyeoff' : '#iconEye'" :xlink:href="wereadKeyVisible ? '#iconEyeoff' : '#iconEye'" /></svg>
+          </button>
+          <button v-if="wereadKeyInput" class="ov-iconbtn ariaLabel" type="button" data-position="north" data-tooltip-encoding="none" aria-label="复制 API Key" @click="copyWereadKey">
+            <svg><use href="#iconCopy" xlink:href="#iconCopy" /></svg>
+          </button>
+        </div>
+      </div>
+      <p class="ov-muted" style="margin:6px 0 0">前往微信读书官方 Skill 页面扫码生成 Key，保存后即可同步云端书架、笔记与阅读统计。</p>
+      <template #footer>
+        <button class="b3-button b3-button--outline" type="button" @click="openWereadKeyHelp">获取 API Key</button>
+        <span class="ov-sp" />
+        <button class="b3-button b3-button--outline" type="button" @click="sheet = null">{{ t('cancel', '取消') }}</button>
+        <button class="b3-button b3-button--text" type="button" :disabled="wereadTesting" @click="saveWereadKey">{{ wereadTesting ? '测试中…' : '测试并保存' }}</button>
       </template>
     </SheetModal>
 
@@ -481,14 +553,16 @@ import {
 } from '@/bookshelf/bookshelf'
 import { computeReadingSummary, formatBookProgress, getBookCoverUrl, hueOf, matchBookQuery, pad } from '@/bookshelf/shared'
 import { countIRDue, countIRToday, createDefaultIRState, getIRQueue, normalizeIRState, pickNextIRBook, startIRSession, type IRMode } from '@/core/incrementalReading'
-import { fetchWereadOverview } from '@/weread/agent'
+import { addWereadBookToLocal, fetchWereadOverview, getWereadApiKey, getWereadReadUrl, openWereadBook, saveWereadApiKey, searchWereadBooks, wereadBookIdOf } from '@/weread/agent'
+import { syncWereadBook, syncWereadBooks } from '@/weread/sync'
+import WereadDetail from './WereadDetail.vue'
 import View from '@/bookshelf/View.vue'
 import ShelfWall, { type ShelfMaterial } from './ShelfWall.vue'
 import StatPanel, { type StatsPayload } from './StatPanel.vue'
 import SheetModal from './SheetModal.vue'
 import ImportPanel from './ImportPanel.vue'
 
-const props = defineProps<{ i18n?: any }>()
+const props = defineProps<{ i18n?: any; initialSource?: 'local' | 'weread' }>()
 const emit = defineEmits<{ read: [book: Book]; 'open-notes': [] }>()
 
 /** 复用项目 i18n：缺失时回退中文 */
@@ -502,6 +576,19 @@ type SortKey = 'read' | 'added' | 'time' | 'rating' | 'name'
 
 const books = ref<Book[]>([])
 const wereadBooks = ref<Book[]>([])
+const wereadNotebooks = ref<Book[]>([])
+const wereadRecommends = ref<Book[]>([])
+const wereadSearchBooks = ref<Book[]>([])
+const wereadArchives = ref<Array<{ id: string; name: string; count: number }>>([])
+const wereadArchive = ref('')
+const wereadTab = ref<'shelf' | 'notes' | 'recommend' | 'search'>('shelf')
+const wereadConnected = ref(false)
+const wereadKeyInput = ref('')
+const wereadKeyVisible = ref(false)
+const wereadTesting = ref(false)
+const wereadSearching = ref(false)
+const wereadSyncing = ref(false)
+const wereadSyncText = ref('')
 const wereadMeta = ref({
   shelf: 0, albums: 0, archive: 0, notes: 0,
   readTime: 0, readDays: 0, monthTime: 0, weekTime: 0,
@@ -510,6 +597,12 @@ const wereadMeta = ref({
   longest: [] as Array<{ name: string; seconds: number }>,
 })
 const sourceFilter = ref<'local' | 'weread'>('local')
+const wereadTabOptions = computed(() => [
+  { value: 'shelf' as const, label: '书架', count: wereadBooks.value.length },
+  { value: 'notes' as const, label: '笔记', count: wereadNotebooks.value.length },
+  { value: 'recommend' as const, label: '推荐', count: wereadRecommends.value.length },
+  { value: 'search' as const, label: '书城', count: wereadSearchBooks.value.length },
+])
 const groups = ref<GroupConfig[]>([])
 const groupCounts = ref<Record<string, number>>({})
 const activeGroup = ref('')
@@ -523,7 +616,7 @@ const reverse = ref(false)
 const viewMode = ref<ViewMode>('shelf')
 const shelfMaterial = ref<ShelfMaterial>('none')
 const setShelfMaterial = (m: ShelfMaterial) => { shelfMaterial.value = m }
-const sheet = ref<null | 'filter' | 'detail' | 'edit' | 'ir'>(null)
+const sheet = ref<null | 'filter' | 'detail' | 'edit' | 'ir' | 'weread-key'>(null)
 const irMode = ref<IRMode>('roam')
 const panelOpen = ref(false)
 const detailBook = ref<Book | null>(null)
@@ -541,7 +634,7 @@ const groupDialog = ref<null | { mode: 'create' | 'rename'; id: string; name: st
 
 /** 界面状态存到插件设置（与侧栏书架同一套存储，随思源数据同步）；搜索词、批量模式、统计抽屉等临时状态不落盘 */
 const UI_KEY = 'overview_ui'
-const uiRefs = { viewMode, sortBy, reverse, statusFilter, formatFilter, rating, sourceFilter, activeGroup, shelfMaterial, irMode }
+const uiRefs = { viewMode, sortBy, reverse, statusFilter, formatFilter, rating, sourceFilter, activeGroup, wereadTab, wereadArchive, shelfMaterial, irMode }
 let uiTimer = 0
 const loadUi = async () => {
   const state: any = await bookshelfManager.getSetting(UI_KEY, null)
@@ -549,6 +642,7 @@ const loadUi = async () => {
   for (const [key, stateRef] of Object.entries(uiRefs)) {
     if (state[key] !== undefined) (stateRef as any).value = state[key]
   }
+  if (wereadTab.value === 'search') wereadTab.value = 'shelf'
 }
 const saveUi = () => {
   window.clearTimeout(uiTimer)
@@ -556,7 +650,7 @@ const saveUi = () => {
     void bookshelfManager.saveSetting(UI_KEY, Object.fromEntries(Object.entries(uiRefs).map(([key, stateRef]) => [key, (stateRef as any).value])))
   }, 300)
 }
-watch([viewMode, sortBy, reverse, statusFilter, formatFilter, rating, sourceFilter, activeGroup, shelfMaterial, irMode], saveUi, { deep: true })
+watch(Object.values(uiRefs), saveUi, { deep: true })
 
 const stats = ref<StatsPayload>({ total: 0, byStatus: { unread: 0, reading: 0, finished: 0 }, byFormat: {}, byRating: {} })
 const daily = ref<Record<string, { total: number; books: Array<{ url: string; duration: number }> }>>({})
@@ -586,13 +680,91 @@ const loadWeread = async (force = false) => {
   if (wereadLoaded && !force) return
   try {
     const res = await fetchWereadOverview()
+    wereadConnected.value = !!res
     if (!res) return
     wereadLoaded = true
     wereadBooks.value = res.books as Book[]
+    wereadNotebooks.value = res.notebooks as Book[]
+    wereadRecommends.value = res.recommends as Book[]
+    wereadArchives.value = res.archives
+    if (wereadArchive.value && !res.archives.some(a => a.id === wereadArchive.value)) wereadArchive.value = ''
     wereadMeta.value = res.meta
   } catch (e) {
     console.warn('[overview] weread unavailable', e)
   }
+}
+
+const openWereadKeySheet = async () => {
+  wereadKeyInput.value = await getWereadApiKey()
+  wereadKeyVisible.value = false
+  sheet.value = 'weread-key'
+}
+const copyWereadKey = async () => {
+  if (!wereadKeyInput.value) return
+  try { await navigator.clipboard.writeText(wereadKeyInput.value); showMessage('API Key 已复制', 1400, 'info') }
+  catch { showMessage('复制失败', 1800, 'error') }
+}
+const openWereadKeyHelp = () => {
+  window.dispatchEvent(new CustomEvent('sireader:open-online-reader', { detail: { title: '微信读书 API Key', url: 'https://weread.qq.com/r/weread-skills' } }))
+}
+const saveWereadKey = async () => {
+  wereadTesting.value = true
+  try {
+    await saveWereadApiKey(wereadKeyInput.value)
+    wereadConnected.value = true
+    sheet.value = null
+    showMessage('测试通过，微信读书已连接', 2000, 'info')
+    await loadWeread(true)
+  } catch (e: any) {
+    showMessage(e?.message || '连接失败', 3000, 'error')
+  } finally {
+    wereadTesting.value = false
+  }
+}
+const runWereadSearch = async () => {
+  if (!keyword.value.trim()) return
+  wereadTab.value = 'search'
+  wereadSearching.value = true
+  try {
+    wereadSearchBooks.value = await searchWereadBooks(keyword.value) as Book[]
+  } catch (e: any) {
+    showMessage(e?.message || '搜索失败', 2500, 'error')
+  } finally {
+    wereadSearching.value = false
+  }
+}
+const syncWereadShelf = async () => {
+  const key = await getWereadApiKey()
+  if (!key) return openWereadKeySheet()
+  const targets = sorted.value.length ? sorted.value : wereadBooks.value
+  if (!targets.length) return showMessage('当前没有可同步的微信书籍', 2000, 'info')
+  wereadSyncing.value = true
+  try {
+    const res = await syncWereadBooks(targets, key, { ...((window as any).__sireader_settings || {}) }, undefined, (done, total) => {
+      wereadSyncText.value = done < total ? `同步 ${done + 1}/${total}` : ''
+    })
+    const failed = res.filter(x => !x.ok).length
+    const skipped = res.filter(x => x.ok && x.skipped).length
+    const updated = res.length - failed - skipped
+    showMessage(failed ? `同步完成：更新 ${updated}，跳过 ${skipped}，失败 ${failed}` : `同步完成：更新 ${updated} 本${skipped ? `，跳过未变更 ${skipped} 本` : ''}`, 3000, failed ? 'error' : 'info')
+  } finally {
+    wereadSyncText.value = ''
+    wereadSyncing.value = false
+  }
+}
+const addWereadToLocal = async (book: Book) => {
+  try {
+    await addWereadBookToLocal(book, book.progress)
+    showMessage(`《${book.title}》已加入本地书架`, 2000, 'info')
+  } catch (e: any) { showMessage(e?.message || '添加失败', 2500, 'error') }
+}
+const syncOneWereadBook = async (book: Book) => {
+  const key = await getWereadApiKey()
+  if (!key) return openWereadKeySheet()
+  try {
+    const res = await syncWereadBook(book, key, { ...((window as any).__sireader_settings || {}) }, undefined, { force: true })
+    showMessage(`已同步：${res.title}`, 2200, 'info')
+  } catch (e: any) { showMessage(`同步失败：${e?.message || '未知错误'}`, 3000, 'error') }
 }
 
 let loadSeq = 0
@@ -660,8 +832,16 @@ const restText = computed(() => `${Math.ceil(Math.max(0, dailyTarget.value * 60 
 /* ---------- 分组 ---------- */
 
 const currentGroup = computed(() => groups.value.find(g => g.id === activeGroup.value) || null)
-const activeGroupName = computed(() => currentGroup.value?.name
-  || (sourceFilter.value === 'weread' ? `${t('weread', '微信读书')} · ${t('cloudSuffix', '云端')}` : t('allBooks', '全部书籍')))
+const activeGroupName = computed(() => {
+  if (sourceFilter.value === 'weread') {
+    if (wereadTab.value === 'shelf' && wereadArchive.value) {
+      return wereadArchives.value.find(a => a.id === wereadArchive.value)?.name || '微信读书'
+    }
+    const label = wereadTabOptions.value.find(x => x.value === wereadTab.value)?.label || '书架'
+    return `${t('weread', '微信读书')} · ${label}`
+  }
+  return currentGroup.value?.name || t('allBooks', '全部书籍')
+})
 
 const openCreateGroup = () => {
   groupDialog.value = { mode: 'create', id: '', name: `${t('newGroup', '新建分组')} ${groups.value.length + 1}` }
@@ -714,7 +894,13 @@ const showGroupMenu = (g: GroupConfig, e: MouseEvent) => {
 
 /* ---------- 过滤排序 ---------- */
 
-const allBooks = computed(() => (sourceFilter.value === 'weread' ? wereadBooks.value : books.value))
+const allBooks = computed(() => {
+  if (sourceFilter.value !== 'weread') return books.value
+  if (wereadTab.value === 'notes') return wereadNotebooks.value
+  if (wereadTab.value === 'recommend') return wereadRecommends.value
+  if (wereadTab.value === 'search') return wereadSearchBooks.value
+  return wereadBooks.value
+})
 const filterCount = computed(() => formatFilter.value.length + (rating.value ? 1 : 0))
 
 const toggleFormat = (value: BookFormat) => {
@@ -728,6 +914,13 @@ const resetFilter = () => {
 }
 
 const filtered = computed(() => {
+  if (sourceFilter.value === 'weread') {
+    return allBooks.value.filter(b => {
+      if (wereadTab.value === 'shelf' && wereadArchive.value && !(b.groups || []).includes(wereadArchive.value)) return false
+      if (wereadTab.value !== 'search' && keyword.value && !matchBookQuery(b, keyword.value, [])) return false
+      return true
+    })
+  }
   const group = currentGroup.value
   return allBooks.value.filter(b => {
     if (group && !bookInGroup(b, group)) return false
@@ -839,7 +1032,8 @@ const onBookOpen = (book: Book, e?: MouseEvent) => {
 const openBook = async (book: Book) => {
   if (!book?.url) return
   if (book.url.startsWith('weread://')) {
-    window.dispatchEvent(new CustomEvent('sireader:open-weread'))
+    const ok = await openWereadBook(book)
+    if (!ok) window.dispatchEvent(new CustomEvent('sireader:open-weread'))
     return
   }
   let target = book
@@ -1013,6 +1207,17 @@ const buildLocalMenu = (book: Book, e: MouseEvent) => {
   try { activeMenu?.close?.() } catch { /* 忽略 */ }
   try {
     const menu = new Menu('ov-book-menu')
+    if (book.url.startsWith('weread://')) {
+      menu.addItem({ icon: 'iconRead', label: t('openRead', '打开阅读'), click: () => openBook(book) })
+      menu.addItem({ icon: 'iconInfo', label: '详情（目录 / 划线 / 想法）', click: () => openDetail(book) })
+      menu.addSeparator()
+      menu.addItem({ icon: 'iconDownload', label: '同步到思源', click: () => syncOneWereadBook(book) })
+      menu.addItem({ icon: 'iconAdd', label: '加入本地书架', click: () => addWereadToLocal(book) })
+      menu.addItem({ icon: 'iconCopy', label: t('copyLink', '复制链接'), click: () => copyLink({ ...book, url: getWereadReadUrl(wereadBookIdOf(book)) || book.url }) })
+      menu.open({ x: e.clientX, y: e.clientY })
+      activeMenu = menu
+      return
+    }
     menu.addItem({ icon: 'iconRead', label: t('openRead', '打开阅读'), click: () => openBook(book) })
     menu.addItem({ icon: 'iconInfo', label: t('detailTitle', '书籍详情'), click: () => openDetail(book) })
     menu.addItem({ icon: 'iconCopy', label: t('copyLink', '复制链接'), click: () => copyLink(book) })
@@ -1177,8 +1382,15 @@ const scheduleReload = () => {
   }, 300)
 }
 
+const onOverviewSource = (e: Event) => {
+  const next = (e as CustomEvent).detail
+  if (next === 'local' || next === 'weread') sourceFilter.value = next
+}
+const onWereadUpdated = () => { void loadWeread(true) }
+
 onMounted(async () => {
   await loadUi()
+  if (props.initialSource === 'local' || props.initialSource === 'weread') sourceFilter.value = props.initialSource
   void load()
   if (rootRef.value) {
     visibility = new IntersectionObserver(([entry]) => {
@@ -1195,6 +1407,8 @@ onMounted(async () => {
   window.addEventListener('sireader:bookshelf-updated', scheduleReload)
   window.addEventListener('sireader:storage-changed', scheduleReload)
   window.addEventListener('sireader:marks-updated', scheduleReload)
+  window.addEventListener('sireader:overview-source', onOverviewSource)
+  window.addEventListener('sireader:weread-updated', onWereadUpdated)
 })
 
 onBeforeUnmount(() => {
@@ -1207,6 +1421,8 @@ onBeforeUnmount(() => {
   window.removeEventListener('sireader:bookshelf-updated', scheduleReload)
   window.removeEventListener('sireader:storage-changed', scheduleReload)
   window.removeEventListener('sireader:marks-updated', scheduleReload)
+  window.removeEventListener('sireader:overview-source', onOverviewSource)
+  window.removeEventListener('sireader:weread-updated', onWereadUpdated)
 })
 </script>
 
@@ -1371,6 +1587,7 @@ onBeforeUnmount(() => {
 .ov-detail-rows b { color: var(--b3-theme-on-background); font-weight: 600; }
 
 .ov-input { flex: 1; min-width: 0; }
+.ov-key-box { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
 .ov-frow { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
 .ov-frow:first-child { margin-top: 0; }
 .ov-lb { width: 52px; flex: 0 0 auto; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); }

@@ -3,7 +3,7 @@ import type { OnlineBookImportInfo } from '@/bookshelf/useBookImport'
 import { forwardProxy } from '@/api'
 
 const GATEWAY_URL = 'https://i.weread.qq.com/api/agent/gateway'
-const SKILL_VERSION = '1.0.3'
+const SKILL_VERSION = '1.0.6'
 
 type WereadAgentResponse = Record<string, any>
 
@@ -89,51 +89,6 @@ const pcChapterReadUrlOf = (bookId: string, chapterUid: string | number) => {
   const chapterHash = pcHashOf(String(chapterUid || ''))
   return bookHash && chapterHash ? `https://weread.qq.com/web/reader/${bookHash}k${chapterHash}` : pcReadUrlOf(bookId)
 }
-
-/* all Agent calls run in the kernel plugin */
-const nodePostJson = async (_url: string, _headers: Record<string, string>, _body: Record<string, unknown>): Promise<string> => {
-  throw new Error('legacy direct transport disabled')
-  /*
-  const req = (window as any).require
-  if (!req || redirects > 5) return Promise.reject(new Error('Node request unavailable'))
-  const target = new URL(url)
-  const client = req(target.protocol === 'http:' ? 'http' : 'https')
-  const payload = JSON.stringify(body)
-  return new Promise((resolve, reject) => {
-    const request = client.request(url, {
-      method: 'POST',
-      headers: {
-        ...headers,
-        'Content-Length': new TextEncoder().encode(payload).byteLength,
-      },
-    }, (response: any) => {
-      const status = Number(response.statusCode || 0)
-      const location = response.headers?.location
-      if ([301, 302, 303, 307, 308].includes(status) && location) {
-        response.resume()
-        nodePostJson(new URL(location, url).toString(), headers, body, redirects + 1).then(resolve, reject)
-        return
-      }
-      const chunks: Uint8Array[] = []
-      response.on('data', (chunk: Uint8Array) => chunks.push(chunk))
-      response.on('end', () => {
-        const size = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0)
-        const buffer = new Uint8Array(size)
-        let offset = 0
-        chunks.forEach(chunk => {
-          buffer.set(chunk, offset)
-          offset += chunk.byteLength
-        })
-        resolve(new TextDecoder().decode(buffer))
-      })
-    })
-    request.on('error', reject)
-    request.setTimeout(15000, () => request.destroy(new Error('微信读书 API 请求超时')))
-    request.write(payload)
-    request.end()
-  })*/
-}
-void nodePostJson
 
 export const callWereadAgent = async (
   apiKey: string,
@@ -221,7 +176,77 @@ export const getWereadChapterReadUrl = pcChapterReadUrlOf
 const compact = (value = '') => String(value || '').replace(/\s+/g, ' ').trim()
 export const wereadBookIdOf = (book: any) => {
   const info = book?.bookInfo || book?.book || book?.albumInfo || book || {}
-  return compact(info?.bookId || book?.bookId || book?.privateData?.bookId || info?.albumId || book?.albumId || book?.identifier)
+  const fromUrl = typeof book?.url === 'string' && book.url.startsWith('weread://') ? book.url.slice('weread://'.length) : ''
+  return compact(info?.bookId || book?.bookId || book?.meta?.bookId || book?.privateData?.bookId || info?.albumId || book?.albumId || book?.identifier || fromUrl)
+}
+
+/** 通用分页拉取（支持 synckey / nextCursor / maxIdx） */
+async function fetchWereadPaged(
+  apiKey: string,
+  apiName: string,
+  baseParams: Record<string, unknown>,
+  listKey: 'books' | 'reviews',
+  idOf: (item: any, idx: number) => string,
+  maxPages = 10,
+) {
+  const all: any[] = []
+  const seen = new Set<string>()
+  let last: any = {}
+  for (let page = 0; page < maxPages; page++) {
+    const params: Record<string, unknown> = { ...baseParams }
+    if (page > 0 && last?.synckey) params.synckey = last.synckey
+    if (page > 0 && last?.nextCursor) params.cursor = last.nextCursor
+    if (page > 0 && last?.maxIdx) params.maxIdx = last.maxIdx
+    last = await callWereadAgentDirect(apiKey, apiName, params)
+    let added = 0
+    for (const item of Array.isArray(last?.[listKey]) ? last[listKey] : []) {
+      const id = idOf(item, all.length)
+      if (id && !seen.has(id)) { seen.add(id); all.push(item); added++ }
+    }
+    if (!last?.hasMore || added === 0 || (!last?.synckey && !last?.nextCursor && !last?.maxIdx)) break
+  }
+  return { ...last, [listKey]: all }
+}
+
+export const fetchAllWereadNotebooks = (apiKey: string, pageSize = 50) =>
+  fetchWereadPaged(apiKey, '/user/notebooks', { count: pageSize }, 'books', item => wereadBookIdOf(item))
+
+export const fetchAllWereadMineReviews = (apiKey: string, bookId: string, pageSize = 50) =>
+  fetchWereadPaged(apiKey, '/review/list/mine', { bookid: bookId, count: pageSize }, 'reviews', (item, i) => String(item?.reviewId || item?.review?.reviewId || i))
+
+/** 拉取章节划线热度（兼容 /book/underlines 与新版 /book/chapterunderlines） */
+export async function fetchWereadChapterUnderlines(apiKey: string, bookId: string, chapterUid: number) {
+  try {
+    return await callWereadAgentDirect(apiKey, '/book/underlines', { bookId, chapterUid })
+  } catch {
+    return await callWereadAgentDirect(apiKey, '/book/chapterunderlines', { bookId, chapterUid })
+  }
+}
+
+/** 统一将微信读书书籍加入本地书架并同步当前进度 */
+export async function addWereadBookToLocal(book: any, progress = 0) {
+  const { addOnlineBookToShelf } = await import('@/bookshelf/useBookImport')
+  const { bookshelfManager } = await import('@/bookshelf/bookshelf')
+  const info = createWereadOnlineBookInfo(book?.meta?.raw || { ...book, bookId: wereadBookIdOf(book) })
+  await addOnlineBookToShelf(info)
+  const pct = Number(progress || book?.progress || 0)
+  if (pct > 0) await bookshelfManager.updateProgress(info.url, pct)
+  window.dispatchEvent(new CustomEvent('sireader:bookshelf-updated'))
+  return info
+}
+
+/** 统一打开微信读书书籍：支持整书或指定章节/划线 URL，自动挂接 Agent API 上下文（目录/划线/进度） */
+export async function openWereadBook(book: any, rawApiKey?: string, targetUrl?: string) {
+  const bookId = wereadBookIdOf(book)
+  const url = targetUrl || pcReadUrlOf(bookId)
+  if (!url) return false
+  const apiKey = (rawApiKey || '').trim() || await getWereadApiKey()
+  const { createWereadReaderContext } = await import('./context')
+  const context = apiKey ? createWereadReaderContext({ book: { ...(book?.bookInfo || book?.book || book), bookId }, apiKey }) : undefined
+  const title = compact(book?.bookInfo?.title || book?.book?.title || book?.title || book?.name) || '微信读书'
+  window.dispatchEvent(new CustomEvent('sireader:open-online-reader', { detail: { title, url, context } }))
+  if (targetUrl) window.dispatchEvent(new CustomEvent('sireader:goto', { detail: { cfi: targetUrl } }))
+  return true
 }
 
 export const toWereadHttpBook = (item: any, source: Pick<HttpSourceConfig, 'id' | 'name' | 'url'> = SOURCE): HttpBook | null => {
@@ -355,6 +380,9 @@ export const registerWereadAgentSources = (manager: HttpSourceManager) => manage
 
 export interface WereadOverviewData {
   books: any[]
+  notebooks: any[]
+  recommends: any[]
+  archives: Array<{ id: string; name: string; count: number }>
   meta: {
     shelf: number
     albums: number
@@ -371,17 +399,92 @@ export interface WereadOverviewData {
   }
 }
 
-/** Fetch WeRead shelf + reading stats snapshot for the Overview page (returns null when unconfigured). */
-export async function fetchWereadOverview(): Promise<WereadOverviewData | null> {
+export async function getWereadApiKey(): Promise<string> {
   const { httpSourceManager } = await import('@/online/HttpSources')
   await httpSourceManager.init()
-  const src: any = httpSourceManager.getSource('weread-agent')
-  const key = src?.auth?.password || src?.auth?.cookies || ''
+  const src: any = httpSourceManager.getSource(SOURCE.id)
+  return src?.auth?.password?.trim() || src?.auth?.cookies?.trim() || ''
+}
+
+export async function saveWereadApiKey(apiKey: string) {
+  const value = apiKey.trim()
+  if (!value) throw new Error('请填写微信读书 API Key')
+  if (/^Bearer\s+/i.test(value) || /^Authorization\s*:/i.test(value)) throw new Error('只需要填写 wrk- 开头的 Key，不要带 Bearer 或请求头名称')
+  if (value.includes('*')) throw new Error('这个 Key 仍包含星号，可能复制的是页面展示的打码值')
+  if (!/^wrk-[A-Za-z0-9_-]{12,}$/.test(value)) throw new Error('Key 格式看起来不对，应为 wrk- 开头的一长串字符')
+  await testWereadAgentKey(value)
+  const { httpSourceManager } = await import('@/online/HttpSources')
+  await httpSourceManager.init()
+  const src: any = httpSourceManager.getSource(SOURCE.id)
+  if (!src) throw new Error('微信读书来源未注册')
+  await httpSourceManager.updateSource(SOURCE.id, { enabled: true, auth: { ...(src.auth || {}), password: value, cookies: value } })
+  return value
+}
+
+/** 书架列表用轻量缩略图（将微信读书 t6/t7/t9 大图降为 s_ 缩略图，单张体积减小约 80-90%） */
+const wereadThumbCover = (url: string) => url ? url.replace(/\/t[6-9]_/i, '/s_') : ''
+
+export const toWereadOverviewBook = (raw: any, extra: { progress?: number; noteCount?: number; groups?: string[] } = {}) => {
+  const info = raw?.bookInfo || raw?.book || raw || {}
+  const bookId = wereadBookIdOf(raw)
+  const finished = Number(raw?.finishReading ?? info?.finishReading) === 1
+  const progress = finished ? 100 : Math.max(Number(raw?.readingProgress || raw?.progress || info?.progress || 0), extra.progress || 0)
+  const noteCount = Number(extra.noteCount ?? ((Number(raw?.noteCount || 0) + Number(raw?.reviewCount || 0) + Number(raw?.bookmarkCount || 0)) || 0))
+  const rating = Number(info?.newRating || info?.rating || 0)
+  const tags = [info?.category, info?.newRatingDetail?.title, raw?.isTop && '置顶', raw?.secret && '私密'].filter(Boolean).map(String)
+  return {
+    url: `weread://${bookId}`,
+    title: compact(info?.title || info?.name || raw?.title || raw?.bookName) || '未命名',
+    author: compact(info?.author || info?.authorName || raw?.author) || '未知作者',
+    cover: wereadThumbCover(compact(info?.cover || info?.coverUrl || raw?.cover)),
+    format: 'epub',
+    path: '',
+    size: 0,
+    added: Number(info?.updateTime || raw?.updateTime || 0) * 1000,
+    read: Number(raw?.readUpdateTime || info?.readUpdateTime || 0) * 1000,
+    status: finished ? 'finished' : progress > 0 ? 'reading' : 'unread',
+    progress,
+    time: 0,
+    rating: rating ? Math.min(5, Math.max(1, Math.round(rating / 200))) : 0,
+    annotationCount: noteCount,
+    tags,
+    groups: extra.groups || [],
+    meta: { source: 'weread', bookId, raw },
+  }
+}
+
+export async function searchWereadBooks(keyword: string) {
+  const q = keyword.trim()
+  if (!q) return []
+  const key = await getWereadApiKey()
+  if (!key) throw new Error('请先配置微信读书 API Key')
+  const data = await callWereadAgentDirect(key, '/store/search', { keyword: q, scope: 10, count: 20 })
+  const rows: any[] = []
+  if (Array.isArray(data?.results)) {
+    for (const g of data.results) {
+      if (Array.isArray(g?.books)) rows.push(...g.books)
+      if (Array.isArray(g?.items)) rows.push(...g.items)
+    }
+  }
+  if (Array.isArray(data?.books)) rows.push(...data.books)
+  const seen = new Set<string>()
+  return rows.map(item => toWereadOverviewBook(item)).filter(b => {
+    const id = b.meta.bookId
+    if (!id || seen.has(id)) return false
+    seen.add(id)
+    return true
+  })
+}
+
+/** Fetch WeRead shelf + notebooks + recommends + reading stats snapshot for the Overview page (returns null when unconfigured). */
+export async function fetchWereadOverview(): Promise<WereadOverviewData | null> {
+  const key = await getWereadApiKey()
   if (!key) return null
 
-  const [shelfRes, nb, overall, month, week] = await Promise.allSettled([
+  const [shelfRes, nb, rec, overall, month, week] = await Promise.allSettled([
     callWereadAgentDirect(key, '/shelf/sync', {}),
-    callWereadAgentDirect(key, '/user/notebooks', { count: 50 }),
+    fetchAllWereadNotebooks(key, 50),
+    callWereadAgentDirect(key, '/book/recommend', { count: 18 }),
     callWereadAgentDirect(key, '/readdata/detail', { mode: 'overall' }),
     callWereadAgentDirect(key, '/readdata/detail', { mode: 'monthly' }),
     callWereadAgentDirect(key, '/readdata/detail', { mode: 'weekly' }),
@@ -393,34 +496,55 @@ export async function fetchWereadOverview(): Promise<WereadOverviewData | null> 
     readBooks: 0, finishedBooks: 0, categories: [], longest: [],
   }
   let books: any[] = []
+  let notebooks: any[] = []
+  let recommends: any[] = []
+  const archives: Array<{ id: string; name: string; count: number }> = []
 
-  if (shelfRes.status === 'fulfilled') {
-    const d: any = shelfRes.value
-    const raw = Array.isArray(d?.books) ? d.books : []
-    books = raw.map((b: any, i: number) => ({
-      url: `weread://${b.bookId || i}`,
-      title: b.title || b.bookName || '',
-      author: b.author || '',
-      cover: b.cover || '',
-      format: 'epub',
-      path: '',
-      size: 0,
-      added: Number(b.updateTime || 0) * 1000,
-      read: Number(b.readUpdateTime || 0) * 1000,
-      status: Number(b.finishReading) === 1 ? 'finished' : 'reading',
-      progress: 0,
-      time: 0,
-      tags: [],
-      groups: [],
-      meta: { source: 'weread' },
-    }))
-    meta.shelf = books.length
-    meta.albums = Array.isArray(d?.albums) ? d.albums.length : 0
-    meta.archive = Array.isArray(d?.archive) ? d.archive.length : 0
-  }
+  const nbMap = new Map<string, { progress: number; notes: number }>()
   if (nb.status === 'fulfilled') {
     const n: any = nb.value
     meta.notes = Number(n?.totalNoteCount || n?.noteCount || 0) || (Array.isArray(n?.books) ? n.books.length : 0)
+    if (Array.isArray(n?.books)) {
+      for (const item of n.books) {
+        const id = wereadBookIdOf(item)
+        const progress = Number(item?.readingProgress || item?.progress || 0)
+        const notes = Number(item?.noteCount || 0) + Number(item?.reviewCount || 0) + Number(item?.bookmarkCount || 0)
+        if (id) nbMap.set(id, { progress, notes })
+      }
+      notebooks = n.books.map((item: any) => toWereadOverviewBook(item))
+    }
+  }
+
+  if (shelfRes.status === 'fulfilled') {
+    const d: any = shelfRes.value
+    const rawBooks = [...(Array.isArray(d?.books) ? d.books : []), ...(d?.mp?.book ? [d.mp.book] : [])]
+    const rawArchives = Array.isArray(d?.archive) ? d.archive : []
+    const bookGroupMap = new Map<string, string[]>()
+    for (const a of rawArchives) {
+      const gid = `wr-archive:${a.archiveId || a.name || archives.length}`
+      const ids = new Set([...(a.bookIds || a.bookIdList || []), ...(a.books || []).map((x: any) => (typeof x === 'string' ? x : wereadBookIdOf(x)))].map(String))
+      let count = 0
+      for (const id of ids) {
+        if (!id) continue
+        const list = bookGroupMap.get(id) || []
+        list.push(gid)
+        bookGroupMap.set(id, list)
+        count++
+      }
+      if (count) archives.push({ id: gid, name: String(a.name || a.title || '未命名分组'), count })
+    }
+    books = rawBooks.map((b: any) => {
+      const id = wereadBookIdOf(b)
+      const nbInfo = nbMap.get(id)
+      return toWereadOverviewBook(b, { progress: nbInfo?.progress, noteCount: nbInfo?.notes, groups: bookGroupMap.get(id) || [] })
+    })
+    meta.shelf = books.length
+    meta.albums = Array.isArray(d?.albums) ? d.albums.length : 0
+    meta.archive = rawArchives.length
+  }
+  if (rec.status === 'fulfilled') {
+    const r: any = rec.value
+    recommends = (Array.isArray(r?.books) ? r.books : []).map((item: any) => toWereadOverviewBook(item))
   }
   if (overall.status === 'fulfilled') {
     const o: any = overall.value
@@ -439,5 +563,5 @@ export async function fetchWereadOverview(): Promise<WereadOverviewData | null> 
   }
   if (month.status === 'fulfilled') meta.monthTime = Number((month.value as any)?.totalReadTime || 0)
   if (week.status === 'fulfilled') meta.weekTime = Number((week.value as any)?.totalReadTime || 0)
-  return { books, meta }
+  return { books, notebooks, recommends, archives, meta }
 }

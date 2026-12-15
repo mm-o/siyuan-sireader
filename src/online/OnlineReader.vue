@@ -1,24 +1,36 @@
 <template>
   <div class="sr-online">
-    <div class="sr-online__bar">
-      <div class="sr-online__title">{{ title || '在线阅读' }}</div>
-      <div v-if="status" class="sr-online__status">{{ status }}</div>
+    <div class="sr-online__bar" :class="{ 'is-floating': isWereadPage }">
+      <div v-if="!isWereadPage" class="sr-online__title">
+        <span>{{ title || '在线阅读' }}</span>
+      </div>
+      <div v-if="status && !isWereadPage" class="sr-online__status">{{ status }}</div>
       <div class="sr-online__actions">
         <div v-for="item in toolbarItems" :key="item.id" class="sr-online__more">
           <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: toolbarActive(item) }" :aria-label="item.title" @click.stop="openToolbarMenu(item, $event)">
             <svg v-if="item.icon"><use :xlink:href="item.icon"></use></svg><span>{{ item.text || item.title }}</span>
           </button>
         </div>
-        <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'web' }" aria-label="显示原网页" @click="mode = 'web'">
-          <svg><use xlink:href="#lucide-eye"></use></svg><span>网页</span>
-        </button>
-        <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'reader' }" aria-label="转换为阅读模式" :disabled="busy" @click="convert">
-          <svg><use xlink:href="#lucide-book-open-text"></use></svg><span>{{ actionText }}</span>
-        </button>
+        <template v-if="isWereadPage">
+          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" aria-label="刷新页面" @click="reloadFrame">
+            <svg><use xlink:href="#lucide-refresh-cw"></use></svg>
+          </button>
+          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" aria-label="在浏览器中打开" @click="openExternal">
+            <svg><use xlink:href="#iconOpenWindow"></use></svg>
+          </button>
+        </template>
+        <template v-else>
+          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'web' }" aria-label="显示原网页" @click="mode = 'web'">
+            <svg><use xlink:href="#lucide-eye"></use></svg><span>网页</span>
+          </button>
+          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'reader' }" aria-label="转换为阅读模式" :disabled="busy" @click="convert">
+            <svg><use xlink:href="#lucide-book-open-text"></use></svg><span>{{ actionText }}</span>
+          </button>
+        </template>
       </div>
     </div>
     <div v-show="mode === 'web'" ref="webPaneRef" class="sr-online__pane"></div>
-    <div v-show="mode === 'reader'" ref="readerPaneRef" class="sr-online__pane"></div>
+    <div v-if="!isWereadPage" v-show="mode === 'reader'" ref="readerPaneRef" class="sr-online__pane"></div>
   </div>
 </template>
 
@@ -61,6 +73,19 @@ let frameReady = false
 let resolveFrameReady: (() => void) | null = null
 const frameReadyPromise = new Promise<void>(resolve => { resolveFrameReady = resolve })
 let navigationTask = Promise.resolve()
+
+const isWereadPage = computed(() => {
+  try { return /(^|\.)weread\.qq\.com$/i.test(new URL(props.url).hostname) }
+  catch { return false }
+})
+const reloadFrame = () => {
+  if (typeof frame?.reload === 'function') frame.reload()
+  else if (frame) frame.setAttribute('src', currentFrameUrl())
+}
+const openExternal = () => {
+  const url = currentFrameUrl()
+  if (url) window.open(url, '_blank', 'noopener,noreferrer')
+}
 
 const actionText = computed(() => {
   if (turning.value === 'next') return '下一页'
@@ -472,6 +497,7 @@ defineExpose({ resize })
 
 <style scoped>
 .sr-online {
+  position: relative;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -482,7 +508,7 @@ defineExpose({ resize })
 }
 .sr-online__bar {
   flex: 0 0 auto;
-  height: 38px;
+  height: 36px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -490,6 +516,36 @@ defineExpose({ resize })
   border-bottom: 1px solid var(--b3-border-color);
   background: color-mix(in srgb, var(--b3-theme-surface) 92%, transparent);
   box-sizing: border-box;
+}
+.sr-online__bar.is-floating {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  z-index: 20;
+  height: auto;
+  padding: 3px 4px;
+  border: 1px solid var(--b3-border-color);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--b3-theme-surface) 82%, transparent);
+  box-shadow: 0 4px 14px #0002;
+  backdrop-filter: blur(8px);
+  opacity: .25;
+  transition: opacity .18s, background .18s;
+}
+.sr-online__bar.is-floating:hover,
+.sr-online__bar.is-floating:focus-within {
+  opacity: 1;
+  background: color-mix(in srgb, var(--b3-theme-surface) 96%, transparent);
+}
+.sr-online__bar.is-floating .sr-online__btn {
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+.sr-online__bar.is-floating .sr-online__btn:hover {
+  background: var(--b3-list-hover);
 }
 .sr-online__pane {
   flex: 1 1 auto;
@@ -508,8 +564,16 @@ defineExpose({ resize })
 }
 .sr-online__title {
   flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--b3-theme-on-surface);
   font-weight: 600;
+}
+.sr-online__title span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sr-online__status {
   flex: 0 1 280px;

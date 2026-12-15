@@ -3,6 +3,8 @@
     <svg
       v-for="(chunk, ci) in chunks"
       :key="`chunk-${ci}`"
+      :ref="el => bindRowEl(ci, el as Element | null)"
+      :data-row="ci"
       class="ov-shelf"
       :viewBox="`0 0 ${width} ${shelfGeo.svgH}`"
       :style="{ height: `${shelfGeo.svgH}px` }"
@@ -209,12 +211,11 @@
         class="ov-vol"
         :class="{ 'is-pulled': v.pulled, 'is-selected': selectedSet.has(chunk[v.index]?.url || '') }"
         :style="{ transform: `translate(${v.sx}px, ${v.sy}px)` }"
-        @contextmenu.stop.prevent="onVolMenu(ci, v, $event)"
       >
         <g :transform="`matrix(${DEPTH_X},${DEPTH_Y},0,1,${v.spine},${v.spine * 0.1})`" class="ov-cover" data-spine="1">
           <rect :width="v.coverW" :height="v.bodyH" :fill="`url(#${uid}-${ci}-${v.index})`" />
           <image
-            v-if="v.coverSrc"
+            v-if="v.coverSrc && visibleRows.has(ci)"
             :href="v.coverSrc"
             :width="v.coverW"
             :height="v.bodyH"
@@ -284,7 +285,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { bookshelfManager, type Book } from '@/bookshelf/bookshelf'
 import { hueOf } from '@/bookshelf/shared'
 
@@ -592,43 +593,72 @@ const setFocus = (chunkIndex: number, index: number) => {
   if (book && book.url !== props.focusUrl) emit('focus', book)
 }
 
-const handleMove = (chunkIndex: number, event: MouseEvent) => {
-  const g = geo.value
+const hitTest = (chunkIndex: number, event: MouseEvent): number => {
   const row = layouts.value[chunkIndex]
-  if (!row?.length) return
+  if (!row?.length) return -1
+  // 优先直接读取浏览器 SVG 命中测试的最上层书本（含抽出书本位移后的精确书脊与封面），彻底消除悬停抽出后点到上一本的偏差
+  const hitEl = (event.target as Element | null)?.closest?.('.ov-vol[data-index]') as HTMLElement | null
+  if (hitEl) {
+    const idx = Number(hitEl.dataset.index)
+    if (Number.isInteger(idx) && idx >= 0 && idx < row.length) return idx
+  }
+  const g = geo.value
   const { x, y } = svgPoint(event)
-
   const bySpine = row.find(v => x >= v.sx && x <= v.sx + v.spine && y >= v.sy && y <= v.sy + v.bodyH)
-  if (bySpine) return setFocus(chunkIndex, bySpine.index)
-
+  if (bySpine) return bySpine.index
   const byCover = row.find(v => v.pulled && x >= v.sx - 2 && x <= v.sx + g.coverW && y >= v.sy - 12 && y <= v.sy + v.bodyH)
-  if (byCover) return setFocus(chunkIndex, byCover.index)
-
-  setFocus(chunkIndex, clamp(Math.floor((x - g.left) / g.pitch), 0, row.length - 1))
+  if (byCover) return byCover.index
+  return clamp(Math.floor((x - g.left) / g.pitch), 0, row.length - 1)
 }
 
-const onVolMenu = (chunkIndex: number, v: Volume, event: MouseEvent) => {
-  const book = chunks.value[chunkIndex]?.[v.index]
-  if (book) emit('menu', book, event)
+const handleMove = (chunkIndex: number, event: MouseEvent) => {
+  const idx = hitTest(chunkIndex, event)
+  if (idx >= 0) setFocus(chunkIndex, idx)
 }
 
 const handleMenu = (chunkIndex: number, event: MouseEvent) => {
-  const chunk = chunks.value[chunkIndex]
-  if (!chunk?.length) return
-  const { x } = svgPoint(event)
-  const book = chunk[clamp(Math.floor((x - geo.value.left) / geo.value.pitch), 0, chunk.length - 1)]
+  const idx = hitTest(chunkIndex, event)
+  const book = idx >= 0 ? chunks.value[chunkIndex]?.[idx] : undefined
   if (!book) return
   event.preventDefault()
   emit('menu', book, event)
 }
 
 const handleClick = (chunkIndex: number, event: MouseEvent) => {
-  const chunk = chunks.value[chunkIndex]
-  if (!chunk?.length) return
-  const { x } = svgPoint(event)
-  const book = chunk[clamp(Math.round((x - geo.value.left) / geo.value.pitch), 0, chunk.length - 1)]
+  const idx = hitTest(chunkIndex, event)
+  const book = idx >= 0 ? chunks.value[chunkIndex]?.[idx] : undefined
   if (book) emit('open', book, event)
 }
+
+/** 按行懒加载封面：SVG <image> 原生不支持 loading="lazy"，仅在书架行滚入视口附近时才挂载封面图，大幅降低大量书籍/微信读书的首屏加载压力 */
+const visibleRows = ref(new Set<number>([0, 1]))
+const rowEls = new Map<number, Element>()
+let rowObserver: IntersectionObserver | null = null
+const ensureRowObserver = () => {
+  if (rowObserver || typeof IntersectionObserver === 'undefined') return
+  rowObserver = new IntersectionObserver((entries) => {
+    let changed = false
+    const next = new Set(visibleRows.value)
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue
+      const idx = Number((entry.target as HTMLElement).dataset.row)
+      if (Number.isInteger(idx) && !next.has(idx)) { next.add(idx); changed = true }
+      rowObserver?.unobserve(entry.target)
+    }
+    if (changed) visibleRows.value = next
+  }, { rootMargin: '240px 0px' })
+}
+const bindRowEl = (ci: number, el: Element | null) => {
+  const prev = rowEls.get(ci)
+  if (prev && prev !== el) rowObserver?.unobserve(prev)
+  if (!el) { rowEls.delete(ci); return }
+  rowEls.set(ci, el)
+  if (!visibleRows.value.has(ci)) { ensureRowObserver(); rowObserver?.observe(el) }
+}
+watch(() => props.books.length, () => {
+  visibleRows.value = new Set([0, 1])
+  for (const [ci, el] of rowEls) if (!visibleRows.value.has(ci)) { ensureRowObserver(); rowObserver?.observe(el) }
+})
 
 let observer: ResizeObserver | null = null
 onMounted(() => {
@@ -638,7 +668,11 @@ onMounted(() => {
   observer = new ResizeObserver(measure)
   observer.observe(root.value)
 })
-onBeforeUnmount(() => { observer?.disconnect(); observer = null })
+onBeforeUnmount(() => {
+  observer?.disconnect(); observer = null
+  rowObserver?.disconnect(); rowObserver = null
+  rowEls.clear()
+})
 </script>
 
 <style>

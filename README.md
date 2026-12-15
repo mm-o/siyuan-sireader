@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.7-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.8-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,20 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.8 (2026-12-15)
+
+### Improved
+
+- **Unified WeRead inside the "SiReader" overview tab**: removed the standalone WeRead tab and separate page styling so WeRead shares the exact same shelf/grid/list/compact views, search bar, group chips, stats panel, and detail modal as the local bookshelf, with persistent sub-view and group selection. Clicking a WeRead book opens it directly with TOC/highlights/progress context; the API Key modal adds show/hide toggle and one-click copy; Agent Skills updated to `1.0.6` with paginated fetching and post-reading progress refresh.
+- **Cleaner WeRead web reading view**: removed the non-functional "Web / Convert" buttons and fixed top bar on WeRead pages, replacing them with a minimal hover-reveal floating pill (refresh / open in browser) for a full-bleed native reading viewport.
+- **Faster cover loading for large libraries (Local & WeRead)**: added row-level `IntersectionObserver` lazy loading for SVG shelf covers, switched WeRead shelf items to lightweight thumbnails (~80% smaller), and tuned initial grid/list batch rendering to 48 items.
+
+### Fixed
+
+- **EPUB bottom toolbar opacity**: fixed toolbar staying stuck at full opacity when opening or closing the quick-mark/search bar (replacing `:focus-within` with `:has(input:focus)` and scoping `.is-visible` to mobile).
+- **Shelf spine view click offset**: unified hover, click, and context-menu hit testing via native SVG target resolution so clicking a pulled-out book always opens that exact book instead of the previous one.
+- **WeRead-to-SiYuan sync duplication and mixed reviews**: tagged all synced blocks for idempotent replacement (preserving user-written notes), separated personal thoughts from public reviews (`{{公开想法}}`), added `{{进度}}` and `{{阅读时长}}`, sorted highlights by in-chapter offset, and added batch progress with unchanged-book skipping.
 
 ## v3.2.7 (2026-12-15)
 

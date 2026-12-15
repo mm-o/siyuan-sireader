@@ -28,7 +28,6 @@ import Settings from '@/components/Settings.vue'
 import Stats from '@/components/Stats.vue'
 import TTSMini from '@/tts/TTSMini.vue'
 import FlashcardDialog from '@/flashcard/FlashcardDialog.vue'
-import Weread from '@/weread/Weread.vue'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { getOrAddAssetBook, openOnlineReaderTab, openOrActivateBook, openReaderTab } from '@/bookshelf/bookOpen'
 import { requestLinkJump } from '@/utils/jump'
@@ -75,24 +74,16 @@ const openWereadReaderLink = async (bookUrl: string, cfi = bookUrl, id?: string)
   book ? openOrActivateBook(plugin, book, settings.value, afterOpen) : openOnlineReaderTab(plugin, WEREAD_TITLE, url, settings.value, afterOpen)
   return true
 }
-const openWereadTab = () => openTab({ app: (plugin as any).app, custom: { icon: 'iconWeread', title: WEREAD_TITLE, data: {}, id: `${plugin.name}weread` } })
-plugin.addTab({
-  type: 'weread',
-  init() {
-    this.element.innerHTML = ''
-    this.element.style.cssText = 'height:100%;overflow:hidden'
-    ;(this as any)._app = createApp(Weread as Component, { i18n: plugin.i18n })
-    ;(this as any)._app.mount(this.element)
-  },
-  resize() {},
-  destroy() { (this as any)._app?.unmount() },
-})
-// ===== 思阅（整页 tab） =====
+// ===== 思阅（整页 tab，内嵌本地书架与微信读书） =====
 const OVERVIEW_TITLE = '思阅'
-const openOverviewTab = () => openTab({
-  app: (plugin as any).app,
-  custom: { icon: READER_ICON_ID, title: OVERVIEW_TITLE, data: {}, id: `${plugin.name}overview` },
-})
+const openOverviewTab = (source?: 'local' | 'weread') => {
+  openTab({
+    app: (plugin as any).app,
+    custom: { icon: READER_ICON_ID, title: OVERVIEW_TITLE, data: source ? { source } : {}, id: `${plugin.name}overview` },
+  })
+  if (source) window.dispatchEvent(new CustomEvent('sireader:overview-source', { detail: source }))
+}
+const openWereadTab = () => openOverviewTab('weread')
 plugin.addTab({
   type: 'overview',
   init() {
@@ -100,16 +91,16 @@ plugin.addTab({
     this.element.style.cssText = 'height:100%;overflow:hidden'
     ;(this as any)._app = createApp(Overview as Component, {
       i18n: plugin.i18n,
+      initialSource: this.data?.source,
       onRead: (book: any) => { void openOrActivateBook(plugin, book, settings.value) },
       onOpenNotes: () => window.dispatchEvent(new CustomEvent('sireader:open-quick-notes')),
-      onOpenWeread: () => openWereadTab(),
     })
     ;(this as any)._app.mount(this.element)
   },
   resize() {},
   destroy() { (this as any)._app?.unmount() },
 })
-plugin.addCommand({ langKey: 'openOverview', langText: `打开${OVERVIEW_TITLE}`, hotkey: '', callback: openOverviewTab })
+plugin.addCommand({ langKey: 'openOverview', langText: `打开${OVERVIEW_TITLE}`, hotkey: '', callback: () => openOverviewTab() })
 
 let wereadTopBar: HTMLElement | null = null
 const setWereadTopBarVisible = (visible: boolean) => {
@@ -404,7 +395,7 @@ plugin.addDock({
   destroy() { settingsApp?.unmount(); settingsApp = null }
 })
 
-plugin.addTopBar({ icon: `<svg><use xlink:href="#${iconId}"/></svg>`, title: plugin.i18n?.overview || OVERVIEW_TITLE, callback: openOverviewTab })
+plugin.addTopBar({ icon: `<svg><use xlink:href="#${iconId}"/></svg>`, title: plugin.i18n?.overview || OVERVIEW_TITLE, callback: () => openOverviewTab() })
 
 // 启用底部右下角的阅读统计功能
 const statsInstance = useStats(plugin)

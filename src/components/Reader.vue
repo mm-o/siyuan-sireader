@@ -210,7 +210,7 @@ const toggleFullscreen = async () => {
   const target = (containerRef.value?.closest('.protyle') as HTMLElement | null) || containerRef.value
   await target?.requestFullscreen?.().catch(() => {})
 }
-const toolbarVisible = computed(() => mobileToolbarVisible.value || showSearch.value || showToc.value || showQuickMark.value)
+const toolbarVisible = computed(() => mobileToolbarVisible.value)
 const quickMarkMode = ref(false)
 const quickMarkColor = ref(0)
 const quickMarkStyle = ref<'highlight'|'underline'|'outline'|'dotted'|'dashed'|'double'|'squiggly'>('highlight')
@@ -713,7 +713,7 @@ onBeforeUnmount(()=>{
 .reader-loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--b3-theme-on-background);z-index:10;pointer-events:none}
 .spinner{width:48px;height:48px;border:4px solid var(--b3-theme-primary-lighter);border-top-color:var(--b3-theme-primary);border-radius:50%;animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.reader-toolbar-group{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1001;opacity:var(--toolbar-opacity);transition:opacity .2s;&:hover,&:focus-within,&.is-visible{opacity:1}}
+.reader-toolbar-group{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1001;opacity:var(--toolbar-opacity);transition:opacity .2s;&:hover,&:has(input:focus),&.is-visible{opacity:1}}
 .ir-bar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1002;display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;border:1px solid var(--b3-border-color);background:color-mix(in srgb,var(--b3-theme-surface) 78%,transparent);box-shadow:0 4px 14px #0002;backdrop-filter:blur(8px);font-size:11px;color:var(--b3-theme-on-surface);white-space:nowrap;opacity:.72;transition:opacity .18s,background .18s}
 .ir-bar:hover,.ir-bar.is-open{opacity:1;background:color-mix(in srgb,var(--b3-theme-surface) 96%,transparent)}
 .ir-bar__pill{display:inline-flex;align-items:center;gap:4px;border:0;border-radius:999px;padding:2px 6px;background:transparent;font:inherit;font-weight:600;color:var(--b3-theme-primary);cursor:pointer;svg{width:13px;height:13px}}

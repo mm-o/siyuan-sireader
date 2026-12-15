@@ -1,9 +1,8 @@
-import { callWereadAgentDirect, getWereadChapterReadUrl, getWereadReadUrl, wereadBookIdOf } from './agent'
+import { callWereadAgentDirect, fetchAllWereadMineReviews, getWereadChapterReadUrl, getWereadReadUrl, wereadBookIdOf } from './agent'
 
 type CallApi = (apiName: string, params?: Record<string, unknown>, rawKey?: string) => Promise<any>
 
 const infoOf = (book: any) => book?.bookInfo || book?.book || book || {}
-const bookIdOf = (book: any) => String(infoOf(book)?.bookId || book?.bookId || book?.privateData?.bookId || book?.identifier || '')
 const titleOf = (book: any) => String(infoOf(book)?.title || infoOf(book)?.name || '微信读书')
 const authorOf = (book: any) => String(infoOf(book)?.author || infoOf(book)?.authorName || '')
 export const getWereadChapterUid = (item: any) => Number(item?.chapterUid || item?.chapterId || item?.uid || 0)
@@ -100,8 +99,8 @@ const toTocTree = (chapters: any[], bookId: string) => {
 }
 
 export const createWereadReaderContext = (options: { book: any; apiKey: string; callApi?: CallApi }) => {
-  const book = { ...infoOf(options.book), bookId: bookIdOf(options.book) }
-  const bookId = bookIdOf(book)
+  const bookId = wereadBookIdOf(options.book)
+  const book = { ...infoOf(options.book), bookId }
   const bookUrl = getWereadReadUrl(bookId)
   const callApi: CallApi = options.callApi || ((apiName, params = {}) => callWereadAgentDirect(options.apiKey, apiName, params))
   let chapters: any[] = []
@@ -151,24 +150,12 @@ export const createWereadReaderContext = (options: { book: any; apiKey: string; 
   } as any
 
   const marks = {
+    readOnly: true,
     getAnnotations: getAnnotationMarks,
     getBookmarks: getBookmarkMarks,
     getAll: () => [...getBookmarkMarks(), ...getAnnotationMarks()],
-    updateMark: async (mark: any, updates: any) => {
-      Object.assign(mark, updates)
-      notify()
-      return true
-    },
-    deleteMark: async (mark: any) => {
-      const id = typeof mark === 'string' ? mark : mark?.id
-      highlights = highlights.filter((item, index) => toWereadHighlightMark(item, index, '我的划线', bookId, chapters).id !== id)
-      bookmarks = bookmarks.filter((item, index) => toWereadBookmarkMark(item, index, bookId, chapters).id !== id)
-      bestBookmarks = bestBookmarks.filter((item, index) => toWereadHighlightMark(item, index, '热门划线', bookId, chapters).id !== id)
-      reviews = reviews.filter((item, index) => toWereadReviewMark(item, index, '我的想法', bookId, chapters).id !== id)
-      publicReviews = publicReviews.filter((item, index) => toWereadReviewMark(item, index, '公开想法', bookId, chapters).id !== id)
-      notify()
-      return true
-    },
+    updateMark: async () => false,
+    deleteMark: async () => false,
   }
 
   const load = async () => {
@@ -179,7 +166,7 @@ export const createWereadReaderContext = (options: { book: any; apiKey: string; 
       callApi('/book/bookmarklist', { bookId }, 'bookmarkList'),
       callApi('/book/bookmarklist', { bookId, type: 0 }, 'bookmarks'),
       callApi('/book/bestbookmarks', { bookId, chapterUid: 0 }, 'bestBookmarks'),
-      callApi('/review/list/mine', { bookid: bookId, count: 50 }, 'mineReviews'),
+      options.callApi ? callApi('/review/list/mine', { bookid: bookId, count: 50 }, 'mineReviews') : fetchAllWereadMineReviews(options.apiKey, bookId),
       callApi('/review/list', { bookId, count: 50 }, 'publicReviews'),
     ])
     if (destroyed) return
@@ -210,6 +197,16 @@ export const createWereadReaderContext = (options: { book: any; apiKey: string; 
     destroy: () => {
       destroyed = true
       navigate = null
+      if (bookId && options.apiKey) {
+        void callWereadAgentDirect(options.apiKey, '/book/getprogress', { bookId }).then(async res => {
+          const p = Number(res?.book?.progress || res?.progress || 0)
+          if (p > 0) {
+            const { bookshelfManager } = await import('@/bookshelf/bookshelf')
+            if (await bookshelfManager.hasBook(bookUrl)) await bookshelfManager.updateProgress(bookUrl, p)
+          }
+          window.dispatchEvent(new CustomEvent('sireader:weread-updated'))
+        }).catch(() => {})
+      }
       chapters = []
       highlights = []
       bookmarks = []

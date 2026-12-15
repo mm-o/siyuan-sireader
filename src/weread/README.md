@@ -19,7 +19,7 @@ Content-Type: application/json
 请求体规则：
 
 - `api_name` 必填，用来选择实际接口。
-- `skill_version` 必填，参考项目当前使用 `1.0.3`。
+- `skill_version` 必填，当前使用 `1.0.6`。
 - 业务参数平铺在 JSON 顶层，不包在 `params` 或 `data` 里。
 - `errcode` 非 `0` 时按失败处理。
 
@@ -28,7 +28,7 @@ Content-Type: application/json
 ```json
 {
   "api_name": "/store/search",
-  "skill_version": "1.0.3",
+  "skill_version": "1.0.6",
   "keyword": "三体",
   "scope": 10,
   "count": 20
@@ -41,22 +41,19 @@ Content-Type: application/json
 
 ```text
 src/weread/agent.ts
-src/weread/Weread.vue
+src/weread/context.ts
+src/weread/sync.ts
+src/bookshelf/overview/WereadDetail.vue
 ```
 
 注册入口：
 
 ```text
-src/utils/HttpSources.ts
+src/online/HttpSources.ts
+src/bookshelf/overview/Overview.vue
 ```
 
-在 SiReader 的“微信读书”页面或“来源管理”里启用 `微信读书 Agent API`，把 API Key 填到密码/API Key 输入框。当前书源配置类型还没有单独的 `apiKey` 字段，所以暂用 `auth.password` 保存。
-
-当前实现先接入搜索：
-
-- API：`/store/search`
-- 返回：微信读书书籍元信息、封面、作者、简介、详情页、网页版阅读页
-- 下载：不支持，微信读书 Agent API 返回的是平台书籍数据，不是 EPUB/PDF 文件直链
+在「思阅」标签页切换到“微信读书”即可配置 API Key 并直接使用书架、笔记、书城搜索、推荐、统计与思源同步功能，无需独立标签页。
 
 ## Agent 可调用接口速查
 

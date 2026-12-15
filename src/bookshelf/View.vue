@@ -246,8 +246,8 @@ const isSelected = (item: Item) => isBook(item) ? isBookSelected(item.data) : is
 const toggleSelected = (item: Item) => emit('toggle-select-book', (isBook(item) ? item.data : { url: item.data.id }) as Book)
 const groupCount = (group: GroupConfig) => props.groupCounts[group.id] || 0
 const itemKey = (item: Item) => isGroup(item) ? `group-${item.data.id}` : isBook(item) ? `book-${item.data.url}` : `import-${item.data.id}`
-/** 网格/列表渐进渲染：首批 150 条，哨兵滚入视口再追加；紧凑树视图保持全量 */
-const { visible: visibleItems, sentinel: lazySentinel, hasMore } = useLazyList(() => props.items, { step: 150 })
+/** 网格/列表渐进渲染：首批 48 条，哨兵滚入视口再追加，降低大书架（含本地与微信读书）首屏封面解码压力；紧凑树视图保持全量 */
+const { visible: visibleItems, sentinel: lazySentinel, hasMore } = useLazyList(() => props.items, { step: 48 })
 const compactExpanded = ref<Record<string, boolean>>({})
 const draggedBookUrl = ref('')
 const draggedBookGroups = ref<string[]>([])
