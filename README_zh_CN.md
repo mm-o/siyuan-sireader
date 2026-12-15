@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.4-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.6-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,19 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.6 (2026-12-15)
+
+### 修复
+
+- **分屏并移动后页面跳转**：移除基于 `scrollWidth` 误判重开书的补丁，改为记录已正常加载的章节文档，仅在思源移动标签触发 iframe 重载时复用内存中的书籍对象按原 CFI 原地重建视图，同时屏蔽移动瞬间的无效定位广播，不再跳回开头或覆盖进度。
+- **单页正文过窄与零边距失效**：移除多余的「铺满宽度」开关；单页与连续滚动模式直接由左右边距控制正文宽度（且不叠加分栏间距），双页模式完全交回 foliate 原生 720px 单栏上限（宽屏双栏、窄屏自动退单页）；修正页眉/页脚在边距设为 `0px` 时回退默认值的问题。
+- **EPUB 脚注弹窗与回跳链接**：对齐 readest 原生 `FootnoteHandler`，精准区分正文脚注引用与注释区回跳链接（支持 `id` 与 `[name]` 锚点），解决点击注释回跳误弹窗或打开外部浏览器、非上标数字脚注无法弹窗以及弹窗隐藏态 0×0 排版的问题，并在切换脚注时释放旧弹窗视图。
+
+### 优化
+
+- **打开书籍直达上次阅读位置**：打开 EPUB 前先读取已保存的进度并传给 `view.init({ lastLocation })`，不再先加载第 0 章再跳转，缩短打开时的空白等待。
+- **精简 EPUB 核心与事件链路**：移除冗余的 `ResizeObserver`、手算栏宽公式、重复的设置变更监听、死触摸翻页代码及 500ms 延迟绑定补丁；iframe 键盘翻页统一复用主键盘处理并补充 `PageUp`/`PageDown` 支持；缺失 CSS 资源改为记入诊断日志而非刷屏报错。
 
 ## v3.2.5 (2026-12-14)
 

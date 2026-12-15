@@ -26,8 +26,8 @@ export const createKeyboardHandler = (handlers: KeyboardHandlers) => {
 
     // 通用导航
     const distance = handlers.getScrollStep?.()
-    if (['ArrowLeft', 'ArrowUp'].includes(k) || (k === ' ' && e.shiftKey)) return handlers.handlePrev(distance), consume()
-    if (['ArrowRight', 'ArrowDown', ' '].includes(k)) return handlers.handleNext(distance), consume()
+    if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(k) || (k === ' ' && e.shiftKey)) return handlers.handlePrev(distance), consume()
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(k)) return handlers.handleNext(distance), consume()
   }
 }
 
@@ -80,28 +80,12 @@ export const setupEpubKeyboard = (
       else if (e.button === 4) turn('prev', e)
     })
     doc.addEventListener('keydown', e => {
-      if (e.ctrlKey || e.altKey || e.metaKey) return handler(e)
-      const scroll = reader?.getView?.()?.renderer?.getAttribute?.('flow') === 'scrolled'
-      if (scroll) {
-        const backward = ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)
-        const forward = ['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)
-        if (backward || forward) {
-          e.preventDefault()
-          e.stopPropagation()
-          const size = Number(reader?.getView?.()?.renderer?.size)
-          const distance = Number.isFinite(size) && size > 0 ? size * 0.9 : undefined
-          void (backward ? prev?.(distance) : next?.(distance))
-          return
-        }
-      }
-      if (['ArrowLeft', 'ArrowUp'].includes(e.key) || (e.key === ' ' && e.shiftKey)) return turn('prev', e) || handler(e)
-      if (['ArrowRight', 'ArrowDown', ' '].includes(e.key)) return turn('next', e) || handler(e)
-      return handler(e)
+      if (!isInteractive(e.target)) handler(e)
     })
   }
 
   reader.on('load', ({ doc }: any) => setup(doc))
-  setTimeout(() => reader.getView().renderer?.getContents?.()?.forEach(({ doc }: any) => setup(doc)), 500)
+  reader.getView()?.renderer?.getContents?.()?.forEach(({ doc }: any) => setup(doc))
 }
 
 export const pdfQuickSendCommandId = (type: 'selection' | 'annotation', documentId: string) => 'sireader:send-' + type + ':' + encodeURIComponent(documentId)

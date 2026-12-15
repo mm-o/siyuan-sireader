@@ -58,47 +58,25 @@ const setAttr = (el: Element, name: string, value: string, on: any = true) => {
   if (!on) return el.hasAttribute(name) && el.removeAttribute(name)
   if (el.getAttribute(name) !== value) el.setAttribute(name, value)
 }
-const numericMarker = /^.{0,2}\d+$/
+const numericMarker = /^[\[\(（【〔]?\d+[\]\)）】〕]?$|^[①-⑳*]$/
 const inlineFootnoteSelector = '.js_readerFooterNote,.zhangyue-footnote,.duokan-footnote,.qqreader-footnote'
 const footnoteLinkClasses = ['duokan-footnote', 'footnote-link', 'footnote']
 const footnoteSelector = `${inlineFootnoteSelector},.footnote-link,.footnote`
 const epubTypeOf = (el: Element) => el.getAttribute('epub:type') || el.getAttributeNS('http://www.idpf.org/2007/ops', 'type') || el.getAttribute('type') || ''
 const footnoteId = (href = '') => { const id = href.split('#')[1] || ''; try { return decodeURIComponent(id) } catch { return id } }
-const hasToken = (value: string, tokens: string[]) => value.split(/\s+/).some(token => tokens.includes(token))
-const isExplicitFootnoteReference = (el: Element) => hasToken(epubTypeOf(el), ['noteref', 'biblioref', 'glossref']) || hasToken(el.getAttribute('role') || '', ['doc-noteref', 'doc-biblioref', 'doc-glossref'])
-const shouldCheckAsFootnote = (anchor: HTMLAnchorElement) => {
-  if (!numericMarker.test(anchor.textContent?.trim() || '')) return false
-  for (let container = anchor.parentElement, depth = 0; container && depth < 3; container = container.parentElement, depth++) {
-    if ([...container.querySelectorAll('a')].filter(link => link !== anchor && numericMarker.test(link.textContent?.trim() || '')).length >= 2) return false
-  }
-  return true
-}
+const shouldCheckAsFootnote = (anchor: HTMLAnchorElement) =>
+  !anchor.closest('nav') && numericMarker.test(anchor.textContent?.trim() || '')
 const normalizeFootnoteTypes = (doc?: Document) => {
   doc?.querySelectorAll('[type~="noteref"],[type~="footnote"],[type~="endnote"],[type~="note"],[type~="rearnote"]').forEach(el => {
     const type = el.getAttribute('type')
     if (type && !el.getAttribute('epub:type')) el.setAttribute('epub:type', type)
   })
-  const ids = new Set<string>()
   doc?.querySelectorAll('aside,section').forEach(el => {
     if (/\b(footnote|endnote|rearnote)\b/.test(epubTypeOf(el)) || /\bdoc-(footnote|endnote)\b/.test(el.getAttribute('role') || '')) {
       if (el.matches('aside')) el.classList.add('epubtype-footnote')
       el.setAttribute('data-sr-footnote', 'true')
-      if (el.id) ids.add(el.id)
     }
   })
-  if (ids.size) doc?.querySelectorAll('a[href]').forEach(anchor => {
-    const role = anchor.getAttribute('role') || ''
-    if (ids.has(footnoteId(anchor.getAttribute('href') || '')) && !role.split(/\s+/).includes('doc-noteref')) anchor.setAttribute('role', `${role} doc-noteref`.trim())
-  })
-}
-const sameDocumentFootnote = (anchor: HTMLAnchorElement) => {
-  const target = anchor.ownerDocument.getElementById(footnoteId(anchor.getAttribute('href') || ''))
-  if (!target) return null
-  const source = anchor.closest('[id]')
-  const sourceId = source?.id
-  if (!sourceId) return null
-  const linkedBack = [...target.querySelectorAll<HTMLAnchorElement>('a[href]')].some(link => footnoteId(link.getAttribute('href') || '') === sourceId)
-  return linkedBack ? target : null
 }
 const getInlineFootnote = (target: Element | null) => {
   const element = target?.closest?.(inlineFootnoteSelector) as HTMLElement | null
@@ -117,6 +95,11 @@ const footnotePopupStyles = `
   .epubtype-footnote,aside[epub|type~="endnote"],aside[epub|type~="footnote"],aside[epub|type~="note"],aside[epub|type~="rearnote"]{display:block}
 `
 
+const anchorCoords = (el: Element) => {
+  const rect = el.getBoundingClientRect()
+  const frame = (el.ownerDocument.defaultView?.frameElement as HTMLIFrameElement | null)?.getBoundingClientRect()
+  return { x: (frame?.left || 0) + rect.left, y: (frame?.top || 0) + rect.bottom + 8 }
+}
 const isFootnoteClick = (target: Element | null) => {
   const a = target?.closest?.('a')
   const key = [a?.className, a?.id, a?.getAttribute('href'), a?.getAttribute('type'), a?.getAttribute('role'), a?.getAttribute('epub:type'), a?.getAttributeNS?.('http://www.idpf.org/2007/ops', 'type')].join(' ')
@@ -135,7 +118,7 @@ const mediaTarget = (target: (Element & { title?: string }) | null) => {
 
 const recoverTransformErrors = (book: any) => book?.transformTarget?.addEventListener('data', (event: Event) => {
   const { detail } = event as CustomEvent
-  detail.data = Promise.resolve(detail.data).catch(e => { const error = new Error(`Failed to load ${detail.name}`) as Error & { cause?: unknown }; error.cause = e; console.error(error); return '' })
+  detail.data = Promise.resolve(detail.data).catch(e => { diagnosticLog('warn', 'epub.asset.missing', { name: detail.name, error: e?.message || String(e) }); return '' })
 })
 let openQueue = Promise.resolve()
 const enqueueOpen = <T>(task: () => Promise<T>) => {
@@ -173,7 +156,6 @@ function getLayoutMetrics(settings: ReaderSettings) {
     scroll,
     columns: isMobile() || scroll || viewMode === 'single' ? 1 : 2,
     gap: Math.max(0, layout?.gapPercent ?? layout?.gap ?? 5),
-    fillWidth: Boolean(layout?.fillWidth),
     margins: {
       top: Math.max(0, layout?.marginTopPx ?? legacyMargin),
       right: Math.max(0, layout?.marginRightPx ?? legacyMargin),
@@ -182,9 +164,6 @@ function getLayoutMetrics(settings: ReaderSettings) {
     },
   }
 }
-
-/** 单栏可读性下限：容器放不下两栏这个宽度时，双页自动退回单栏 */
-const MIN_COLUMN_WIDTH = 340
 
 function configureView(view: FoliateView, settings: ReaderSettings) {
   const renderer = view.renderer
@@ -195,23 +174,16 @@ function configureView(view: FoliateView, settings: ReaderSettings) {
     return
   }
   const pageTurnStyle = pageAnimation === 'slide' || pageAnimation === 'curl' ? pageAnimation : 'push'
-  const { scroll, columns: wantedColumns, gap, margins, fillWidth } = getLayoutMetrics(settings)
+  const { scroll, columns, gap, margins } = getLayoutMetrics(settings)
   setAttr(view, 'flow', scroll ? 'scrolled' : 'paginated')
   setAttr(renderer, 'flow', scroll ? 'scrolled' : 'paginated')
-  // 栏数按设置走，但保留可读性下限：放不下两栏时自动退单栏（和 foliate 原生自适应一致）。
-  // max-inline-size 始终等于真正的单栏宽 → CSS 的 column-width 与栏数一致，不会溢出裁切。
-  const content = Math.max(1, view.clientWidth - margins.left - margins.right)
-  const gapPx = Math.round(view.clientWidth * gap / 100)
-  const columns = Math.max(1, Math.min(wantedColumns, Math.floor((content + gapPx) / (MIN_COLUMN_WIDTH + gapPx))))
-  const perColumn = Math.floor((content - gapPx * (columns - 1)) / columns)
-  // 单栏且未开「铺满宽度」时保留 foliate 的 720px 行宽上限
-  const inlineSize = fillWidth || columns > 1 ? Math.max(1, perColumn) : Math.max(1, Math.min(720, perColumn))
-  setAttr(renderer, 'max-inline-size', `${inlineSize}px`)
+  // 双页沿用 foliate 原生 720px 单栏上限（宽屏双栏、窄屏自动退单栏）；单页与滚动由左右边距控制宽度，且不叠加分栏 gap
+  setAttr(renderer, 'max-inline-size', '10000px', columns === 1)
   setAttr(renderer, 'max-column-count', String(columns))
   const animated = !scroll && pageAnimation !== 'none'
   setAttr(renderer, 'animated', '', animated)
   setAttr(renderer, 'turn-style', pageTurnStyle, animated && pageTurnStyle !== 'push')
-  setAttr(renderer, 'gap', `${gap}%`)
+  setAttr(renderer, 'gap', columns > 1 ? `${gap}%` : '0%')
   for (const side of ['top', 'right', 'bottom', 'left'] as const) setAttr(renderer, `margin-${side}`, `${margins[side]}px`)
   applyVisualFilter(visualSettings)
   applyViewTheme(view, getTheme(settings))
@@ -225,22 +197,54 @@ function applyVisualFilter(visual: any = {}) {
     visual.saturate !== 1 && `saturate(${visual.saturate})`,
     visual.invert && 'invert(1) hue-rotate(180deg)'
   ].filter(Boolean)
-  getStyleTag('sireader-visual-filter').textContent = `
+  const css = `
     foliate-view::part(container){background:transparent!important}
     foliate-view[flow="scrolled"]::part(container){grid-column:1/-1!important}
     foliate-view::part(filter){${filters.length ? `filter:${filters.join(' ')}` : ''}}
   `
+  const tag = getStyleTag('sireader-visual-filter')
+  if (tag.textContent !== css) tag.textContent = css
 }
 
 function applyViewTheme(view: FoliateView, theme: any) {
   const bg = getViewBackground(theme)
   const pageBg = theme.bgImg ? 'transparent' : bg
-  view.style.setProperty('--sr-epub-bg', bg)
-  view.style.setProperty('--sr-epub-page-bg', pageBg)
   Object.assign(view.style, { background: bg, color: theme.color })
   Object.assign(view.renderer?.style || {}, { background: pageBg, color: theme.color })
   if (view.parentElement) view.parentElement.style.background = bg
 }
+
+const BASE_EPUB_CSS = `
+  html{box-sizing:border-box!important;hanging-punctuation:allow-end last;orphans:2;widows:2}
+  html,body{-webkit-text-size-adjust:none;text-size-adjust:none}
+  body{margin:0!important;padding:unset;overflow:unset;box-sizing:border-box!important}
+  [align="left"]{text-align:left}
+  [align="right"]{text-align:right}
+  [align="center"]{text-align:center}
+  [align="justify"]{text-align:justify}
+  :is(hgroup,header) p{text-align:unset;hyphens:unset}
+  div.left *,p.left *{text-align:left}
+  div.right *,p.right *{text-align:right}
+  div.center *,p.center *{text-align:center}
+  div.justify *,p.justify *{text-align:justify}
+  img,svg,p:has(img),figure,figure *{background-color:transparent!important}
+  p:has(img){text-indent:0!important;margin:0!important}
+  p>font:only-child{display:flow-root}
+  pre,code,kbd{font-family:monospace;font-variant-ligatures:none;white-space:pre-wrap!important}
+  aside[epub|type~="footnote"],
+  aside[epub|type~="endnote"],
+  aside[epub|type~="note"],
+  aside[epub|type~="rearnote"],
+  section[epub|type~="footnote"],
+  section[epub|type~="endnote"],
+  section[epub|type~="rearnote"],
+  [role~="doc-footnote"],
+  [role~="doc-endnote"],
+  .epubtype-footnote,
+  .duokan-footnote-content,
+  .duokan-footnote-item,
+  [data-sr-footnote]{display:none!important}
+`
 
 function applyCustomCSS(view: FoliateView, settings: ReaderSettings) {
   if (view.isFixedLayout) return
@@ -254,64 +258,20 @@ function applyCustomCSS(view: FoliateView, settings: ReaderSettings) {
   const font = customFont ? `"${customFont}", sans-serif` : text.fontFamily || 'serif'
   const overrideFont = Boolean(text.overrideFont)
   const fontFile = text.customFont?.fontFile || ''
-  const localFont = fontFile.startsWith('local:')
-  const fontUrl = customFont && !localFont ? location.origin + customFontUrl(fontFile) : ''
-  const fontFace = customFont && !localFont ? `@font-face{font-family:"${customFont}";src:url("${fontUrl}");font-display:swap}` : ''
+  const fontFace = customFont && fontFile && !fontFile.startsWith('local:')
+    ? `@font-face{font-family:"${customFont}";src:url("${location.origin + customFontUrl(fontFile)}");font-display:swap}`
+    : ''
   const contentBackground = getViewBackground(theme)
   const css = [
     `@namespace epub "http://www.idpf.org/2007/ops";`,
     fontFace,
-    `
-    html{
-      color-scheme:${dark ? 'dark' : 'light'};
-      background:${contentBackground}!important;
-      background-color:${theme.bg}!important;
-      box-sizing:border-box!important;
-      hanging-punctuation:allow-end last;
-      orphans:2;
-      widows:2;
-      ${mobile ? '-webkit-touch-callout:none!important;' : ''}
-    }
-    html,body{color:${theme.color}!important;background:${contentBackground}!important;background-color:${theme.bg}!important;-webkit-text-size-adjust:none;text-size-adjust:none}
-    body{
-      color:${theme.color}!important;
-      margin:0!important;
-      padding:unset;
-      overflow:unset;
-      box-sizing:border-box!important;
-      ${mobile ? 'width:100%!important;min-width:100%!important;max-width:none!important;display:block!important;' : ''}
-    }
-    [align="left"]{text-align:left}
-    [align="right"]{text-align:right}
-    [align="center"]{text-align:center}
-    [align="justify"]{text-align:justify}
-    :is(hgroup,header) p{text-align:unset;hyphens:unset}
-    div.left *,p.left *{text-align:left}
-    div.right *,p.right *{text-align:right}
-    div.center *,p.center *{text-align:center}
-    div.justify *,p.justify *{text-align:justify}
-    img,svg,p:has(img),figure,figure *{background-color:transparent!important}
-    p:has(img){text-indent:0!important;margin:0!important}
-    p>font:only-child{display:flow-root}
-    ${[.5, .75, 1, 1.2, 1.5, 2, 3].map((scale, i) => `font[size="${i + 1}"]{font-size:${i === 0 ? Math.max(8, text.fontSize * scale) : text.fontSize * scale}px}`).join('')}
-    ${overrideFont ? `body *:not(pre):not(code):not(kbd):not(.code):not(pre *):not(code *):not(kbd *):not(.code *){font-family:${font}!important}` : ''}
-    ${getEpubTypographyCSS(settings)}
-    pre,code,kbd{font-family:monospace;font-variant-ligatures:none;white-space:pre-wrap!important}
-    ${mobile ? 'body>*{max-width:100%!important}img,svg,video,table,pre,code{max-width:100%!important}' : ''}
-    aside[epub|type~="footnote"],
-    aside[epub|type~="endnote"],
-    aside[epub|type~="note"],
-    aside[epub|type~="rearnote"],
-    section[epub|type~="footnote"],
-    section[epub|type~="endnote"],
-    section[epub|type~="rearnote"],
-    [role~="doc-footnote"],
-    [role~="doc-endnote"],
-    .epubtype-footnote,
-    .duokan-footnote-content,
-    .duokan-footnote-item,
-    [data-sr-footnote]{display:none!important}
-  `
+    BASE_EPUB_CSS,
+    `html{color-scheme:${dark ? 'dark' : 'light'};--theme-bg-color:${theme.bg};${mobile ? '-webkit-touch-callout:none!important;' : ''}}`,
+    `html,body{color:${theme.color}!important;background:${contentBackground}!important;background-color:${theme.bg}!important}`,
+    mobile ? `body{width:100%!important;min-width:100%!important;max-width:none!important;display:block!important}body>*{max-width:100%!important}img,svg,video,table,pre,code{max-width:100%!important}` : '',
+    [.5, .75, 1, 1.2, 1.5, 2, 3].map((scale, i) => `font[size="${i + 1}"]{font-size:${i === 0 ? Math.max(8, text.fontSize * scale) : text.fontSize * scale}px}`).join(''),
+    overrideFont ? `body *:not(pre):not(code):not(kbd):not(.code):not(pre *):not(code *):not(kbd *):not(.code *){font-family:${font}!important}` : '',
+    getEpubTypographyCSS(settings),
   ].join('')
   const renderer = view.renderer as any
   const styles = [`html{font-family:${font};font-size:${text.fontSize}px;font-weight:${text.fontWeight};line-height:${settings.paragraphSettings.lineHeight}}`, css]
@@ -335,7 +295,6 @@ function getCurrentLocation(view: FoliateView): Location | null {
 
 export class FoliateReader {
   private view: FoliateView
-  private container: HTMLElement
   private settings: ReaderSettings
   private plugin: Plugin
   private eventListeners = new Map<string, Set<Function>>()
@@ -345,12 +304,9 @@ export class FoliateReader {
   private footnoteHref = ''
   private destroyed = false
   private layoutActivity = { relocations: 0 }
-  private hostSize = ''
-  private repairedFor = ''
-  private source: any = null
-  private repairing = false
-  private hostObserver?: ResizeObserver
-  private settle = 0
+  private loadedDocs = new WeakSet<Document>()
+  private lastCfi = ''
+  private reloading = false
   private onSettingsChanged = (event: Event) => this.updateSettings((event as CustomEvent).detail)
   private closeFootnote = () => document.querySelectorAll<HTMLElement>('[data-footnote-tooltip]').forEach(el => Object.assign(el.style, { display: 'none', opacity: '0', transform: 'translateY(-8px)' }))
   private closeFloaters = () => { this.closeFootnote(); this.emit('content-interaction') }
@@ -362,35 +318,26 @@ export class FoliateReader {
   public searchManager: EPUBSearch
 
   constructor(options: ReaderOptions) {
-    this.container = options.container
     this.settings = options.settings
     this.plugin = options.plugin
     this.view = createFoliateView(options.container)
     this.searchManager = new EPUBSearch(this.view)
     this.setupEventListeners()
     this.listenToSettingsChanges()
-    // 和 foliate 一样用 ResizeObserver 跟手：尺寸一变就更新配置，重排仍由 foliate 自己做
-    if (typeof ResizeObserver !== 'undefined') {
-      this.hostObserver = new ResizeObserver(() => this.resize())
-      this.hostObserver.observe(this.container)
-    }
   }
 
-  async open(file: File | string | any | (() => Promise<File | string | any>), format?: string) {
+  async open(file: File | string | any | (() => Promise<File | string | any>), format?: string, initialLocation?: string | number) {
     await enqueueOpen(async () => {
       if (this.destroyed) return
       const input = typeof file === 'function' ? await file() : file
       const source = (isTxtSource(input) || (format === 'txt' && !isKnownEbookSource(input))) ? await createTxtBook(input) : input
       if (this.destroyed) return
-      this.source = source
       await this.view.open(source)
       if (this.destroyed) return this.view.close?.()
       recoverTransformErrors(this.view.book)
       this.applySettings()
-      await this.view.init?.({})
+      await this.view.init?.(initialLocation != null ? { lastLocation: initialLocation } : {})
       if (this.destroyed) return this.view.close?.()
-      this.hostSize = this.sizeKey()
-      if (this.marks) await this.marks.init()
       diagnosticLog('debug', 'epub.opened', { title: readText(this.view.book?.metadata?.title) })
       this.emit('loaded', { book: this.view.book })
     })
@@ -403,57 +350,35 @@ export class FoliateReader {
     applyCustomCSS(this.view, this.settings)
   }
 
-  private sizeKey() {
-    const width = Math.round(this.container.clientWidth)
-    return width ? `${width}x${Math.round(this.container.clientHeight)}` : ''
-  }
-
-  /** 尺寸一变就跟手更新配置；重排交给 foliate 原生 render（属性变化即触发） */
+  /** 思源分屏移动标签会 reparent DOM 导致 iframe 被浏览器重载；仅在此场景下按原 CFI 原地重建 renderer，日常缩放完全交由 foliate 原生处理 */
   resize = () => {
-    if (this.destroyed) return
-    const size = this.sizeKey()
-    if (!size || size === this.hostSize) return
-    this.hostSize = size
-    configureView(this.view, this.settings)
-    // 陈旧判定要读 iframe 布局，等停手再做（拖动中逐帧读会卡）
-    clearTimeout(this.settle)
-    this.settle = window.setTimeout(() => this.repairIfStale(size), 150)
+    if (!this.destroyed && !this.reloading && this.hasReloadedIframe()) void this.reloadRenderer()
   }
 
-  /** 同一个尺寸只重开一次：避免"重开后仍判陈旧"导致的无限重建（闪烁） */
-  private repairIfStale(size: string) {
-    if (this.repairing || size === this.repairedFor) return
-    if (!this.contentStale(this.view.renderer as any)) return
-    this.repairedFor = size
-    void this.reopenAt((this.view.lastLocation as any)?.cfi)
+  private hasReloadedIframe() {
+    const frames = this.view.renderer?.shadowRoot?.querySelectorAll('iframe')
+    return !!frames?.length && Array.from(frames).some(
+      frame => frame.style.visibility === 'visible' && frame.contentDocument && !this.loadedDocs.has(frame.contentDocument)
+    )
   }
 
-  /** iframe 文档排版宽度明显超出容器宽度 = 还停在旧栏宽 */
-  private contentStale(renderer: any) {
-    const box = renderer?.clientWidth || 0
-    const frames = box ? Array.from(renderer?.shadowRoot?.querySelectorAll('iframe') || []) : []
-    return frames.some((f: any) => (f.contentDocument?.documentElement?.scrollWidth || 0) > box * 1.25)
-  }
-
-  /** 视图重建只能靠重开书 */
-  private async reopenAt(cfi?: string) {
-    if (this.repairing || this.destroyed || !this.source) return
-    this.repairing = true
+  private async reloadRenderer() {
+    if (this.reloading || this.destroyed || !this.view.book) return
+    this.reloading = true
+    const cfi = this.lastCfi || (this.view.lastLocation as any)?.cfi
+    const book = this.view.book
     try {
       this.view.close?.()
-      await this.view.open(this.source)
+      await this.view.open(book)
       if (this.destroyed) return
-      recoverTransformErrors(this.view.book)
       this.applySettings()
-      await this.view.init?.({})
-      if (this.destroyed) return
-      if (cfi) await this.view.goTo(cfi).catch(() => {})
+      await this.view.init?.(cfi ? { lastLocation: cfi } : {})
     } finally {
-      this.repairing = false
+      this.reloading = false
     }
   }
 
-  private handleLoad(detail: any) { normalizeFootnoteTypes(detail?.doc); this.bindContentMedia(detail?.doc, detail?.index); this.emit('load', detail) }
+  private handleLoad(detail: any) { if (detail?.doc) this.loadedDocs.add(detail.doc); normalizeFootnoteTypes(detail?.doc); this.bindContentMedia(detail?.doc, detail?.index); this.emit('load', detail) }
 
   private cfiFor(doc: Document, index: number | undefined, node: Node) {
     try { const range = doc.createRange(); range.selectNode(node); return index !== undefined ? (this.view as any).getCFI(index, range) : '' } catch { return '' }
@@ -480,7 +405,7 @@ export class FoliateReader {
     doc.addEventListener('click', ((event: MouseEvent) => {
       const target = event.target as Element | null
       const note = getInlineFootnote(target)
-      if (note) return event.preventDefault(), event.stopPropagation(), this.renderInlineFootnote(note.element, note.text)
+      if (note) return event.preventDefault(), event.stopPropagation(), this.renderFootnoteContent(note.element, note.text)
       const media = mediaTarget(target)
       if (!media) return target?.closest?.('a[href]') ? undefined : this.closeFloaters()
       this.closeFloaters()
@@ -495,13 +420,16 @@ export class FoliateReader {
       view.style.cssText = 'display:block;width:100%;height:88px'
       view.addEventListener('link', ((event: CustomEvent) => {
         event.preventDefault()
-        let id = this.footnoteHref.split('#')[1]
-        try { id = id && decodeURIComponent(id) } catch {}
+        const tooltip = this.getFootnoteTooltip()
+        hideTooltip(tooltip, 0)
+        const id = footnoteId(this.footnoteHref)
         if (id && event.detail.a?.id === id) return
-        const detail = { ...event.detail, follow: true }
-        this.footnote.handle(this.view.book, { detail, preventDefault: () => event.preventDefault() } as any)?.catch(() => this.view.goTo(detail.href))
+        if (event.detail.href) void this.view.goTo(event.detail.href).catch(() => {})
       }) as EventListener)
       const tooltip = this.getFootnoteTooltip()
+      ;(tooltip.querySelector('foliate-view') as any)?.close?.()
+      // 先保持隐藏占位以便 foliate-view 获得真实宽度排版，render 时再显示
+      Object.assign(tooltip.style, { display: 'block', visibility: 'hidden', opacity: '0' })
       tooltip.innerHTML = createTooltip({
         icon: '#iconMark',
         iconColor: '#ef4444',
@@ -509,19 +437,16 @@ export class FoliateReader {
         content: '<div data-footnote-content style="height:88px;overflow:auto;user-select:text"></div>',
       })
       tooltip.querySelector('[data-footnote-content]')?.append(view)
-      view.renderer?.setAttribute?.('flow', 'scrolled')
-      view.renderer?.setAttribute?.('no-preload', '')
-      view.renderer?.setAttribute?.('no-background', '')
-      view.renderer?.setAttribute?.('margin-top', '0px')
-      view.renderer?.setAttribute?.('margin-right', '0px')
-      view.renderer?.setAttribute?.('margin-bottom', '0px')
-      view.renderer?.setAttribute?.('margin-left', '0px')
-      view.renderer?.setAttribute?.('gap', '0%')
+      for (const [k, v] of [['flow', 'scrolled'], ['no-preload', ''], ['no-background', ''], ['max-inline-size', '10000px'], ['margin-top', '0px'], ['margin-right', '0px'], ['margin-bottom', '0px'], ['margin-left', '0px'], ['gap', '0%']]) {
+        view.renderer?.setAttribute?.(k, v)
+      }
       view.renderer?.setStyles?.(`@namespace epub "http://www.idpf.org/2007/ops";${footnotePopupStyles}`)
     }) as EventListener)
     this.footnote.addEventListener('render', ((e: CustomEvent) => this.renderFootnote(e.detail)) as EventListener)
     this.view.addEventListener('relocate', ((e: CustomEvent) => {
-      if (this.destroyed) return
+      // 忽略重建中以及 DOM reparenting 导致 iframe 重载后的无效 relocate，避免覆盖真实阅读位置
+      if (this.destroyed || this.reloading || this.hasReloadedIframe()) return
+      if (e.detail?.cfi) this.lastCfi = e.detail.cfi
       this.layoutActivity.relocations++
       this.emit('relocate', e.detail)
     }) as EventListener)
@@ -532,15 +457,24 @@ export class FoliateReader {
       const { a, href } = e.detail
       if (!a || !href) return this.emit('link', e.detail)
       this.closeFloaters()
+      // 指向更靠前锚点/章节的链接是注释回跳，直接放行给 foliate 原生跳转
+      if (this.isBacklink(a, href)) return this.emit('link', e.detail)
       this.footnoteAnchor = a
-      const sameDocNote = sameDocumentFootnote(a)
-      if (sameDocNote) return e.preventDefault(), this.renderSameDocFootnote(a, sameDocNote)
-      if (footnoteLinkClasses.some(cls => a.classList.contains(cls)) || isExplicitFootnoteReference(a)) e.detail.follow = true
-      else if (shouldCheckAsFootnote(a)) e.detail.check = true
+      if (footnoteLinkClasses.some(cls => a.classList.contains(cls)) || shouldCheckAsFootnote(a)) e.detail.follow = true
       const handled = this.footnote.handle(this.view.book, e as any)
-      if (handled) return handled.catch(() => this.view.goTo(e.detail.href))
+      if (handled) return handled.catch(() => { this.closeFootnote(); return this.view.goTo(href) })
       this.emit('link', e.detail)
     }) as EventListener)
+  }
+
+  private isBacklink(anchor: HTMLAnchorElement, href: string) {
+    const id = footnoteId(href)
+    const doc = anchor.ownerDocument
+    const target = id ? (doc.getElementById(id) || doc.querySelector(`[name="${CSS.escape(id)}"]`)) : null
+    if (target) return !!(target.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const cur = this.view.renderer?.getContents?.()?.find((c: any) => c.doc === doc)?.index ?? this.view.lastLocation?.index
+    const dest = this.view.book?.resolveHref?.(href)?.index
+    return typeof cur === 'number' && typeof dest === 'number' && dest < cur
   }
 
   private getFootnoteTooltip() {
@@ -553,22 +487,14 @@ export class FoliateReader {
     return tooltip
   }
 
-  private renderInlineFootnote(el: HTMLElement, text: string) {
-    this.renderFootnoteContent(el, text)
-  }
-
-  private renderSameDocFootnote(anchor: HTMLElement, target: Element) {
-    this.renderFootnoteContent(anchor, target.innerHTML, true)
-  }
-
-  private renderFootnoteContent(anchor: HTMLElement, value: string, html = false) {
+  private renderFootnoteContent(anchor: HTMLElement, value: string) {
     const tooltip = this.getFootnoteTooltip()
-    tooltip.innerHTML = createTooltip({ icon: '#iconMark', iconColor: '#ef4444', title: this.plugin.i18n.footnote || '脚注', content: `<div data-footnote-content style="max-height:min(360px,calc(100vh - 120px));overflow:auto;user-select:text;padding:14px;font-size:13px;line-height:1.7;${html ? '' : 'white-space:pre-wrap'}"></div>` })
-    const content = tooltip.querySelector('[data-footnote-content]')!
-    html ? content.innerHTML = value : content.textContent = value
-    const rect = anchor.getBoundingClientRect()
-    const frameRect = (anchor.ownerDocument.defaultView?.frameElement as HTMLIFrameElement | null)?.getBoundingClientRect()
-    showTooltip(tooltip, (frameRect?.left || 0) + rect.left, (frameRect?.top || 0) + rect.bottom + 8)
+    ;(tooltip.querySelector('foliate-view') as any)?.close?.()
+    tooltip.innerHTML = createTooltip({ icon: '#iconMark', iconColor: '#ef4444', title: this.plugin.i18n.footnote || '脚注', content: '<div data-footnote-content style="max-height:min(360px,calc(100vh - 120px));overflow:auto;user-select:text;padding:14px;font-size:13px;line-height:1.7;white-space:pre-wrap"></div>' })
+    tooltip.querySelector('[data-footnote-content]')!.textContent = value
+    const { x, y } = anchorCoords(anchor)
+    tooltip.style.visibility = 'visible'
+    showTooltip(tooltip, x, y)
   }
 
   private renderFootnote({ view, href, type, target }: any) {
@@ -586,8 +512,7 @@ export class FoliateReader {
       content: '',
       id: target?.id ? `#${target.id}` : '',
     })
-    const currentHeader = tooltip.firstElementChild
-    currentHeader?.replaceWith(header.firstElementChild!)
+    tooltip.firstElementChild?.replaceWith(header.firstElementChild!)
     const content = tooltip.querySelector<HTMLElement>('[data-footnote-content]')
     if (content && !content.contains(view)) content.append(view)
     let adjustments = 0
@@ -599,15 +524,14 @@ export class FoliateReader {
     const popupHeader = tooltip.firstElementChild as HTMLElement | null
     if (popupHeader) {
       popupHeader.style.cursor = 'pointer'
-      popupHeader.onclick = () => { hideTooltip(tooltip!, 0); this.goTo(href).catch(() => {}) }
+      popupHeader.onclick = () => { hideTooltip(tooltip, 0); this.goTo(href).catch(() => {}) }
     }
-    const rect = a.getBoundingClientRect()
-    const frameRect = (a.ownerDocument.defaultView?.frameElement as HTMLIFrameElement | null)?.getBoundingClientRect()
-    const x = (frameRect?.left || 0) + rect.left, y = (frameRect?.top || 0) + rect.bottom + 8
+    const { x, y } = anchorCoords(a)
     let timer: any
+    tooltip.style.visibility = 'visible'
     showTooltip(tooltip, x, y)
-    a.onmouseenter = () => { clearTimeout(timer); showTooltip(tooltip!, x, y) }
-    a.onmouseleave = () => { timer = setTimeout(() => hideTooltip(tooltip!), 100) }
+    a.onmouseenter = () => { clearTimeout(timer); tooltip.style.visibility = 'visible'; showTooltip(tooltip, x, y) }
+    a.onmouseleave = () => { timer = setTimeout(() => hideTooltip(tooltip), 100) }
     tooltip.onmouseenter = () => clearTimeout(timer)
     tooltip.onmouseleave = () => hideTooltip(tooltip)
   }
@@ -620,7 +544,6 @@ export class FoliateReader {
   private check = () => !this.destroyed && !!this.view.book && !!this.view.renderer
 
   async goTo(target: string | number | Location) { return this.check() ? await this.view.goTo(target) : null }
-  async goToTextStart() { this.check() && await this.view.goToTextStart?.() }
   async goLeft() { this.check() && await this.view.goLeft() }
   async goRight() { this.check() && await this.view.goRight() }
   async prev(distance?: number) { this.check() && await this.view.prev(distance) }
@@ -630,11 +553,6 @@ export class FoliateReader {
   getLocation = () => getCurrentLocation(this.view)
   getProgress = () => this.view.lastLocation
 
-  canGoBack = () => this.view.history?.canGoBack ?? false
-  canGoForward = () => this.view.history?.canGoForward ?? false
-  goBack = () => this.view.history?.back()
-  goForward = () => this.view.history?.forward()
-
   async *search(query: string, options?: any) {
     yield* this.searchManager.search(query, options)
   }
@@ -642,26 +560,6 @@ export class FoliateReader {
   clearSearch = () => this.searchManager.clear()
   nextSearchResult = () => this.searchManager.next()
   prevSearchResult = () => this.searchManager.prev()
-  getSearchResults = () => this.searchManager.getResults()
-  getCurrentSearchResult = () => this.searchManager.getCurrent()
-
-  async select(target: string | Location) {
-    if ((this.view as any).select) await (this.view as any).select(target)
-  }
-
-  deselect = () => (this.view as any).deselect?.()
-
-  getSelectedText(): { text: string; range: Range } | null {
-    try {
-      for (const { doc } of this.view.renderer?.getContents?.() || []) {
-        const selection = doc.defaultView?.getSelection()
-        if (selection && !selection.isCollapsed) return { text: selection.toString(), range: selection.getRangeAt(0) }
-      }
-    } catch (error) {
-      console.error('[Reader] Selection error:', error)
-    }
-    return null
-  }
 
   on(event: string, cb: Function) {
     (this.eventListeners.get(event) || (this.eventListeners.set(event, new Set()), this.eventListeners.get(event)!)).add(cb)
@@ -687,9 +585,6 @@ export class FoliateReader {
   async destroy() {
     if (this.destroyed) return
     this.destroyed = true
-    this.hostObserver?.disconnect()
-    this.hostObserver = undefined
-    clearTimeout(this.settle)
     window.removeEventListener('sireaderSettingsUpdated', this.onSettingsChanged)
     this.themeObserver?.disconnect()
     this.eventListeners.clear()

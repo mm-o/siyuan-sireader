@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.4-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.6-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,19 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.6 (2026-12-15)
+
+### Fixed
+
+- **Page jump after "split and move"**: removed the `scrollWidth`-based stale-layout heuristic that falsely triggered full book reloads. The reader now tracks loaded section documents and rebuilds the renderer in place at the saved CFI only when SiYuan reparents a tab and reloads its iframes, while ignoring stale `relocate` events during the move so reading progress is never overwritten.
+- **Narrow single-page text and zero-margin fallback**: removed the redundant "Fill Width" toggle; single-page and scrolled modes now expand to the reading area controlled directly by left/right margins (without adding column gap), while two-page mode delegates to foliate's native 720px measure (two columns when wide, auto-collapsing to one when narrow). Fixed header/footer margins falling back to defaults when set to `0px`.
+- **EPUB footnote popups and backlinks**: aligned with Readest's native `FootnoteHandler` to distinguish in-text footnote references from endnote backlinks (supporting both `id` and `[name]` anchors), fixing backlinks opening in an external browser, non-superscript numeric footnotes failing to pop up, and 0×0 popup layout while hidden, and closing previous popup views before opening a new one.
+
+### Improved
+
+- **Open directly at the saved reading position**: passes the saved CFI/chapter into `view.init({ lastLocation })` so opening an EPUB no longer renders section 0 before jumping.
+- **Streamlined EPUB core and event pipeline**: removed the duplicate `ResizeObserver`, manual column-width math, duplicate settings listener, dead touch-paging code, and 500ms keyboard setup timer; unified iframe key handling with `PageUp`/`PageDown` support; downgraded missing EPUB CSS assets to diagnostic warnings.
 
 ## v3.2.5 (2026-12-14)
 

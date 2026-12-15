@@ -259,8 +259,6 @@
   "marginLeftPx": "Left Margin",
   "marginRightPx": "Right Margin",
   "gapPercent": "Column Gap",
-  "fillWidth": "Fill Width",
-  "fillWidthDesc": "Off keeps a comfortable measure (about 720px) and falls back to a single page when the window narrows; on stretches the text to the reading area",
   "showHeader": "Show Header",
   "showFooter": "Show Footer",
   "showProgressInfo": "Show Reading Progress",

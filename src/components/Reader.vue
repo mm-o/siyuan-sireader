@@ -4,9 +4,9 @@
     <div v-if="loading || error" class="reader-loading"><div v-if="loading" class="spinner"></div><div>{{ error || 'Loading...' }}</div></div>
     <div v-if="showToc&&!loading" class="reader-overlay" @click="closePanels"/>
     <EmbedPdfReader v-if="isEmbedPdfMode" ref="embedPdfReaderRef" :source="embedPdfSource" :book-url="currentBookUrl" :storage-key="props.bookInfo?.dataId || currentBookUrl" :settings="currentSettings" :theme="currentSettings?.theme" :custom-theme="currentSettings?.customTheme" :i18n="i18n" :on-annotation-persisted="syncEmbedPdfEvent" class="viewer-container" @ready="handleEmbedPdfReady" @read-only="setPdfReadOnly" @detached="detachPdfView"/>
-    <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showHeader" class="reader-header" :style="{height:`${currentSettings.layoutSettings.marginTopPx||44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx||16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx||16)+8}px`}">{{ chapterTitle }}</div>
+    <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showHeader" class="reader-header" :style="{height:`${currentSettings.layoutSettings.marginTopPx??44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx??16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx??16)+8}px`}">{{ chapterTitle }}</div>
     <div v-if="!isEmbedPdfMode" ref="viewerContainerRef" class="viewer-container" :class="{ 'is-split-dragging': splitDragging }" :style="viewerGutter"></div>
-    <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showFooter" class="reader-footer" :style="{height:`${currentSettings.layoutSettings.marginBottomPx||44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx||16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx||16)+8}px`}">{{ footerInfo }}</div>
+    <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showFooter" class="reader-footer" :style="{height:`${currentSettings.layoutSettings.marginBottomPx??44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx??16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx??16)+8}px`}">{{ footerInfo }}</div>
     <div v-if="!isEmbedPdfMode&&!loading" class="reader-progress" aria-hidden="true"><span :style="{transform:`scaleX(${readingProgress})`}"/></div>
     <Transition name="toc-popup">
       <div v-if="showToc&&!loading" class="reader-toc-popup" @click.stop>
@@ -153,7 +153,6 @@ const updateSettingsState=(settings:ReaderSettings)=>{
 }
 const saveReaderSettings=async()=>{const settings=currentSettings.value||props.settings;settings&&await settingsManager.save(settings)}
 const closePanels=()=>{showToc.value=false}
-const hasSettingChanged=(prev:any,next:any,keys:string[])=>keys.some(key=>JSON.stringify(prev?.[key])!==JSON.stringify(next?.[key]))
 const getBookName=()=>props.bookInfo?.title||props.file?.name||props.url?.split('/').pop()?.split('?')[0]||'book'
 const markPanelRef = ref()
 const markManager = ref<MarkManager | null>(null)
@@ -162,8 +161,7 @@ const handleSettingsUpdate=async(e:Event)=>{
   const prev=currentSettings.value
   updateSettingsState(s)
   syncReadingProgress()
-  hasSettingChanged(prev,s,['theme','customTheme','backgroundImage','textSettings','paragraphSettings','layoutSettings','visualSettings','viewMode','pageAnimation'])&&reader?.updateSettings?.(s)
-    JSON.stringify(prev?.tts)!==JSON.stringify(s?.tts)&&await syncTTS()
+  JSON.stringify(prev?.tts)!==JSON.stringify(s?.tts)&&await syncTTS()
 }
 const containerRef = ref<HTMLElement>()
 const viewerContainerRef = ref<HTMLElement>()
@@ -172,8 +170,8 @@ const viewerGutter = computed(() => {
   const layout = currentSettings.value?.layoutSettings
   if (currentSettings.value?.viewMode !== 'scroll' || !layout) return undefined
   return {
-    paddingTop: layout.showHeader ? `${layout.marginTopPx || 44}px` : '0px',
-    paddingBottom: layout.showFooter ? `${layout.marginBottomPx || 44}px` : '0px',
+    paddingTop: layout.showHeader ? `${layout.marginTopPx ?? 44}px` : '0px',
+    paddingBottom: layout.showFooter ? `${layout.marginBottomPx ?? 44}px` : '0px',
     boxSizing: 'border-box' as const,
   }
 })
@@ -191,18 +189,8 @@ const hasBookmark = ref(false)
 const currentBookUrl = ref('')
 const getBookUrl = () => currentBookUrl.value || props.bookInfo?.url || props.url || ''
 let readerFocused = false
-let touchStartX=0,touchStartY=0
-const touchTargets = new Set<EventTarget>()
-const canHandleTouchPaging=()=>false
-const resetTouch=()=>{touchStartX=0;touchStartY=0}
-const isTouchActionTarget=(target:EventTarget|null)=>target instanceof HTMLElement&&!!target.closest('.reader-toolbar-group,.reader-toc-popup,.mark-menu,.sr-popup-panel,input,textarea,button,select,a,[contenteditable="true"]')
 const toggleMobileToolbar=()=>isMobile()&&(mobileToolbarVisible.value=!mobileToolbarVisible.value)
 const handleTapZone=(x:number)=>{if(!isMobile()||getSettings()?.viewMode==='scroll')return;const third=(containerRef.value?.clientWidth||window.innerWidth)/3;if(x<third)return handlePrev();if(x>third*2)return handleNext();toggleMobileToolbar()}
-const handleTouchStart=(e:TouchEvent)=>{if(canHandleTouchPaging()&&e.touches.length===1){touchStartX=e.touches[0].clientX;touchStartY=e.touches[0].clientY}}
-const handleTouchEnd=(e:TouchEvent)=>{if(!canHandleTouchPaging()||!touchStartX)return;const{clientX:x,clientY:y}=e.changedTouches[0],dx=x-touchStartX,dy=y-touchStartY;resetTouch();if(isTouchActionTarget(e.target))return;if(Math.abs(dx)>=50&&Math.abs(dx)>Math.abs(dy))return dx>0?handlePrev():handleNext();if(Math.abs(dx)<=30&&Math.abs(dy)<=30)handleTapZone(x)}
-const touchPagingEvents:[string,EventListener,AddEventListenerOptions?][]=[['touchstart',handleTouchStart as EventListener,{capture:true,passive:true}],['touchend',handleTouchEnd as EventListener,{capture:true,passive:true}]]
-const bindTouchPaging=(target:EventTarget|null|undefined)=>{if(!isMobile()||!target||touchTargets.has(target))return;touchTargets.add(target);touchPagingEvents.forEach(([type,handler,options])=>target.addEventListener(type,handler,options))}
-const unbindTouchPaging=()=>{touchTargets.forEach(target=>touchPagingEvents.forEach(([type,handler])=>target.removeEventListener(type,handler,true)));touchTargets.clear()}
 const embedPdfSource = ref<File | string | null>(null)
 const embedPdfDocumentContext = ref<{ documentId: string; bookUrl: string; storageKey: string; linkBookUrl?: string; pageMap?: number[] } | null>(null)
 const embedPdfPages = shallowRef<any>(null)
@@ -544,7 +532,9 @@ const init=async()=>{
       await initEmbedPdfMode(loadSource)
     }else{
       reader=await createReader({container:viewerContainerRef.value!,settings:getSettings()!,plugin:props.plugin})
-        await reader.open(async()=>await loadSource()||await Promise.reject(new Error(i18n.value.bookMissing || 'No book provided')),props.bookInfo?.format)
+      const savedBook = !isTemporary ? await bookshelfManager.getBook(bookUrl).catch(() => null) : null
+      const initialLocation = savedBook?.pos?.cfi || (Number.isInteger(savedBook?.chapter) ? savedBook.chapter : undefined)
+      await reader.open(async()=>await loadSource()||await Promise.reject(new Error(i18n.value.bookMissing || 'No book provided')),props.bookInfo?.format,initialLocation)
       const view=reader.getView()
       markManager.value=createMarkManager({format:'epub',view,plugin:props.plugin,bookUrl,bookName:getBookName(),reader})
       !isTemporary&&await markManager.value.init()
@@ -554,15 +544,14 @@ const init=async()=>{
       reader.on('table-menu', openTableMenu)
       reader.on('table-open', openTableMenu)
       reader.on('content-interaction', () => { closeMediaMenu(); notifyHostClick() })
-      !isTemporary&&bookshelfManager.restoreProgress(bookUrl,reader).catch(()=>{})
       reader.on('relocate',onProgress)
       setupEpubKeyboard(
         reader,
-        handleKeydown,
+        keyboardHandler,
         (doc,e)=>markPanelRef.value?.checkSelection(doc,e),
         x=>handleTapZone(x),
-        distance=>isEpubScrollMode()?reader?.prev(distance):reader?.goLeft(),
-        distance=>isEpubScrollMode()?reader?.next(distance):reader?.goRight()
+        handlePrev,
+        handleNext
       )
       currentView.value=view
       flushJump()
@@ -671,9 +660,9 @@ const events=[
 ]as const
 const suppressError=(e:PromiseRejectionEvent)=>/createTreeWalker|destroy/.test(e.reason?.message||'')&&e.preventDefault()
 const setupTabObserver=()=>{if(isMobile())return;let el=containerRef.value?.parentElement;while(el){if(el.hasAttribute('data-id')){const h=document.querySelector(`li[data-type="tab-header"][data-id="${el.getAttribute('data-id')}"]`);if(h){const obs=new MutationObserver(ms=>ms.forEach(m=>{if(m.type!=='attributes'||m.attributeName!=='class')return;const focused=(m.target as HTMLElement).classList.contains('item--focus');focused&&setActiveReader(currentView.value,reader,getSettings(),getBookUrl());focused&&window.dispatchEvent(new CustomEvent('sireader:tab-switched'));syncReaderFocus(focused&&hasReaderFocus())}));obs.observe(h,{attributes:true,attributeFilter:['class']});(containerRef.value as any).__observer=obs;break}}el=el.parentElement}}
-/** 拖拽思源分隔条时让阅读器整体让出指针事件：iframe 会吞掉 mousemove/mouseup，导致拖不动或松手后仍在拖。 */
+/** 拖拽思源分隔条时让阅读器让出指针事件，避免 iframe 吞掉 mousemove/mouseup。 */
 const splitDragging = ref(false)
-const isSplitterTarget = (t: EventTarget | null) => t instanceof HTMLElement && (!!t.closest('[class*="resize"]') || /resize/.test(getComputedStyle(t).cursor))
+const isSplitterTarget = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('[class*="resize"]')
 const endSplitDrag = () => { splitDragging.value = false }
 const onSplitPointerDown = (e: PointerEvent) => { if (isSplitterTarget(e.target)) splitDragging.value = true }
 const onSplitPointerMove = (e: PointerEvent) => { if (splitDragging.value && e.buttons === 0) endSplitDrag() }
@@ -681,7 +670,7 @@ defineExpose({ resize: () => reader?.resize?.() })
 onMounted(()=>{init();window.addEventListener('pointerdown',onSplitPointerDown,true);window.addEventListener('pointermove',onSplitPointerMove,true);window.addEventListener('pointerup',endSplitDrag,true);window.addEventListener('pointercancel',endSplitDrag,true);window.addEventListener('blur',endSplitDrag);
   const onFullscreenChange=()=>{isFullscreen.value=!!document.fullscreenElement}
   document.addEventListener('fullscreenchange',onFullscreenChange)
-  onUnmounted(()=>document.removeEventListener('fullscreenchange',onFullscreenChange));if(!isPdfBook.value){footerTimer=window.setInterval(syncReadingProgress,60000);const getBattery=(navigator as any).getBattery;if(typeof getBattery==='function')void getBattery.call(navigator).then((value:any)=>{battery.value=value;syncReadingProgress()}).catch(()=>{})}containerRef.value?.focus();events.forEach(([e,h])=>window.addEventListener(e,h as any));window.addEventListener('keydown',handleKeydown);window.addEventListener('unhandledrejection',suppressError);window.addEventListener('blur',handleWindowBlur);window.addEventListener('focus',handleWindowFocus);document.addEventListener('visibilitychange',handleVisibilityChange);setupTabObserver();const c=containerRef.value;c&&(c.addEventListener('focusin',handleFocusIn),c.addEventListener('focusout',handleFocusOut));bindTouchPaging(c);bindTouchPaging(viewerContainerRef.value);dispatchReaderLifecycle('open',getBookUrl());syncReaderFocus(true)})
+  onUnmounted(()=>document.removeEventListener('fullscreenchange',onFullscreenChange));if(!isPdfBook.value){footerTimer=window.setInterval(syncReadingProgress,60000);const getBattery=(navigator as any).getBattery;if(typeof getBattery==='function')void getBattery.call(navigator).then((value:any)=>{battery.value=value;syncReadingProgress()}).catch(()=>{})}containerRef.value?.focus();events.forEach(([e,h])=>window.addEventListener(e,h as any));window.addEventListener('keydown',handleKeydown);window.addEventListener('unhandledrejection',suppressError);window.addEventListener('blur',handleWindowBlur);window.addEventListener('focus',handleWindowFocus);document.addEventListener('visibilitychange',handleVisibilityChange);setupTabObserver();const c=containerRef.value;c&&(c.addEventListener('focusin',handleFocusIn),c.addEventListener('focusout',handleFocusOut));dispatchReaderLifecycle('open',getBookUrl());syncReaderFocus(true)})
 onBeforeUnmount(()=>{
   if(footerTimer)window.clearInterval(footerTimer)
   if (isThisActiveReader()) ttsController.destroy()
@@ -692,12 +681,11 @@ onBeforeUnmount(()=>{
   const closing = reader?.destroy()
   const closingTasks = Promise.allSettled([saving, closing, embedPdfReaderRef.value?.flushAnnotations?.()])
   readerSplashRef.value?.cleanup();clearActiveReader(view);closeMediaMenu()
-  events.forEach(([e,h])=>window.removeEventListener(e,h as any));window.removeEventListener('keydown',handleKeydown);window.removeEventListener('pointerdown',onSplitPointerDown,true);window.removeEventListener('pointermove',onSplitPointerMove,true);window.removeEventListener('pointerup',endSplitDrag,true);window.removeEventListener('pointercancel',endSplitDrag,true);window.removeEventListener('blur',endSplitDrag);window.removeEventListener('unhandledrejection',suppressError);window.removeEventListener('blur',handleWindowBlur);window.removeEventListener('focus',handleWindowFocus);document.removeEventListener('visibilitychange',handleVisibilityChange);(c as any)?.__observer?.disconnect();c&&(c.removeEventListener('focusin',handleFocusIn),c.removeEventListener('focusout',handleFocusOut));unbindTouchPaging()
+  events.forEach(([e,h])=>window.removeEventListener(e,h as any));window.removeEventListener('keydown',handleKeydown);window.removeEventListener('pointerdown',onSplitPointerDown,true);window.removeEventListener('pointermove',onSplitPointerMove,true);window.removeEventListener('pointerup',endSplitDrag,true);window.removeEventListener('pointercancel',endSplitDrag,true);window.removeEventListener('blur',endSplitDrag);window.removeEventListener('unhandledrejection',suppressError);window.removeEventListener('blur',handleWindowBlur);window.removeEventListener('focus',handleWindowFocus);document.removeEventListener('visibilitychange',handleVisibilityChange);(c as any)?.__observer?.disconnect();c&&(c.removeEventListener('focusin',handleFocusIn),c.removeEventListener('focusout',handleFocusOut))
   for (const result of await closingTasks) if (result.status === 'rejected') diagnosticLog('error', 'reader.close.failed', { error: result.reason })
   try{view?.cleanup?.()}catch{}
   await markManager.value?.destroy()
   const{bookshelfManager}=await import('@/bookshelf/bookshelf');await bookshelfManager.cleanup();await bookshelfManager.flush()
-  setTimeout(()=>viewerContainerRef.value&&(viewerContainerRef.value.innerHTML=''),50)
 })())})
 </script>
 <style scoped lang="scss">

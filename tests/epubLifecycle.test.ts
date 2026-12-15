@@ -127,3 +127,92 @@ test('EPUB footer metrics are individually controlled by layout settings', () =>
     expect(typeof en[key]).toBe('string')
   }
 })
+
+test('configureView lets single/scroll fill available width and leaves double-page auto-column to foliate', () => {
+  const source = readFileSync('src/epub/reader.ts', 'utf8')
+  const ast = ts.createSourceFile('reader.ts', source, ts.ScriptTarget.Latest, true)
+  const extract = (name: string) => {
+    const node = ast.statements.find(n => (ts.isFunctionDeclaration(n) && n.name?.text === name)
+      || (ts.isVariableStatement(n) && n.declarationList.declarations.some(d => ts.isIdentifier(d.name) && d.name.text === name)))!
+    return ts.transpileModule(node.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  }
+  const configureView = new Function(
+    'isMobile', 'applyVisualFilter', 'applyViewTheme', 'getTheme',
+    `${extract('setAttr')};${extract('getLayoutMetrics')};${extract('configureView')};return configureView`,
+  )(() => false, vi.fn(), vi.fn(), () => ({}))
+
+  const makeEl = () => {
+    const attrs = new Map<string, string>()
+    return {
+      attrs,
+      hasAttribute: (k: string) => attrs.has(k),
+      getAttribute: (k: string) => attrs.get(k) ?? null,
+      setAttribute: (k: string, v: string) => attrs.set(k, v),
+      removeAttribute: (k: string) => attrs.delete(k),
+    }
+  }
+  const run = (viewMode: string) => {
+    const renderer = makeEl()
+    const view = { ...makeEl(), isFixedLayout: false, renderer }
+    configureView(view, { viewMode, pageAnimation: 'none', layoutSettings: { marginTopPx: 44, marginBottomPx: 44, marginLeftPx: 16, marginRightPx: 16, gapPercent: 5 }, visualSettings: {} })
+    return renderer.attrs
+  }
+
+  // 单页/滚动放开 max-inline-size 且不叠加分栏 gap，由左右边距精确控制宽度
+  expect(run('single').get('max-inline-size')).toBe('10000px')
+  expect(run('single').get('max-column-count')).toBe('1')
+  expect(run('single').get('gap')).toBe('0%')
+  expect(run('scroll').get('max-inline-size')).toBe('10000px')
+  expect(run('scroll').get('gap')).toBe('0%')
+  // 双页不覆盖 max-inline-size（交给 foliate 原生 720px 自适应双栏/窄屏退单栏），且应用分栏间距
+  expect(run('double').get('max-column-count')).toBe('2')
+  expect(run('double').has('max-inline-size')).toBe(false)
+  expect(run('double').get('gap')).toBe('5%')
+})
+
+test('reloaded iframe after tab reparenting recovers directly at saved CFI without jumping', async () => {
+  const source = readFileSync('src/epub/reader.ts', 'utf8')
+  const ast = ts.createSourceFile('reader.ts', source, ts.ScriptTarget.Latest, true)
+  const reader = ast.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'FoliateReader') as ts.ClassDeclaration
+  const member = (name: string) => reader.members.find(m => m.name?.getText(ast) === name)!.getText(ast)
+  const script = ts.transpileModule(
+    `class Harness { ${member('hasReloadedIframe')}; ${member('reloadRenderer')}; }`,
+    { compilerOptions: { target: ts.ScriptTarget.ES2022 } },
+  ).outputText
+  const Harness = new Function(`${script}; return Harness`)()
+
+  const loadedDoc = {} as Document
+  const reloadedDoc = {} as Document
+  const frames = [{ style: { visibility: 'visible' }, contentDocument: loadedDoc }]
+  const book = { sections: [] }
+  const view = {
+    book,
+    lastLocation: { cfi: 'epubcfi(/6/8!/4/2/1:0)' },
+    renderer: { shadowRoot: { querySelectorAll: () => frames } },
+    close: vi.fn(),
+    open: vi.fn(async () => {}),
+    init: vi.fn(async () => {}),
+  }
+  const inst = Object.assign(new Harness(), {
+    destroyed: false,
+    reloading: false,
+    lastCfi: 'epubcfi(/6/8!/4/2/1:0)',
+    loadedDocs: new WeakSet([loadedDoc]),
+    view,
+    applySettings: vi.fn(),
+  })
+
+  // 正常分页场景（文档仍在 loadedDocs 中）不触发重建
+  expect(inst.hasReloadedIframe()).toBe(false)
+  // 隐藏的预加载 iframe 不误判
+  frames[0] = { style: { visibility: 'hidden' }, contentDocument: reloadedDoc }
+  expect(inst.hasReloadedIframe()).toBe(false)
+  // DOM 移动导致可见 iframe 文档被浏览器重载时精准命中，并直接用 lastLocation 原地恢复
+  frames[0] = { style: { visibility: 'visible' }, contentDocument: reloadedDoc }
+  expect(inst.hasReloadedIframe()).toBe(true)
+  await inst.reloadRenderer()
+  expect(view.close).toHaveBeenCalledTimes(1)
+  expect(view.open).toHaveBeenCalledWith(book)
+  expect(inst.applySettings).toHaveBeenCalledTimes(1)
+  expect(view.init).toHaveBeenCalledWith({ lastLocation: 'epubcfi(/6/8!/4/2/1:0)' })
+})

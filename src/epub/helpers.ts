@@ -229,7 +229,5 @@ export class EPUBSearch {
     this.current = -1
   }
 
-  getResults = () => this.results
   getCurrentIndex = () => this.current
-  getCurrent = () => this.current >= 0 ? this.results[this.current] : null
 }
