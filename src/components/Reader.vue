@@ -56,12 +56,13 @@
       </div>
       <div v-if="showQuickMark" class="reader-panel" @click.stop>
         <div class="mark-colors">
-          <button v-for="(c,i) in COLORS" :key="c.color" class="mark-color-btn" :class="{active:quickMarkColor===i}" :style="{background:c.bg}" @click="quickMarkColor=i"/>
+          <button v-for="(c,i) in COLORS" :key="c.color" class="mark-color-btn" :class="{active:quickMarkColor===i}" :style="{background:c.bg}" :title="`${c.name} (${i+1})`" @click="quickMarkColor=i"><span class="mark-color-key">{{ i + 1 }}</span></button>
         </div>
         <span class="panel-divider"/>
         <div class="mark-styles">
-          <button v-for="s in STYLES.filter(s=>!s.epubOnly)" :key="s.type" class="mark-style-btn" :class="{active:quickMarkStyle===s.type}" @click="quickMarkStyle=s.type">
+          <button v-for="s in STYLES" :key="s.type" class="mark-style-btn" :class="{active:quickMarkStyle===s.type}" :title="MARK_STYLE_KEYS[s.type]?`${s.name} (${MARK_STYLE_KEYS[s.type]})`:s.name" @click="quickMarkStyle=s.type">
             <span :data-type="s.type">{{s.text}}</span>
+            <kbd v-if="MARK_STYLE_KEYS[s.type]" class="mark-style-kbd">{{ MARK_STYLE_KEYS[s.type] }}</kbd>
           </button>
         </div>
       </div>
@@ -106,11 +107,12 @@ import DockShell from './ui/DockShell.vue'
 import { gotoEPUB, pdfPageFromCfi, requestLinkJump, takeLinkJump } from '@/utils/jump'
 import { copyMark as copyMarkUtil } from '@/marks/copy'
 import { capturePdfAnnotationImage, isPdfImageAnnotation, openPdf, pdfMarkForSource } from '@/pdf/actions'
+import { PDF_COLORS } from '@/pdf/pdfCommands'
 import { cloneStorageValue } from '@/core/storage'
 import { diagnosticLog } from '@/core/diagnostics'
 import { trackPending } from '@/core/storage'
 import { isUserEmbedPdfAnnotation } from '@/core/dataMigration'
-import { createKeyboardHandler, setupEpubKeyboard, shouldHandleReaderKeydown } from '@/utils/keyboard'
+import { createKeyboardHandler, MARK_STYLE_KEYS, parseMarkShortcut, setupEpubKeyboard, shouldHandleReaderKeydown, type MarkShortcutAction } from '@/utils/keyboard'
 import { getTTSController } from '@/tts/TTSPlayer'
 import { applyIRFeedback, countIRDue, describeIRFeedback, irSession, pickNextIRBook, startIRSession, stopIRSession, type IRFeedback } from '@/core/incrementalReading'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
@@ -547,7 +549,7 @@ const init=async()=>{
       reader.on('relocate',onProgress)
       setupEpubKeyboard(
         reader,
-        keyboardHandler,
+        handleEpubKeydown,
         (doc,e)=>markPanelRef.value?.checkSelection(doc,e),
         x=>handleTapZone(x),
         handlePrev,
@@ -640,8 +642,19 @@ const getScrollStep=()=>{
   const size=Number(reader?.getView?.()?.renderer?.size)
   return Number.isFinite(size)&&size>0?size*.9:undefined
 }
+const applyShortcutMark = async (action: MarkShortcutAction) => {
+  const done = isEmbedPdfMode.value
+    ? await embedPdfReaderRef.value?.applyShortcutMark?.({ colorHex: action.colorIndex !== undefined ? PDF_COLORS[action.colorIndex] : undefined, style: action.style, action: action.action })
+    : await markPanelRef.value?.applyShortcutMark?.({ color: action.colorIndex !== undefined ? COLORS[action.colorIndex]?.color : undefined, style: action.style, action: action.action })
+  if (!done) return false
+  if (!isEmbedPdfMode.value && action.colorIndex !== undefined && COLORS[action.colorIndex]) quickMarkColor.value = action.colorIndex
+  if (!isEmbedPdfMode.value && action.style && action.style !== 'strikeout') quickMarkStyle.value = action.style
+  return true
+}
 const keyboardHandler=createKeyboardHandler({handlePrev,handleNext,handleUndo,getScrollStep})
-const handleKeydown=(e:KeyboardEvent)=>shouldHandleReaderKeydown(isEmbedPdfMode.value,isThisActiveReader())&&keyboardHandler(e)
+const tryMarkKey=(e:KeyboardEvent)=>{if(e.defaultPrevented)return false;const a=parseMarkShortcut(e);if(!a)return false;if(e.altKey)e.preventDefault();void applyShortcutMark(a);return true}
+const handleEpubKeydown=(e:KeyboardEvent)=>{if(!tryMarkKey(e))keyboardHandler(e)}
+const handleKeydown=(e:KeyboardEvent)=>{if(isThisActiveReader()&&tryMarkKey(e))return;if(shouldHandleReaderKeydown(isEmbedPdfMode.value,isThisActiveReader()))keyboardHandler(e)}
 const events=[
   ['tts:start-reader',()=>{if(!isThisActiveReader()||ttsController.isActive.value)return;toggleTTS()}],
   ['sireader:togglePdfTts',activeOnly(()=>{if(isEmbedPdfMode.value)toggleTTS()})],
@@ -653,6 +666,7 @@ const events=[
   ['sireader:close-reader-panels',closePanels],
   ['sireader:togglePdfToc',activeOnly(openToc)],
   ['sireader:toggleBookmark',activeOnly(toggleBookmark)],
+  ['sireader:mark-shortcut',activeOnly((e:CustomEvent)=>{if(e.detail)void applyShortcutMark(e.detail)})],
   ['sireader:quickNote',async()=>{try{if(isEmbedPdfMode.value||!currentView.value||!containerRef.value?.isConnected||!isThisActiveReader())return;const { openNoteTargetFloat } = await import('@/marks/copy');await openNoteTargetFloat(getBookUrl(),getSettings(),containerRef.value!)}catch(e:any){showMessage(e?.message||'Failed',2000,'error')}}],
   ['sireader:prevPage',activeOnly(handlePrev)],
   ['sireader:nextPage',activeOnly(handleNext)],
@@ -714,8 +728,11 @@ onBeforeUnmount(()=>{
 .search-count{font-size:11px;color:var(--b3-theme-on-surface-variant);min-width:40px;text-align:center;opacity:.7}
 .panel-divider{width:1px;height:20px;background:var(--b3-border-color)}
 .mark-colors,.mark-styles{display:flex;gap:3px}
-.mark-color-btn{width:24px;height:24px;border:2px solid transparent;border-radius:50%;cursor:pointer;transition:all .15s;padding:0;&.active{border-color:var(--b3-theme-on-surface);transform:scale(1.1)}&:hover{transform:scale(1.05)}}
-.mark-style-btn{width:28px;height:24px;display:flex;align-items:center;justify-content:center;border:1px solid var(--b3-border-color);background:transparent;border-radius:4px;cursor:pointer;transition:all .15s;color:var(--b3-theme-on-surface);font-size:12px;font-weight:600;&.active{background:var(--b3-theme-primary-lightest);border-color:var(--b3-theme-primary);color:var(--b3-theme-primary)}&:hover{background:var(--b3-list-hover)}span[data-type="underline"]{text-decoration:underline}span[data-type="outline"]{border:1px solid currentColor;padding:0 2px}span[data-type="dotted"]{border-bottom:2px dotted currentColor}span[data-type="dashed"]{border-bottom:2px dashed currentColor}span[data-type="double"]{border-bottom:3px double currentColor}span[data-type="squiggly"]{text-decoration:underline wavy}}
+.mark-color-btn{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border:2px solid transparent;border-radius:50%;cursor:pointer;transition:all .15s;padding:0;&.active{border-color:var(--b3-theme-on-surface);transform:scale(1.1)}&:hover{transform:scale(1.05)}}
+.mark-color-key{font-size:10.5px;font-weight:800;line-height:1;color:rgba(0,0,0,.78);text-shadow:0 1px 0 rgba(255,255,255,.4);pointer-events:none}
+.mark-style-btn{position:relative;width:28px;height:24px;display:flex;align-items:center;justify-content:center;border:1px solid var(--b3-border-color);background:transparent;border-radius:4px;cursor:pointer;transition:all .15s;color:var(--b3-theme-on-surface);font-size:12px;font-weight:600;&.active{background:var(--b3-theme-primary-lightest);border-color:var(--b3-theme-primary);color:var(--b3-theme-primary)}&:hover{background:var(--b3-list-hover)}span[data-type]{transform:translate(-2px,-1px)}span[data-type="underline"]{text-decoration:underline}span[data-type="outline"]{border:1px solid currentColor;padding:0 2px}span[data-type="dotted"]{border-bottom:2px dotted currentColor}span[data-type="dashed"]{border-bottom:2px dashed currentColor}span[data-type="double"]{border-bottom:3px double currentColor}span[data-type="squiggly"]{text-decoration:underline wavy}}
+.mark-style-kbd{position:absolute;right:2px;bottom:1px;font:700 8.5px/1 ui-monospace,monospace;color:var(--b3-theme-on-surface);opacity:.82;pointer-events:none}
+.mark-style-btn.active .mark-style-kbd{color:var(--b3-theme-primary);opacity:.95}
 .reader-toc-popup{position:absolute;bottom:60px;left:50%;transform:translateX(-50%);width:min(420px,92vw);height:min(520px,72vh);background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:8px;box-shadow:0 4px 20px #0003;z-index:1002;overflow:hidden}
 .toc-popup-enter-active,.toc-popup-leave-active{transition:all .2s}
 .toc-popup-enter-from,.toc-popup-leave-to{opacity:0;transform:translate(-50%,10px)}

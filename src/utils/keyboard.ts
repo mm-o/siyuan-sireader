@@ -6,12 +6,56 @@ export interface KeyboardHandlers {
   getScrollStep?: () => number | undefined
 }
 
+export type MarkShortcutStyle = 'highlight' | 'underline' | 'outline' | 'squiggly' | 'strikeout'
+export type MarkShortcutActionName = 'note' | 'flashcard' | 'send' | 'copy' | 'speak' | 'dict' | 'translate' | 'mask'
+export interface MarkShortcutAction {
+  colorIndex?: number
+  style?: MarkShortcutStyle
+  action?: MarkShortcutActionName
+}
+
+const invertKeys = <T extends string>(map: Record<T, string>) =>
+  Object.fromEntries(Object.entries(map).map(([k, v]) => [(v as string).toLowerCase(), k as T])) as Record<string, T>
+
+export const MARK_STYLE_KEYS: Record<MarkShortcutStyle, string> = { highlight: 'H', underline: 'U', outline: 'O', squiggly: 'W', strikeout: 'S' }
+export const MARK_ACTION_KEYS: Record<MarkShortcutActionName, string> = { note: 'N', flashcard: 'F', send: 'E', copy: 'C', speak: 'R', dict: 'D', translate: 'T', mask: 'M' }
+const STYLE_KEYS = invertKeys(MARK_STYLE_KEYS)
+const ACTION_KEYS = invertKeys(MARK_ACTION_KEYS)
+const colorKeyIndex = (key: string) => key >= '1' && key <= '9' ? Number(key) - 1 : key === '0' ? 9 : -1
+const isEditableTarget = (e: KeyboardEvent) => {
+  const target = (e.composedPath?.()[0] || e.target) as HTMLElement | null
+  return !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+}
+
+/**
+ * 解析快捷标注按键（EPUB / PDF 共用单一真源）：
+ * - 非输入焦点：1-9/0 选色，H/U/O/W/S 选样式，N/F/E/C/R/D/T/M 执行选区动作，Alt+D 默认直标
+ * - 输入焦点内：屏蔽单键，仅放行 Alt+数字 / Alt+样式键，不干扰打字
+ */
+export const parseMarkShortcut = (e: KeyboardEvent): MarkShortcutAction | null => {
+  if (e.isComposing || e.ctrlKey || e.metaKey) return null
+  const key = e.key.toLowerCase()
+  const editable = isEditableTarget(e)
+  const colorIdx = colorKeyIndex(key)
+  if (e.altKey) {
+    if (e.shiftKey) return null
+    if (!editable && key === 'd') return {}
+    if (colorIdx >= 0) return { colorIndex: colorIdx }
+    if (STYLE_KEYS[key]) return { style: STYLE_KEYS[key] }
+    return null
+  }
+  if (editable) return null
+  if (colorIdx >= 0) return { colorIndex: colorIdx }
+  if (STYLE_KEYS[key]) return { style: STYLE_KEYS[key] }
+  if (ACTION_KEYS[key]) return { action: ACTION_KEYS[key] }
+  return null
+}
+
 export const shouldHandleReaderKeydown = (isPdfMode: boolean, isActiveReader: boolean) => isActiveReader && !isPdfMode
 
 export const createKeyboardHandler = (handlers: KeyboardHandlers) => {
   return (e: KeyboardEvent) => {
-    const t = e.target as HTMLElement
-    if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return
+    if (isEditableTarget(e)) return
 
     const consume = () => {
       e.preventDefault()

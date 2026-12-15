@@ -3,14 +3,16 @@
     <div v-if="state.showMenu || state.showPanel || state.showSendMenu" class="mark-overlay" @click="closeAll" />
 
     <div v-if="state.showMenu" class="mark-menu" :style="menuPosition" @click.stop>
-      <button v-if="!readOnly" @pointerdown.stop.prevent="startSelectionEditor" @click.stop="startSelectionEditor" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.note || '笔记'"><svg><use xlink:href="#lucide-square-pen" /></svg></button>
-      <button v-if="!readOnly" @click="() => handleCopy()" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.mark || '标注'"><svg><use xlink:href="#iconMark" /></svg></button>
-      <button v-if="!readOnly" @click="handleFlashcard" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.flashcard || '摘录制卡'"><svg><use xlink:href="#lucide-sparkles" /></svg></button>
-      <button v-if="!readOnly" @click="toggleSendMenu" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.sendTo || '发送到'"><svg><use xlink:href="#lucide-send" /></svg></button>
-      <button @click="handleCopyText" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><svg><use xlink:href="#iconCopy" /></svg></button>
-      <button v-if="props.ttsConfig?.enabled" @click="handleSpeak" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.ttsPlay || '朗读'"><svg><use xlink:href="#iconPlay" /></svg></button>
-      <button @click="handleDict" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.dict || '词典'"><svg><use xlink:href="#iconLanguage" /></svg></button>
-      <button @click="handleTranslate" class="ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="i18n?.translate || '翻译'"><svg><use xlink:href="#iconTranslate" /></svg></button>
+      <button
+        v-for="item in selectionMenuItems"
+        :key="item.id"
+        class="ariaLabel"
+        data-position="south"
+        data-tooltip-encoding="none"
+        :aria-label="item.label"
+        @pointerdown="item.pointerDown && ($event.stopPropagation(), $event.preventDefault(), item.run())"
+        @click.stop="item.run()"
+      ><svg><use :xlink:href="item.icon" /></svg><kbd class="mark-kbd">{{ item.key }}</kbd></button>
     </div>
 
     <!-- 发送到文档菜单 -->
@@ -26,6 +28,7 @@
         <Translate v-if="state.panel === 'translate'" :text="state.selection?.text || ''" :i18n="i18n" />
         <MarkCard
           v-else
+          ref="markCardRef"
           :time="formatDateTime(state.currentMark?.timestamp || Date.now())"
           :tags="displayTags"
           :tag-groups="panelTagGroups"
@@ -79,6 +82,7 @@ import { getMarkType } from '@/marks/useReaderMarks'
 import { hideFloat, openBlock, showFloat } from '@/marks/copy'
 import { jump } from '@/utils/jump'
 import { isMobile } from '@/utils/mobile'
+import { MARK_ACTION_KEYS, type MarkShortcutActionName } from '@/utils/keyboard'
 import MarkCard from './MarkCard.vue'
 import Translate from '@/components/Translate.vue'
 
@@ -124,6 +128,7 @@ const emit = defineEmits<{
 
 const sendSearch = ref('')
 const sendDocs = ref<any[]>([])
+const markCardRef = ref<any>(null)
 let selectionEditorPending = false
 let quickMarkCooldown = false
 let selectionDoc: Document | null = null
@@ -152,7 +157,7 @@ const readOnly = computed(() => !!props.readOnly)
 const isPdf = computed(() => (state.selection?.location.format || state.currentMark?.format) === 'pdf')
 const quickDocs = computed(() => (window as any).__sireader_settings?.quickSendDocs || [])
 const colorOptions = COLORS.map(color => ({ key: color.color, value: color.color, bg: color.bg }))
-const markStyleOptions = STYLES.filter(item => !item.epubOnly).map(item => ({ value: item.type, label: item.name }))
+const markStyleOptions = STYLES.map(item => ({ value: item.type, label: item.name }))
 const colorMap = Object.fromEntries(COLORS.map(color => [color.color, color.bg]))
 const currentMarkColor = computed(() => colorMap[state.color] || state.color || '#e0e0e0')
 const displayTags = computed(() => state.isEditing ? parseMarkTags(state.tags) : getMarkTags(state.currentMark))
@@ -251,10 +256,9 @@ const setPanelState = (panel: '' | 'card' | 'translate', extra: Record<string, a
   closeMenus()
   Object.assign(state, { showPanel: !!panel, panel, ...extra })
 }
-const openSelectionEditor = async () => {
-  if (readOnly.value) return
-  if (!state.selection) return
-  const mark = await addSelectionMark(state.selection.text, state.color, state.style)
+const openSelectionEditor = async (color?: HighlightColor, style?: MarkStyle) => {
+  if (readOnly.value || !state.selection) return
+  const mark = await addSelectionMark(state.selection.text, color ?? props.quickMarkColor ?? state.color, style ?? props.quickMarkStyle ?? state.style)
   if (!mark) return
   selectionDoc?.defaultView?.getSelection()?.removeAllRanges()
   window.getSelection()?.removeAllRanges()
@@ -421,6 +425,69 @@ onUnmounted(() => {
   teardownAnnotationListeners()
 })
 
+const selectionMenuItems = computed(() => {
+  const i = props.i18n
+  return [
+    !readOnly.value && { id: 'note', key: MARK_ACTION_KEYS.note, icon: '#lucide-square-pen', label: `${i?.note || '笔记'} (N)`, run: startSelectionEditor, pointerDown: true },
+    !readOnly.value && { id: 'mark', key: 'H', icon: '#iconMark', label: `${i?.mark || '标注'} (1-7 / H / U / O / W)`, run: () => handleCopy() },
+    !readOnly.value && { id: 'flashcard', key: MARK_ACTION_KEYS.flashcard, icon: '#lucide-sparkles', label: `${i?.flashcard || '摘录制卡'} (F)`, run: handleFlashcard },
+    !readOnly.value && { id: 'send', key: MARK_ACTION_KEYS.send, icon: '#lucide-send', label: `${i?.sendTo || '发送到'} (E)`, run: toggleSendMenu },
+    { id: 'copy', key: MARK_ACTION_KEYS.copy, icon: '#iconCopy', label: `${i?.copy || '复制'} (C)`, run: handleCopyText },
+    props.ttsConfig?.enabled && { id: 'speak', key: MARK_ACTION_KEYS.speak, icon: '#iconPlay', label: `${i?.ttsPlay || '朗读'} (R)`, run: handleSpeak },
+    { id: 'dict', key: MARK_ACTION_KEYS.dict, icon: '#iconLanguage', label: `${i?.dict || '词典'} (D)`, run: handleDict },
+    { id: 'translate', key: MARK_ACTION_KEYS.translate, icon: '#iconTranslate', label: `${i?.translate || '翻译'} (T)`, run: handleTranslate },
+  ].filter(Boolean) as Array<{ id: string; key: string; icon: string; label: string; run: () => unknown; pointerDown?: boolean }>
+})
+
+const EPUB_STYLES = new Set<string>(STYLES.map(s => s.type))
+const applyShortcutMark = async (opts: { color?: HighlightColor; style?: MarkStyle; action?: MarkShortcutActionName } = {}) => {
+  if (!props.manager) return false
+  if (opts.style && !EPUB_STYLES.has(opts.style)) return false
+  const style = opts.style
+  if (!state.selection && !state.currentMark) checkSelection()
+  if (state.isEditing) {
+    if (opts.action === 'note') { markCardRef.value?.focusNote?.(); return true }
+    if (readOnly.value || (!opts.color && !style)) return false
+    if (opts.color) state.color = opts.color
+    if (style) setMarkStyle(style)
+    return true
+  }
+  if (state.selection) {
+    if (opts.action) {
+      const actions: Partial<Record<MarkShortcutActionName, () => unknown>> = {
+        note: () => !readOnly.value && openSelectionEditor(opts.color ?? props.quickMarkColor, style ?? props.quickMarkStyle),
+        flashcard: () => !readOnly.value && handleFlashcard(),
+        send: () => !readOnly.value && toggleSendMenu(),
+        copy: handleCopyText,
+        speak: () => props.ttsConfig?.enabled && handleSpeak(),
+        dict: handleDict,
+        translate: handleTranslate,
+      }
+      const fn = actions[opts.action]
+      if (!fn) return false
+      await fn()
+      return true
+    }
+    if (readOnly.value) return false
+    await addSelectionMark(state.selection.text, opts.color ?? props.quickMarkColor, style ?? props.quickMarkStyle)
+    selectionDoc?.defaultView?.getSelection()?.removeAllRanges()
+    window.getSelection()?.removeAllRanges()
+    closeAll()
+    return true
+  }
+  if (!state.currentMark) return false
+  if (opts.action === 'note') { if (readOnly.value) return false; handleEdit(); return true }
+  if (opts.action === 'copy') { handleCopyMark(); return true }
+  if (readOnly.value) return false
+  const updates: any = { ...(opts.color && { color: opts.color }), ...(style && { style }) }
+  if (!Object.keys(updates).length) return false
+  await props.manager.updateMark(state.currentMark, updates)
+  Object.assign(state.currentMark, updates)
+  if (opts.color) state.color = opts.color
+  if (style) state.style = style
+  return true
+}
+
 defineExpose({
   openSelectionPanel,
   openMarkPanel,
@@ -428,6 +495,7 @@ defineExpose({
   showAnnotationCard,
   checkSelection,
   setupAnnotationListeners,
+  applyShortcutMark,
   showSelectionMenu: openSelectionPanel,
   showMenu: (selection: MarkSelection, anchor: SelectionAnchor | number, y?: number) => openSelectionPanel(selection, typeof anchor === 'number' ? { x: anchor, y: y || 0 } : anchor),
   showCard: openMarkPanel,
@@ -573,7 +641,9 @@ const handleImport = async () => {
 
 <style scoped lang="scss">
 .mark-overlay{position:fixed;inset:0;z-index:949;background:transparent}
-.mark-menu{position:fixed;z-index:950;display:flex;gap:4px;padding:6px;background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);button{width:32px;height:32px;padding:0;border:none;background:transparent;border-radius:6px;cursor:pointer;transition:all .15s;color:var(--b3-theme-on-surface);display:flex;align-items:center;justify-content:center;svg{width:16px;height:16px}&:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}}}
+.mark-menu{position:fixed;z-index:950;display:flex;gap:4px;padding:6px;background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);button{position:relative;width:32px;height:32px;padding:0;border:none;background:transparent;border-radius:6px;cursor:pointer;transition:all .15s;color:var(--b3-theme-on-surface);display:flex;align-items:center;justify-content:center;svg{width:16px;height:16px}&:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}}}
+.mark-kbd{position:absolute;right:2px;bottom:1px;font:700 9px/1 ui-monospace,monospace;color:var(--b3-theme-on-surface);opacity:.82;pointer-events:none}
+.mark-menu button:hover .mark-kbd{color:var(--b3-theme-primary);opacity:1}
 .send-menu{flex-direction:column;width:280px;max-height:400px;overflow-y:auto;button{width:100%;height:auto;padding:8px;justify-content:flex-start;border-radius:0;border-bottom:1px solid var(--b3-border-color);font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;&:last-child{border-bottom:none}}}
 .send-input{margin:8px;width:calc(100% - 16px)}
 .send-empty{padding:16px 8px;text-align:center;color:var(--b3-theme-on-surface-variant);font-size:12px;opacity:.6}

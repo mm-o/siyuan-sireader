@@ -605,6 +605,7 @@ const configuration = () => buildEmbedPdfConfig({
   sdtReflow,
   pickPdfData,
   setCopyNextSnapshot: v => { copyNextSnapshot = v },
+  applyShortcutMark: opts => applyShortcutMark(opts),
   onReadOnlyChange: v => emit('read-only', v),
   onFailure,
 })
@@ -680,16 +681,16 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
       }
       const shadow = next.shadowRoot ?? next
       shadow.addEventListener('keydown', guardIme, true)
-      // embedpdf 自带侧栏：按钮固定开缩略图，侧栏从「关」变「开」的那一刻按设置换成目标面板。
-      // 栏内切标签时侧栏已经是开着的，不会被打回。
+      // embedpdf 自带左侧栏：按钮固定开缩略图，仅在左侧栏从「关」变为缩略图时按设置切换，避免点开样式/批注/搜索等面板时误弹目录。
+      const leftPanels = new Set(['thumbnails', 'outline', 'bookmarks', 'attachments'])
       let sidebarOpen = false, sidebarScan = 0
       const syncSidebar = () => {
         if (sidebarScan) return
         sidebarScan = requestAnimationFrame(() => {
           sidebarScan = 0
           const want = props.settings?.pdfSidebarPanel || 'outline'
-          const open = [...shadow.querySelectorAll('[data-epdf-panel]')].map(node => node.getAttribute('data-epdf-panel'))
-          if (open.length && !sidebarOpen && !open.includes(want)) void viewer?.commands?.execute('panel:' + want)
+          const open = [...shadow.querySelectorAll('[data-epdf-panel]')].map(node => node.getAttribute('data-epdf-panel') || '').filter(name => leftPanels.has(name))
+          if (!sidebarOpen && open.includes('thumbnails') && want !== 'thumbnails') void viewer?.commands?.execute('panel:' + want)
           sidebarOpen = open.length > 0
         })
       }
@@ -717,7 +718,31 @@ onBeforeUnmount(() => {
   session?.abort()
   stopHostTheme()
 })
-defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore, createTTSSource })
+const PDF_STYLES = new Set(['highlight', 'underline', 'squiggly', 'strikeout'])
+const applyShortcutMark = async (opts: { colorHex?: string; style?: string; action?: string } = {}) => {
+  if (readOnly.value || !documentId) return false
+  const annotation = scoped('annotation')
+  if (!annotation) return false
+  if (selected()) {
+    if (opts.action === 'note') { void executeCommand('annotation:comment'); return true }
+    const patch = { ...(opts.colorHex && { color: opts.colorHex }), ...(opts.style && PDF_STYLES.has(opts.style) && { subtype: opts.style }) }
+    if (!Object.keys(patch).length) return false
+    await annotation.selection.update(patch)
+    await flushAnnotations()
+    return true
+  }
+  if (!scoped('selection')?.hasSelection?.()) return false
+  if (opts.action && opts.action !== 'note') return false
+  const subtype = opts.style && PDF_STYLES.has(opts.style) ? opts.style : 'highlight'
+  const { annotations = [] } = await annotation.createFromSelection(subtype)
+  if (!annotations.length) return false
+  if (opts.colorHex) for (const item of annotations) await annotation.update(item.ref, { color: opts.colorHex })
+  await flushAnnotations()
+  if (opts.action === 'note') { annotation.selection.select([annotations[annotations.length - 1].ref]); void executeCommand('annotation:comment') }
+  return true
+}
+
+defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore, createTTSSource, applyShortcutMark })
 </script>
 
 <style scoped>

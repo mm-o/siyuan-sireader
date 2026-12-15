@@ -15,14 +15,15 @@
       <div v-if="colorOptions.length || styleOptions.length" class="sr-edit-bar">
         <div v-if="colorOptions.length" class="sr-color-picker">
           <button
-            v-for="color in colorOptions"
+            v-for="(color, idx) in colorOptions"
             :key="color.key"
             type="button"
             class="sr-color-swatch"
             :class="{ active: colorValue === color.value }"
             :style="{ background: color.bg }"
+            :title="`Alt+${idx + 1}`"
             @click.stop="emit('update:colorValue', color.value)"
-          />
+          ><span class="sr-swatch-key">{{ idx + 1 }}</span></button>
         </div>
         <div v-if="styleOptions.length" class="sr-style-picker">
           <button
@@ -31,11 +32,12 @@
             type="button"
             class="sr-style-btn"
             :class="{ active: styleValue === style.value }"
-            :title="style.label"
+            :title="MARK_STYLE_KEYS[style.value] ? `${style.label} (${MARK_STYLE_KEYS[style.value]} / Alt+${MARK_STYLE_KEYS[style.value]})` : style.label"
             @click.stop="emit('update:styleValue', style.value)"
           >
             <svg v-if="style.icon" class="sr-style-svg"><use :xlink:href="style.icon" /></svg>
             <span v-else class="sr-style-icon" :data-type="style.value">A</span>
+            <kbd v-if="MARK_STYLE_KEYS[style.value]" class="sr-kbd">{{ MARK_STYLE_KEYS[style.value] }}</kbd>
           </button>
         </div>
       </div>
@@ -48,26 +50,31 @@
         ref="noteInput"
         class="b3-text-field sr-note-edit"
         :value="note"
-        :placeholder="props.i18n?.inputNote || '写下想法或批注…'"
+        :placeholder="(props.i18n?.inputNote || '写下想法或批注…') + '（Enter 保存，Shift+Enter 换行）'"
         rows="3"
         @input="emit('update:note', ($event.target as HTMLTextAreaElement).value)"
+        @keydown.enter.exact="(e: KeyboardEvent) => { if (!e.isComposing) { e.preventDefault(); emit('save') } }"
         @keydown.ctrl.enter.prevent="emit('save')"
         @keydown.meta.enter.prevent="emit('save')"
         @keydown.esc.stop="emit('cancel')"
       />
 
       <div class="sr-tag-editor">
-        <input
-          :value="tagInput"
-          class="b3-text-field sr-tag-input"
-          :placeholder="props.i18n?.inputTags || '标签（逗号或空格分隔）'"
-          @click.stop
-          @pointerdown.stop
-          @input="emit('update:tagInput', ($event.target as HTMLInputElement).value)"
-          @keydown.ctrl.enter.prevent="emit('save')"
-          @keydown.meta.enter.prevent="emit('save')"
-          @keydown.esc.stop="emit('cancel')"
-        />
+        <div class="sr-field-wrap">
+          <input
+            :value="tagInput"
+            class="b3-text-field sr-tag-input"
+            :placeholder="props.i18n?.inputTags || '标签（逗号或空格分隔）'"
+            @click.stop
+            @pointerdown.stop
+            @input="emit('update:tagInput', ($event.target as HTMLInputElement).value)"
+            @keydown.enter.exact="(e: KeyboardEvent) => { if (!e.isComposing) { e.preventDefault(); emit('save') } }"
+            @keydown.ctrl.enter.prevent="emit('save')"
+            @keydown.meta.enter.prevent="emit('save')"
+            @keydown.esc.stop="emit('cancel')"
+          />
+          <kbd class="sr-field-kbd">Tab</kbd>
+        </div>
         <div v-if="tagGroups.length" class="sr-tag-options">
           <template v-for="group in tagGroups" :key="group.name">
             <button
@@ -131,10 +138,10 @@
 
     <div v-if="editable || flashcard" class="sr-card-foot">
       <template v-if="editing">
-        <span class="sr-foot-hint">Ctrl+Enter</span>
+        <span class="sr-foot-hint">Alt+1-7 / H U O W</span>
         <div class="sr-foot-actions">
-          <button type="button" class="sr-btn-ghost" @click.stop="emit('cancel')">{{ props.i18n?.cancel || '取消' }}</button>
-          <button type="button" class="sr-btn-primary" @click.stop="emit('save')">{{ props.i18n?.save || '保存' }}</button>
+          <button type="button" class="sr-btn-ghost" @click.stop="emit('cancel')"><span>{{ props.i18n?.cancel || '取消' }}</span><kbd class="sr-btn-kbd">Esc</kbd></button>
+          <button type="button" class="sr-btn-primary" @click.stop="emit('save')"><span>{{ props.i18n?.save || '保存' }}</span><kbd class="sr-btn-kbd sr-btn-kbd--primary">↵</kbd></button>
         </div>
       </template>
       <template v-else-if="flashcard">
@@ -155,6 +162,7 @@
         <button type="button" class="sr-text-btn sr-text-btn--outline" @pointerdown.stop.prevent="beginEdit" @click.stop="beginEdit">
           <svg><use xlink:href="#iconEdit" /></svg>
           <span>{{ props.i18n?.note || '编辑' }}</span>
+          <kbd class="sr-btn-kbd">N</kbd>
         </button>
       </template>
     </div>
@@ -164,6 +172,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { focusMobileEditable } from '@/utils/mobile'
+import { MARK_STYLE_KEYS } from '@/utils/keyboard'
 import { parseClozeSegments, type FlashcardStoredMeta } from '@/flashcard'
 import type { MarkTagGroup } from '@/marks/MarkManager'
 
@@ -239,6 +248,9 @@ watch(() => props.editing, editing => {
 }, { immediate: true })
 const isGroupActive = (tags: string[]) => !!tags.length && tags.every(tag => props.selectedTags.includes(tag))
 
+const focusNote = () => focusMobileEditable(noteInput.value)
+defineExpose({ focusNote })
+
 const emit = defineEmits<{
   'update:tagInput': [value: string]
   'update:note': [value: string]
@@ -296,16 +308,19 @@ button.sr-tag-chip:hover,button.sr-tag-chip.active{opacity:1}
 
 .sr-edit-body{display:flex;flex-direction:column;gap:6px;min-width:0}
 .sr-edit-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px;border:1px solid var(--b3-border-color);border-radius:6px;background:var(--b3-theme-surface)}
-.sr-color-picker{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.sr-color-swatch{width:16px;height:16px;padding:0;border:1px solid #0002;border-radius:50%;cursor:pointer;transition:transform .12s;box-shadow:inset 0 0 0 1px #fff6}
+.sr-color-picker{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.sr-color-swatch{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:1px solid #0002;border-radius:50%;cursor:pointer;transition:transform .12s;box-shadow:inset 0 0 0 1px #fff6}
+.sr-swatch-key{font-size:9.5px;font-weight:800;line-height:1;color:rgba(0,0,0,.78);text-shadow:0 1px 0 rgba(255,255,255,.4);pointer-events:none}
 .sr-color-swatch:hover{transform:scale(1.1)}
 .sr-color-swatch.active{border-color:var(--b3-theme-primary);box-shadow:0 0 0 1.5px var(--b3-theme-primary),inset 0 0 0 1.5px #fff}
 .sr-style-picker{display:inline-flex;align-items:center;gap:2px}
-.sr-style-btn{display:inline-flex;align-items:center;justify-content:center;width:21px;height:20px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);cursor:pointer}
+.sr-style-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:26px;height:24px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);cursor:pointer}
+.sr-kbd{position:absolute;right:2px;bottom:1px;font:700 8.5px/1 ui-monospace,monospace;color:var(--b3-theme-on-surface);opacity:.82;pointer-events:none}
 .sr-style-btn:hover{background:var(--b3-list-hover);color:var(--b3-theme-on-surface)}
 .sr-style-btn.active{background:var(--b3-theme-primary);color:var(--b3-theme-on-primary,#fff)}
+.sr-style-btn.active .sr-kbd{color:var(--b3-theme-on-primary,#fff);opacity:.95}
 .sr-style-svg{width:12px;height:12px}
-.sr-style-icon{font-size:11.5px;font-weight:700;line-height:1}
+.sr-style-icon{font-size:11.5px;font-weight:700;line-height:1;transform:translate(-2px,-1px)}
 .sr-style-icon[data-type="underline"]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:2px}
 .sr-style-icon[data-type="strikeout"]{text-decoration:line-through;text-decoration-thickness:2px}
 .sr-style-icon[data-type="outline"]{padding:0 2px;border:1px solid currentColor;border-radius:2px}
@@ -314,23 +329,27 @@ button.sr-tag-chip:hover,button.sr-tag-chip.active{opacity:1}
 .sr-style-icon[data-type="double"]{border-bottom:3px double currentColor}
 .sr-style-icon[data-type="squiggly"]{text-decoration:underline wavy;text-decoration-thickness:1px;text-underline-offset:2px}
 
+.sr-field-wrap{position:relative;width:100%}
+.sr-field-kbd{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:1px 4px;border-radius:3px;background:color-mix(in srgb,var(--b3-theme-on-surface) 9%,transparent);color:var(--b3-theme-on-surface);font:700 9px/1.2 ui-monospace,monospace;opacity:.75;pointer-events:none}
 .sr-note-edit{width:100%;box-sizing:border-box;min-height:68px;resize:vertical;padding:6px 8px;font-family:inherit;font-size:12.5px;line-height:1.58}
 .sr-tag-editor{display:flex;flex-direction:column;gap:5px}
-.sr-tag-input{width:100%;box-sizing:border-box;height:26px;font-size:12px}
+.sr-tag-input{width:100%;box-sizing:border-box;height:26px;padding-right:34px;font-size:12px}
 .sr-tag-options{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .sr-tag-group-title{flex:0 0 auto;height:18px;padding:0 6px;border:1px dashed var(--b3-border-color);border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);font-size:10.5px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}
 .sr-tag-group-title.active{border-color:var(--b3-theme-primary);color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest)}
 
 .sr-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:4px;border-top:1px solid color-mix(in srgb,var(--b3-border-color) 55%,transparent)}
-.sr-foot-hint{font-size:10.5px;color:var(--b3-theme-on-surface-variant);opacity:.65}
+.sr-foot-hint{font-size:10.5px;color:var(--b3-theme-on-surface-variant);opacity:.8}
 .sr-foot-actions{display:flex;align-items:center;gap:6px}
 .sr-text-btn{display:inline-flex;align-items:center;gap:3px;height:20px;padding:0 4px;border:0;border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);font:inherit;font-size:11px;line-height:1;cursor:pointer;transition:background .12s,color .12s}
 .sr-text-btn:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}
 .sr-text-btn svg{width:12px;height:12px;flex-shrink:0}
 .sr-text-btn--outline{padding:0 7px;border:1px solid var(--b3-border-color);border-radius:5px;background:var(--b3-theme-surface);color:var(--b3-theme-on-surface)}
 .sr-text-btn--outline:hover{border-color:var(--b3-theme-primary);color:var(--b3-theme-primary);background:var(--b3-theme-surface)}
-.sr-btn-ghost{height:24px;padding:0 9px;border:1px solid var(--b3-border-color);border-radius:5px;background:transparent;color:var(--b3-theme-on-surface-variant);font:inherit;font-size:11.5px;cursor:pointer}
+.sr-btn-ghost{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;border:1px solid var(--b3-border-color);border-radius:5px;background:transparent;color:var(--b3-theme-on-surface-variant);font:inherit;font-size:11.5px;cursor:pointer}
 .sr-btn-ghost:hover{background:var(--b3-list-hover);color:var(--b3-theme-on-surface)}
-.sr-btn-primary{height:24px;padding:0 11px;border:0;border-radius:5px;background:var(--b3-theme-primary);color:var(--b3-theme-on-primary,#fff);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer}
+.sr-btn-primary{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px;border:0;border-radius:5px;background:var(--b3-theme-primary);color:var(--b3-theme-on-primary,#fff);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer}
 .sr-btn-primary:hover{filter:brightness(1.06)}
+.sr-btn-kbd{padding:1px 4px;border-radius:3px;background:color-mix(in srgb,var(--b3-theme-on-surface) 10%,transparent);color:var(--b3-theme-on-surface);font:700 9px/1.1 ui-monospace,monospace;opacity:.8}
+.sr-btn-kbd--primary{background:rgba(255,255,255,.22);color:var(--b3-theme-on-primary,#fff);opacity:.95}
 </style>

@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.6-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.7-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,22 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.7 (2026-12-15)
+
+### 新增
+
+- **EPUB / PDF 统一键盘快捷标注工作流**：划词或选中已有标注后，全程无需鼠标即可完成标注、改色、切样式与批注：
+  - **颜色**：EPUB 按 `1`–`7` 对应 7 种标注色；PDF 按 `1`–`9`、`0` 对齐 EmbedPDF 原生色板顺序（`1` 黑起）。
+  - **样式**：`H` 高亮、`U` 下划线、`W` 波浪线、`O` 边框（EPUB）、`S` 删除线（PDF），支持划词新建与选中已有标注即时切换。
+  - **选区浮窗全动作快捷键**：`N` 笔记/批注、`F` 摘录制卡、`E` 发送到（EPUB）、`C` 复制、`R` 朗读、`D` 词典、`T` 翻译、`M` 遮罩（PDF）；仅在有选区或选中标注时生效，阅读翻页零误触。
+  - **编辑态流畅操作**：批注/标签输入框内支持 `Alt+数字` / `Alt+样式键` 不离焦切换颜色与样式，`Tab` 切至标签，`Enter` 保存（`Shift+Enter` 换行），`Esc` 取消；同步在思源快捷键设置中注册可自定义的快捷标注命令。
+- **按键徽标提示**：在 EPUB 选区浮窗、底部快捷标注栏与编辑卡片上内嵌高对比度按键角标；PDF 通过 EmbedPDF 原生 `commands` 注册快捷键，原生支持悬停 Tooltip 与快捷键面板展示。
+
+### 修复
+
+- **EPUB 波浪线样式恢复显示**：移除 `squiggly` 样式过时的 `epubOnly` 过滤，EPUB 编辑卡片与快捷标注栏恢复完整展示高亮、下划线、边框、波浪线 4 种样式。
+- **PDF 点开「编辑样式」时误弹目录**：限定 EmbedPDF 侧栏自动切换仅监听左侧栏面板，打开样式、批注、搜索等面板不再误弹目录。
 
 ## v3.2.6 (2026-12-15)
 

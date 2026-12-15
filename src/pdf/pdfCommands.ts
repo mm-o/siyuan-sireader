@@ -1,6 +1,7 @@
 import { showMessage } from 'siyuan'
 import { copyMark, exportFlashcard } from '@/marks/copy'
 import { isMobile } from '@/utils/mobile'
+import { MARK_ACTION_KEYS, MARK_STYLE_KEYS } from '@/utils/keyboard'
 import { settingsManager, type ReaderSettings } from '@/composables/useSetting'
 import { readerIconPaths } from '@/utils/icon'
 import { getTTSController } from '@/tts/TTSPlayer'
@@ -21,6 +22,8 @@ import {
 export const QUICK_SEND_KINDS = ['selection', 'annotation'] as const
 export const quickSendSlot = (kind: typeof QUICK_SEND_KINDS[number], index: number) => `sireader:send-${kind}:slot-${index}`
 export const PDF_FEATURES = { snapshots: true, redaction: true, 'forms.building': true, measurement: true }
+// 与 EmbedPDF 原生色板顺序完全一致（1-9, 0）
+export const PDF_COLORS = ['#000000', '#5f6368', '#e44234', '#ff8b00', '#ffd500', '#00cc66', '#00b8d9', '#4a90e2', '#9b51e0', '#f272c8'] as const
 
 export interface EmbedPdfConfigContext {
   i18n?: any
@@ -53,6 +56,7 @@ export interface EmbedPdfConfigContext {
   sdtReflow: { toggle: () => any; exportPdf: () => Promise<any>; getPageMap: () => number[] | undefined }
   pickPdfData: (accept: string) => void
   setCopyNextSnapshot: (value: boolean) => void
+  applyShortcutMark: (opts?: { colorHex?: string; style?: string; action?: string }) => Promise<boolean>
   onReadOnlyChange: (value: boolean) => void
   onFailure: (error: any) => void
 }
@@ -104,6 +108,8 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
     labelParams: ({ appState }: any) => ({ target: appState.quickDocs[index]?.name || appState.quickDocs[index]?.id || '' }),
   }))
   const quickMenus = QUICK_SEND_KINDS.map(kind => ({ kind, menu: `sireader-send-${kind}`, items: quick(kind) }))
+  const hasSelection = ({ documentId }: any) => ctx.ownsActiveDocument(documentId) && !!ctx.scoped('selection')?.hasSelection?.()
+  const hasAnnotation = ({ documentId }: any) => ctx.ownsActiveDocument(documentId) && !!ctx.selected()
   const redactionsSelected = () => {
     const items = ctx.scoped('annotation')?.selection.getSelected()
     return !!items?.length && items.every((item: any) => item.subtype === 'redact')
@@ -121,29 +127,33 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
       }),
       visible: ({ appState, documentId }: any) => ctx.ownsActiveDocument(documentId) && !!appState.sdtActive,
     },
-    command('dict-selection', i18n?.dict || 'Dictionary', 'book', async () => dict(await ctx.selectionMark())),
-    command('flashcard-selection', i18n?.flashcard || '摘录制卡', 'sparkles', async () => {
-      const selection = ctx.scoped('selection'), annotations = ctx.scoped('annotation'), id = ctx.documentId()
-      const segments = selection.listSelectedPages().map((page: any) => ({
-        page,
-        quadPoints: selection.listSegments(page).map((segment: any) => segment.quad),
-      }))
-      const mark = await ctx.selectionMark()
-      if (!mark?.text) return
-      const ptr = ctx.pointer()
-      await exportFlashcard(pdfMarkForSource(mark, ctx.sdtReflow.getPageMap()), {
-        bookUrl: ctx.bookUrl(),
-        isPdf: true,
-        settings: ctx.latestSettings(),
-        anchor: ptr ? { x: ptr.clientX, y: ptr.clientY } : undefined,
-        showMsg: (text: string, type?: string) => showMessage(text, 2200, type === 'error' ? 'error' : 'info'),
-        onCreated: async (res: any) => {
-          if (ctx.readOnly.value || !ctx.ownsActiveDocument(id) || !ctx.ownsActiveDocument()) return
-          await createPdfFlashcardMarks(res, mark.text, segments, { annotations, metadata: ctx.metadata })
-        },
-      })
-      selection?.clear?.()
-    }),
+    { ...command('dict-selection', i18n?.dict || 'Dictionary', 'book', async () => dict(await ctx.selectionMark())), shortcut: MARK_ACTION_KEYS.dict, visible: hasSelection },
+    {
+      ...command('flashcard-selection', i18n?.flashcard || '摘录制卡', 'sparkles', async () => {
+        const selection = ctx.scoped('selection'), annotations = ctx.scoped('annotation'), id = ctx.documentId()
+        const segments = selection.listSelectedPages().map((page: any) => ({
+          page,
+          quadPoints: selection.listSegments(page).map((segment: any) => segment.quad),
+        }))
+        const mark = await ctx.selectionMark()
+        if (!mark?.text) return
+        const ptr = ctx.pointer()
+        await exportFlashcard(pdfMarkForSource(mark, ctx.sdtReflow.getPageMap()), {
+          bookUrl: ctx.bookUrl(),
+          isPdf: true,
+          settings: ctx.latestSettings(),
+          anchor: ptr ? { x: ptr.clientX, y: ptr.clientY } : undefined,
+          showMsg: (text: string, type?: string) => showMessage(text, 2200, type === 'error' ? 'error' : 'info'),
+          onCreated: async (res: any) => {
+            if (ctx.readOnly.value || !ctx.ownsActiveDocument(id) || !ctx.ownsActiveDocument()) return
+            await createPdfFlashcardMarks(res, mark.text, segments, { annotations, metadata: ctx.metadata })
+          },
+        })
+        selection?.clear?.()
+      }),
+      shortcut: MARK_ACTION_KEYS.flashcard,
+      visible: hasSelection,
+    },
     {
       ...command('toggle-mask', '显示/隐藏遮罩', 'eye', async () => {
         const item = ctx.selected(), annotations = ctx.scoped('annotation')
@@ -153,6 +163,7 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
         if (!ctx.metadata.get(id)?.masked) await ctx.changeMetadata(item, { masked: true })
         await annotations.update(item.ref, { opacity: nextOpacity })
       }),
+      shortcut: MARK_ACTION_KEYS.mask,
       visible: ({ documentId }: any) => {
         if (!ctx.ownsActiveDocument(documentId) || ctx.readOnly.value) return false
         const item = ctx.selected()
@@ -169,33 +180,42 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
         void getTTSController().speak(mark.text, cfg, '选中文本')
         ctx.scoped('selection')?.clear?.()
       }),
-      visible: ({ documentId }: any) => ctx.ownsActiveDocument(documentId) && !!ctx.latestSettings().tts?.enabled,
+      shortcut: MARK_ACTION_KEYS.speak,
+      visible: (arg: any) => hasSelection(arg) && !!ctx.latestSettings().tts?.enabled,
     },
-    command('dict-annotation', i18n?.dict || 'Dictionary', 'book', () => dict(annotationMark())),
-    command('translate-selection', i18n?.translate || 'Translate', 'languages', async () => {
-      const selection = ctx.scoped('selection'), annotations = ctx.scoped('annotation'), id = ctx.documentId()
-      const segments = selection.listSelectedPages().map((page: any) => ({
-        page,
-        quadPoints: selection.listSegments(page).map((segment: any) => segment.quad),
-      }))
-      const mark = await ctx.selectionMark()
-      if (mark?.text) void openPdfTranslation(mark.text, i18n, async translation => {
-        if (ctx.readOnly.value || !ctx.ownsActiveDocument(id) || !ctx.ownsActiveDocument()) return
-        for (const { page, quadPoints } of segments) {
-          const nm = crypto.randomUUID()
-          ctx.metadata.set(nm, { type: 'translation', text: mark.text })
-          const { annotation } = await annotations.create(page, { subtype: 'highlight', nm, quadPoints, color: '#ffcd45' })
-          await annotations.comments.reply(annotation.ref, translation)
-        }
-        selection.clear()
-      })
-    }),
-    command('translate-annotation', i18n?.translate || 'Translate', 'languages', () => {
-      const item = ctx.selected(), mark = annotationMark(item), id = ctx.documentId()
-      if (mark?.text || mark?.note) void openPdfTranslation(mark.text || mark.note, i18n, async text => {
-        if (!ctx.readOnly.value && ctx.ownsActiveDocument(id) && ctx.ownsActiveDocument()) await ctx.scoped('annotation').comments.reply(item.ref, text)
-      })
-    }),
+    { ...command('dict-annotation', i18n?.dict || 'Dictionary', 'book', () => dict(annotationMark())), shortcut: MARK_ACTION_KEYS.dict, visible: hasAnnotation },
+    {
+      ...command('translate-selection', i18n?.translate || 'Translate', 'languages', async () => {
+        const selection = ctx.scoped('selection'), annotations = ctx.scoped('annotation'), id = ctx.documentId()
+        const segments = selection.listSelectedPages().map((page: any) => ({
+          page,
+          quadPoints: selection.listSegments(page).map((segment: any) => segment.quad),
+        }))
+        const mark = await ctx.selectionMark()
+        if (mark?.text) void openPdfTranslation(mark.text, i18n, async translation => {
+          if (ctx.readOnly.value || !ctx.ownsActiveDocument(id) || !ctx.ownsActiveDocument()) return
+          for (const { page, quadPoints } of segments) {
+            const nm = crypto.randomUUID()
+            ctx.metadata.set(nm, { type: 'translation', text: mark.text })
+            const { annotation } = await annotations.create(page, { subtype: 'highlight', nm, quadPoints, color: '#ffcd45' })
+            await annotations.comments.reply(annotation.ref, translation)
+          }
+          selection.clear()
+        })
+      }),
+      shortcut: MARK_ACTION_KEYS.translate,
+      visible: hasSelection,
+    },
+    {
+      ...command('translate-annotation', i18n?.translate || 'Translate', 'languages', () => {
+        const item = ctx.selected(), mark = annotationMark(item), id = ctx.documentId()
+        if (mark?.text || mark?.note) void openPdfTranslation(mark.text || mark.note, i18n, async text => {
+          if (!ctx.readOnly.value && ctx.ownsActiveDocument(id) && ctx.ownsActiveDocument()) await ctx.scoped('annotation').comments.reply(item.ref, text)
+        })
+      }),
+      shortcut: MARK_ACTION_KEYS.translate,
+      visible: hasAnnotation,
+    },
     {
       ...command('create-hole', i18n?.pdfCreateHole || 'Mask selection', 'redact', async () => {
         if (ctx.readOnly.value) return
@@ -206,20 +226,25 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
         }
         selection.clear()
       }),
+      shortcut: MARK_ACTION_KEYS.mask,
       requires: ['doc.annotate.modify'],
-      visible: ({ documentId }: any) => !ctx.readOnly.value && ctx.ownsActiveDocument(documentId),
+      visible: (arg: any) => !ctx.readOnly.value && hasSelection(arg),
     },
-    command('copy-annotation-link', i18n?.copyBacklink || 'Copy annotation link', 'copy', async () => {
-      const mark = await annotationImageMark()
-      if (mark) {
-        await copyMark(pdfMarkForSource(mark, ctx.sdtReflow.getPageMap()), {
-          bookUrl: ctx.bookUrl(),
-          isPdf: true,
-          settings: { ...ctx.settings(), noteInsertTarget: 'clipboard' },
-          showMsg: (text: string) => showMessage(text),
-        } as any)
-      }
-    }),
+    {
+      ...command('copy-annotation-link', i18n?.copyBacklink || 'Copy annotation link', 'copy', async () => {
+        const mark = await annotationImageMark()
+        if (mark) {
+          await copyMark(pdfMarkForSource(mark, ctx.sdtReflow.getPageMap()), {
+            bookUrl: ctx.bookUrl(),
+            isPdf: true,
+            settings: { ...ctx.settings(), noteInsertTarget: 'clipboard' },
+            showMsg: (text: string) => showMessage(text),
+          } as any)
+        }
+      }),
+      shortcut: MARK_ACTION_KEYS.copy,
+      visible: hasAnnotation,
+    },
     {
       ...command('open-block', i18n?.openBlock || '打开块', 'ref', () => {
         const id = ctx.selectedBlockId()
@@ -250,6 +275,26 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
       enabled: () => !ctx.readOnly.value && redactionsSelected(),
     },
     { id: 'annotation:delete', shortcut: [] },
+    { id: 'selection:copy', shortcut: ['Mod+C', MARK_ACTION_KEYS.copy] },
+    { id: 'selection:highlight', shortcut: MARK_STYLE_KEYS.highlight },
+    { id: 'selection:underline', shortcut: MARK_STYLE_KEYS.underline },
+    { id: 'selection:strikeout', shortcut: MARK_STYLE_KEYS.strikeout },
+    { id: 'annotation:comment', shortcut: MARK_ACTION_KEYS.note },
+    {
+      ...command('selection-squiggly', i18n?.squiggly || '波浪线', 'squiggly', () => ctx.scoped('annotation')?.createFromSelection('squiggly')),
+      shortcut: MARK_STYLE_KEYS.squiggly,
+      visible: (arg: any) => !ctx.readOnly.value && hasSelection(arg),
+    },
+    {
+      ...command('selection-note', i18n?.note || '笔记', 'comment', () => ctx.applyShortcutMark({ action: 'note' })),
+      shortcut: MARK_ACTION_KEYS.note,
+      visible: (arg: any) => !ctx.readOnly.value && hasSelection(arg),
+    },
+    ...PDF_COLORS.map((hex, i) => ({
+      ...command(`mark-color-${i + 1}`, hex, 'highlight', () => ctx.applyShortcutMark({ colorHex: hex })),
+      shortcut: i === 9 ? '0' : String(i + 1),
+      enabled: (arg: any) => !ctx.readOnly.value && (hasAnnotation(arg) || hasSelection(arg)),
+    })),
     command('capture-copy', i18n?.copyScreenshot || 'Copy screenshot', 'screenshot', async () => {
       const render = ctx.scoped('render')
       if (render?.getSnapshot()) return ctx.viewer().commands.execute('snapshot:copy')
@@ -346,7 +391,7 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
         result = result.add('sireader:' + id, { to: 'document' })
       }
       if (isMobile()) result = result.add('sireader:close', { to: 'pager' })
-      for (const id of ['dict-selection', 'flashcard-selection', 'tts-selection', 'translate-selection', 'create-hole']) {
+      for (const id of ['selection-squiggly', 'selection-note', 'dict-selection', 'flashcard-selection', 'tts-selection', 'translate-selection', 'create-hole']) {
         result = result.add('sireader:' + id, { to: 'selection' })
       }
       for (const id of ['toggle-mask', 'open-block', 'copy-annotation-link', 'dict-annotation', 'translate-annotation']) {

@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.6-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.7-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,22 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.7 (2026-12-15)
+
+### Added
+
+- **Unified keyboard quick-annotation workflow for EPUB & PDF**: after selecting text or an existing annotation, complete marking, recoloring, restyling, and note-taking without touching the mouse:
+  - **Colors**: `1`–`7` for EPUB's 7 highlight colors; `1`–`9`, `0` aligned with EmbedPDF's native color palette order (starting from `1` black).
+  - **Styles**: `H` highlight, `U` underline, `W` squiggly, `O` outline (EPUB), `S` strikeout (PDF), working for both new selections and restyling selected annotations.
+  - **Full selection popup shortcuts**: `N` note/comment, `F` flashcard, `E` send to doc (EPUB), `C` copy, `R` read aloud, `D` dictionary, `T` translate, `M` mask (PDF); active only when text or an annotation is selected so normal reading never misfires.
+  - **Smooth editing controls**: use `Alt+number` / `Alt+style` to switch color/style while typing, `Tab` to jump to tags, `Enter` to save (`Shift+Enter` for newline), and `Esc` to cancel; customizable quick-mark commands are also registered in SiYuan's keymap settings.
+- **Shortcut key badges**: high-contrast key badges integrated into EPUB's selection menu, quick-mark bar, and annotation card; PDF shortcuts are registered directly via EmbedPDF native `commands` with built-in tooltips and shortcut help.
+
+### Fixed
+
+- **EPUB squiggly style restored**: removed the obsolete `epubOnly` filter so all 4 native EPUB styles (highlight, underline, outline, squiggly) appear in both the edit card and quick-mark bar.
+- **PDF outline opening when editing annotation style**: scoped EmbedPDF's sidebar auto-switch observer to left-sidebar panels only so opening style, comments, or search panels no longer pops open the outline.
 
 ## v3.2.6 (2026-12-15)
 

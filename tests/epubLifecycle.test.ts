@@ -216,3 +216,33 @@ test('reloaded iframe after tab reparenting recovers directly at saved CFI witho
   expect(inst.applySettings).toHaveBeenCalledTimes(1)
   expect(view.init).toHaveBeenCalledWith({ lastLocation: 'epubcfi(/6/8!/4/2/1:0)' })
 })
+
+test('parseMarkShortcut maps colors, styles, note and editable Alt shortcuts', async () => {
+  const { parseMarkShortcut } = await import('../src/utils/keyboard')
+  const key = (k: string, extra: Partial<KeyboardEvent> = {}) => ({
+    key: k, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, isComposing: false,
+    target: { tagName: 'DIV', isContentEditable: false },
+    composedPath: () => [{ tagName: 'DIV', isContentEditable: false }],
+    ...extra,
+  } as unknown as KeyboardEvent)
+  const inInput = { composedPath: () => [{ tagName: 'TEXTAREA', isContentEditable: false }] as any }
+
+  expect(parseMarkShortcut(key('1'))).toEqual({ colorIndex: 0 })
+  expect(parseMarkShortcut(key('0'))).toEqual({ colorIndex: 9 })
+  expect(parseMarkShortcut(key('h'))).toEqual({ style: 'highlight' })
+  expect(parseMarkShortcut(key('U'))).toEqual({ style: 'underline' })
+  expect(parseMarkShortcut(key('o'))).toEqual({ style: 'outline' })
+  expect(parseMarkShortcut(key('w'))).toEqual({ style: 'squiggly' })
+  expect(parseMarkShortcut(key('s'))).toEqual({ style: 'strikeout' })
+  expect(parseMarkShortcut(key('n'))).toEqual({ action: 'note' })
+  expect(parseMarkShortcut(key('f'))).toEqual({ action: 'flashcard' })
+  expect(parseMarkShortcut(key('t'))).toEqual({ action: 'translate' })
+  expect(parseMarkShortcut(key('d'))).toEqual({ action: 'dict' })
+  expect(parseMarkShortcut(key('d', { altKey: true }))).toEqual({})
+  expect(parseMarkShortcut(key('1', { ctrlKey: true }))).toBeNull()
+  // 编辑态屏蔽单键（不干扰打字），允许 Alt+1~7 / Alt+H/U/O/W 切色切样式
+  expect(parseMarkShortcut(key('1', inInput))).toBeNull()
+  expect(parseMarkShortcut(key('n', inInput))).toBeNull()
+  expect(parseMarkShortcut(key('3', { altKey: true, ...inInput }))).toEqual({ colorIndex: 2 })
+  expect(parseMarkShortcut(key('w', { altKey: true, ...inInput }))).toEqual({ style: 'squiggly' })
+})
