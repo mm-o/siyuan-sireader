@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.9-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.10-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.10 (2026-12-19)
+
+### 新增
+
+- **微信读书页与微信读书网页阅读器新增全屏按钮**：右上角工具栏与悬浮胶囊均支持一键切换全屏。
+
+### 优化
+
+- **网络书籍与思盘文件极速加载**：利用思源内核网络代理支持 `Range` 并发分片下载与 `CacheStorage` 本地缓存，大幅提升远程 PDF/EPUB 与思盘文件加载速度，二次打开近乎瞬开。
+- **即点即显示与 PDF 首屏加速**：点击文档链接立即进入阅读页并显示加载动画，后台自动补全书架封面；PDF 运行时与中文字体并行预热，标注恢复异步化，显著缩短首屏等待时间。
 
 ## v3.2.9 (2026-12-19)
 

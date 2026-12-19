@@ -1,5 +1,5 @@
 <template>
-  <div class="sr-online">
+  <div ref="rootRef" class="sr-online">
     <div class="sr-online__bar" :class="{ 'is-floating': isWereadPage }">
       <div v-if="!isWereadPage" class="sr-online__title">
         <span>{{ title || '在线阅读' }}</span>
@@ -27,6 +27,9 @@
             <svg><use xlink:href="#lucide-book-open-text"></use></svg><span>{{ actionText }}</span>
           </button>
         </template>
+        <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="isFullscreen ? '退出全屏' : '全屏'" @click="toggleFullscreen">
+          <svg><use :xlink:href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'"></use></svg>
+        </button>
       </div>
     </div>
     <div v-show="mode === 'web'" ref="webPaneRef" class="sr-online__pane"></div>
@@ -56,7 +59,11 @@ const props = defineProps<{
   mountReader: (el: HTMLElement, props: any) => Promise<any>
 }>()
 
+const rootRef = ref<HTMLElement>()
 const webPaneRef = ref<HTMLElement>()
+const isFullscreen = ref(false)
+const syncFullscreen = () => { isFullscreen.value = document.fullscreenElement === rootRef.value }
+const toggleFullscreen = () => { (document.fullscreenElement ? document.exitFullscreen() : rootRef.value?.requestFullscreen?.())?.catch?.(() => {}) }
 const readerPaneRef = ref<HTMLElement>()
 const mode = ref<'web' | 'reader'>('web')
 const status = ref('')
@@ -478,10 +485,12 @@ onMounted(() => {
     context.init?.().catch((error: any) => showMessage(error?.message || '加载在线目录标注失败', 3000, 'error'))
   }
   window.addEventListener('sireader:goto', handleGoto)
+  document.addEventListener('fullscreenchange', syncFullscreen)
 })
 
 onUnmounted(() => {
   window.removeEventListener('sireader:goto', handleGoto)
+  document.removeEventListener('fullscreenchange', syncFullscreen)
   tabObserver?.disconnect()
   tabObserver = null
   if (props.context?.activeView) clearActiveReader(props.context.activeView)

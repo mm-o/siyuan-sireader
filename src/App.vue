@@ -219,14 +219,20 @@ const showReaderError = (element: HTMLElement) => {
   element.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--b3-theme-error)">${plugin.i18n?.loadFailed || 'Failed to load'}</div>`
 }
 
+const showReaderLoading = (element: HTMLElement, title = '') => {
+  element.innerHTML = `<div class="epub-reader-loading"><div style="width:32px;height:32px;border:3px solid var(--b3-theme-primary-lighter);border-top-color:var(--b3-theme-primary);border-radius:50%;animation:sireader-tab-spin .8s linear infinite"></div>${title ? `<div style="font-size:13px;font-weight:500;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title.replace(/</g, '&lt;')}</div>` : ''}<div style="font-size:12px;opacity:.65">${plugin.i18n?.loading || '加载中…'}</div><style>@keyframes sireader-tab-spin{to{transform:rotate(360deg)}}</style></div>`
+}
+
 const createReaderApp = async (props: any) => {
   const { default: Reader } = await import('@/components/Reader.vue')
   return createApp(Reader as Component, { ...props, plugin, settings: cloneSettings(), i18n: plugin.i18n })
 }
 
 const mountReader = async (el: HTMLElement, props: any) => {
+  showReaderLoading(el, props.bookInfo?.title || props.file?.name || '')
   await waitForSettings()
   const app = await createReaderApp(props)
+  el.innerHTML = ''
   const vm = app.mount(el) as any
   ;(app as any).resize = () => vm?.resize?.()
   return app
@@ -313,6 +319,10 @@ const handleEbookLink = async (e: MouseEvent) => {
   if (url.startsWith('assets/') || url.includes('/assets/')) {
     if (!settings.value.openDocAssets) return // 设置关闭时不处理
     e.preventDefault(), e.stopPropagation()
+    if (!isDocAssetExcluded(url, settings.value)) {
+      const existingAsset = await bookshelfManager.getBook(`asset://${url}`)
+      if (existingAsset) return openOrActivateBook(plugin, existingAsset, settings.value)
+    }
     const file = await fetchFile(cleanUrl)
     if (!file) return showMessage(plugin.i18n?.fileNotFound || 'File not found', 3000, 'error')
     if (isDocAssetExcluded(url, settings.value)) {
@@ -336,7 +346,8 @@ const handleEbookLink = async (e: MouseEvent) => {
     return openReaderTab(plugin, title, { url: readUrl, blockId, bookInfo: { title, url: readUrl, temporary: true } }, `${plugin.name}epub_reader`, settings.value)
   }
   const existing = await bookshelfManager.getBook(readUrl)
-  const addedUrl = existing ? readUrl : await bookshelfManager.addUrlBook(readUrl).catch(() => '')
+  // 走快速入库通道（不阻塞下载与封面渲染），立即打开阅读页并在页内单次加载；封面在加载后后台补全
+  const addedUrl = existing ? readUrl : await bookshelfManager.addUrlBook(readUrl, undefined, { title }).catch(() => '')
   const book = existing || (addedUrl ? await bookshelfManager.getBook(addedUrl) : null)
   if (book) return openOrActivateBook(plugin, book, settings.value)
   openReaderTab(plugin, title, { url: readUrl, blockId }, `${plugin.name}epub_reader`, settings.value)

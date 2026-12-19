@@ -49,6 +49,11 @@ export const cjkFallbackFonts = () => cjkFonts ||= (async () => {
   return []
 })()
 
+export const preloadEmbedPdf = () => {
+  void ensureEmbedPdfRuntime().catch(() => {})
+  void cjkFallbackFonts().catch(() => {})
+}
+
 export const initEmbedPdfViewer = async (target: HTMLElement, config: Omit<InitOptions, 'target'>) => {
   const runtime = await ensureEmbedPdfRuntime()
   const engine = (config as any).engine

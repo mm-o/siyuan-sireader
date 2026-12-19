@@ -1,13 +1,26 @@
 ---
 title: 思阅更新日志
 description: 思阅各版本的公开变化，随 CHANGELOG.md 自动生成。
-appliesTo: ">=3.2.9"
+appliesTo: ">=3.2.10"
 generated: true
 ---
 
 > 本页由脚本自动生成，请勿手改。修改来源：`src/composables/useSetting.ts`、`src/core/license.ts`、`src/utils/keyboard.ts` 或 `CHANGELOG.md`；改完运行 `pnpm docs:gen`。
 
 按版本倒序记录思阅的公开变化。安装步骤见 [安装思阅](/docs/getting-started/sireader-installation/)，升级注意事项见 [第一次阅读](/docs/sireader/usage/)。
+
+## v3.2.10 (2026-12-19)
+
+### 新增
+
+- **微信读书页与微信读书网页阅读器新增全屏按钮**：在书架概览右上角工具栏与微信读书网页阅读悬浮胶囊中新增一键全屏 / 退出全屏切换按钮。
+
+### 优化
+
+- **网络书籍与思盘文件极速加载与缓存**：通过思源内核网络代理支持 `Range` 转发与 6 路并发分片拉取，配合 `CacheStorage` 本地缓存（30 条上限自动淘汰），大幅缩短网络 PDF/EPUB 与思盘文件的打开耗时，二次打开近乎瞬开。
+- **即点即显示的加载反馈与首屏渲染加速**：
+  - 点击文档中的电子书链接不再阻塞下载与封面解析，立即打开阅读页并展示加载动画，首屏就绪后后台复用 `completeBookData` 自动补全封面与元数据。
+  - PDF 模式在进入阅读页时并行预热 EmbedPDF 运行时与 CJK 字体，并将标注恢复移出首屏阻塞路径（首屏就绪后后台异步加载），显著缩短 PDF 首屏渲染耗时。
 
 ## v3.2.9 (2026-12-19)
 
@@ -94,13 +107,6 @@ generated: true
 
 - 修正 v3.2.2 把 `max-inline-size` 直接设为容器宽带来的副作用：大屏单页每行过长、双页被撑到超出容器。（#69）
 
-## v3.2.2 (2026-12-12)
-
-### 修复
-
-- **单页 / 双页正文宽度**：foliate 的 `max-inline-size` 同时决定列宽与列数，此前只给连续滚动设置，分页模式因此沿用默认 720px，同一组边距下正文只剩一小条。现在两种模式统一按「容器宽 − 左右边距」计算，切换视图不再跳变。（#69）
-- **连续滚动页眉页脚压字**：滚动模式没有为页眉页脚预留空间，正文首行贴住页眉、末行被页脚盖住。现在视口按页眉页脚实际高度让位，正文始终在两者之间滚动。（#69）
-
 ## 更早版本
 
-更早的 64 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
+更早的 65 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。

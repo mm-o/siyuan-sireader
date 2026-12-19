@@ -18,10 +18,15 @@
     headers: { "Content-Type": ["application/json; charset=utf-8"] },
     body: { data: { type: "JSON", data } },
   });
+  const normalizeProxyHeaders = (headers = {}) => Object.fromEntries(
+    Object.entries(headers || {})
+      .filter(([, v]) => v !== undefined && v !== null)
+      .map(([k, v]) => [k, Array.isArray(v) ? v.map(String) : [String(v)]])
+  );
   const proxyResponse = (url, headers = {}, method = "GET") => ({
     statusCode: 200,
     headers: {},
-    body: { proxy: { url, method, headers } },
+    body: { proxy: { url, method, headers: normalizeProxyHeaders(headers) } },
   });
   const parseBody = async (request) => {
     const body = pick(requestMeta(request), "body", "Body");
@@ -77,12 +82,15 @@
   const route = async (request) => {
     const path = requestPath(request);
     const method = String(pick(requestMeta(request), "method", "Method") || "GET").toUpperCase();
-    if (path === "/api/network/download" && method === "GET") {
+    if (path === "/api/network/download" && (method === "GET" || method === "HEAD")) {
       const target = query(request, "url");
       let headers = {};
       try { headers = JSON.parse(query(request, "headers") || "{}"); } catch (_) {}
+      const reqHeaders = pick(requestMeta(request), "headers", "Headers") || {};
+      const range = reqHeaders.Range?.[0] || reqHeaders.range?.[0] || reqHeaders.Range || reqHeaders.range;
+      if (range && !headers.Range && !headers.range) headers.Range = String(range);
       if (!validUrl(target)) return jsonResponse({ code: -1, msg: "Invalid URL" }, 400);
-      return proxyResponse(target, headers, "GET");
+      return proxyResponse(target, headers, method);
     }
     if (path === "/api/network/forwardProxy" && method === "POST") {
       try { return jsonResponse({ code: 0, data: await forward(await parseBody(request)) }); }

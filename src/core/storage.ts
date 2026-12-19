@@ -1,4 +1,4 @@
-import { readDir, putFile, removeFile } from '@/api'
+import { readDir, putFile, removeFile, kernelDownloadUrl } from '@/api'
 import { usePlugin } from '@/main'
 import { ensurePdfRecordMigrated } from './dataMigration'
 import { diagnosticLog } from './diagnostics'
@@ -903,15 +903,63 @@ const assertBookBytes = async (file: File, path: string) => {
   throw new Error(`下载内容不是有效 ${String(ext).toUpperCase()}（${file.size} 字节，头部=${detail}）`)
 }
 
+const REMOTE_CACHE = 'sireader-remote-v1'
+const fetchViaKernel = async (url: string, range?: string, signal?: AbortSignal) => {
+  if (/^https?:\/\//i.test(url)) {
+    const res = await fetch(kernelDownloadUrl(url, range ? [{ name: 'Range', value: range }] : []), { signal }).catch(() => null)
+    if (res && res.status !== 404 && res.status !== 502) return res
+  }
+  return fetch(url, { headers: range ? { Range: range } : undefined, signal })
+}
+
+const fetchRemoteFile = async (path: string): Promise<File> => {
+  const name = path.split('/').pop()?.split('?')[0] || 'book'
+  const cache = typeof caches !== 'undefined' ? await caches.open(REMOTE_CACHE).catch(() => null) : null
+  const hit = await cache?.match(path).catch(() => null)
+  if (hit?.ok) return assertBookBytes(new File([await hit.arrayBuffer()], name, { type: hit.headers.get('content-type') || 'application/octet-stream' }), path)
+
+  let buf: ArrayBuffer | null = null, type = 'application/octet-stream'
+  const probe = await fetchViaKernel(path, 'bytes=0-0').catch(() => null)
+  if (probe?.status === 200) {
+    type = probe.headers.get('content-type') || type
+    buf = await probe.arrayBuffer()
+  } else if (probe?.status === 206) {
+    type = probe.headers.get('content-type') || type
+    const total = Number(probe.headers.get('content-range')?.match(/\/(\d+)$/)?.[1] || 0)
+    const first = new Uint8Array(await probe.arrayBuffer())
+    if (total > 196608 && first.byteLength === 1) {
+      const chunks = Math.min(6, Math.ceil((total - 1) / 196608)), step = Math.ceil((total - 1) / chunks), ac = new AbortController()
+      try {
+        const parts = await Promise.all(Array.from({ length: chunks }, async (_, i) => {
+          const start = 1 + i * step, end = Math.min(total - 1, start + step - 1)
+          const res = await fetchViaKernel(path, `bytes=${start}-${end}`, ac.signal)
+          if (res.status !== 206) throw 0
+          return { start, bytes: new Uint8Array(await res.arrayBuffer()) }
+        }))
+        const merged = new Uint8Array(total); merged.set(first, 0)
+        for (const p of parts) merged.set(p.bytes, p.start)
+        buf = merged.buffer
+      } catch { ac.abort() }
+    }
+  }
+  if (!buf) {
+    const res = await fetchViaKernel(path)
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`)
+    type = res.headers.get('content-type') || type
+    buf = await res.arrayBuffer()
+  }
+
+  const file = await assertBookBytes(new File([buf], name, { type }), path)
+  cache?.put(path, new Response(buf, { headers: { 'Content-Type': type } }))
+    .then(() => cache.keys()).then(ks => ks.length > 30 && Promise.all(ks.slice(0, ks.length - 30).map(k => cache.delete(k)))).catch(() => {})
+  return file
+}
+
 // 统一读取入口，避免上层重复判断 http / file / public / data 路径
 export const loadBookFile = async (path: string): Promise<File> => {
   path = normalizeSiyuanCloudUrl(path)
-  if (path.startsWith('http://') || path.startsWith('https://')) {
-    const res = await fetch(path)
-    if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`)
-    return new File([await res.arrayBuffer()], path.split('/').pop()?.split('?')[0] || 'book', {
-      type: res.headers.get('content-type') || 'application/octet-stream',
-    })
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith(`${SIYUAN_CLOUD_BASE}/`)) {
+    return fetchRemoteFile(path)
   }
   if (path.startsWith('file://')) {
     const filePath = decodeURI(path.substring(7)).replace(/^\/([a-zA-Z]:[\\/])/, '$1')

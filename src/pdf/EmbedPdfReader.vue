@@ -28,9 +28,10 @@ import { PDF_FEATURES, QUICK_SEND_KINDS, buildEmbedPdfConfig, quickSendSlot } fr
 installPdfInstantScrollHook()
 
 const props = defineProps<{ source: File | string | null; settings?: ReaderSettings; theme?: string; customTheme?: ReadTheme; bookUrl?: string; storageKey?: string; i18n?: any; onAnnotationPersisted?: (event: any) => void }>()
-const emit = defineEmits<{ ready: [viewer: any, context: { documentId: string; bookUrl: string; storageKey: string }]; 'read-only': [value: boolean]; detached: [] }>()
+const emit = defineEmits<{ ready: [viewer: any, context: { documentId: string; bookUrl: string; storageKey: string }]; error: [message: string]; 'read-only': [value: boolean]; detached: [] }>()
 const host = ref<HTMLElement>()
 const status = ref('')
+const failLoad = (e: any) => emit('error', status.value = e?.message || 'PDF load failed')
 const toolbarHidden = ref(!!props.settings?.pdfHideToolbar)
 watch(() => props.settings?.pdfHideToolbar, v => { toolbarHidden.value = !!v })
 const readOnly = ref(false)
@@ -357,8 +358,8 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   const render = scoped('render')
   const bookUrl = props.bookUrl || ''
   const key = sourceKey()
-  const nativeIds = isReflow ? new Set<string>() : await restoreAnnotations(annotation, key, bookUrl, signal)
-  if (!isReflow) embeddedIds = nativeIds
+  let nativeIds = new Set<string>()
+  let hydratingAnnotations = !isReflow
   const saved = !isReflow && targetPage === undefined && key ? await readEmbedPdfProgress(key, key === bookUrl ? [] : [bookUrl]) : null
   signal.throwIfAborted()
   const pageIndex = targetPage ?? (saved?.pageNumber ? saved.pageNumber - 1 : 0)
@@ -403,7 +404,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       quoted = { text: '', at: 0 }
     }
     recordsByRef.set(JSON.stringify(native.ref), record)
-    if (!key || !record || nativeIds.has(record.id)) return
+    if (hydratingAnnotations || !key || !record || nativeIds.has(record.id)) return
     // bookUrl 是这份文档的存储 key（重排时是内存里的 reflow:xxx，不落盘）；
     // 写进笔记的链接要用源书地址 + 源页，所以单独带 linkBookUrl。
     const event = { type, annotation: record, bookUrl, storageKey: key, linkBookUrl: props.bookUrl || bookUrl }
@@ -486,7 +487,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
         recordsByRef.delete(refKey)
         // 绑定块等自定义字段只写在我们的元数据里，删除时取最新的一份，不能用创建时的快照。
         const record: any = stored && { ...stored, custom: metadata.get(stored.id) ?? stored.custom }
-        if (!key || !record || nativeIds.has(record.id)) continue
+        if (hydratingAnnotations || !key || !record || nativeIds.has(record.id)) continue
         const event = { type: 'delete', annotation: record, bookUrl, storageKey: key }
         queueSave(async () => {
           if (isReflow) {
@@ -549,12 +550,20 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
     }
     window.dispatchEvent(new Event('sireader:marks-updated'))
   }
-  void adoptBlockLinks().catch(() => {})
   const offLinkLoaded = scoped('link')?.onLoaded?.(() => { void adoptBlockLinks() })
   if (offLinkLoaded) subscriptions.push(offLinkLoaded)
   emit('read-only', readOnly.value || !ownsActiveDocument())
   emit('ready', viewer, { documentId: id, bookUrl, storageKey: key, linkBookUrl: props.bookUrl || bookUrl, pageMap: sdtReflow.getPageMap() || [] })
-  window.dispatchEvent(new Event('sireader:marks-updated'))
+  const finishHydrate = () => { void adoptBlockLinks().catch(() => {}); window.dispatchEvent(new Event('sireader:marks-updated')) }
+  if (isReflow) finishHydrate()
+  else void restoreAnnotations(annotation, key, bookUrl, signal).then(ids => {
+    if (signal.aborted) return
+    embeddedIds = nativeIds = ids
+    recordsByRef.clear()
+    for (const item of annotation.list()) recordsByRef.set(JSON.stringify(item.ref), recordOf(item))
+    finishHydrate()
+  }).catch(e => !signal.aborted && diagnosticLog('error', 'pdf.annotation.hydrate.failed', { key, error: e }))
+    .finally(() => { hydratingAnnotations = false })
 }
 
 const sdtReflow = usePdfReflow({
@@ -664,7 +673,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
               if (element) element.features = PDF_FEATURES
             }
           } catch (error: any) {
-            if (!signal.aborted) status.value = error?.message || 'PDF load failed'
+            if (!signal.aborted) failLoad(error)
           }
         })
         signal.addEventListener('abort', off, { once: true })
@@ -703,7 +712,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
       })
     }
   } catch (error: any) {
-    if (!signal.aborted) status.value = error?.message || 'PDF load failed'
+    if (!signal.aborted) failLoad(error)
   }
 }, { flush: 'post' })
 

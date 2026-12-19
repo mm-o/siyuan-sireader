@@ -1,9 +1,9 @@
 <template>
   <div ref="containerRef" class="reader-container" tabindex="0" :style="{'--toolbar-opacity':(1-((currentSettings?.toolbarOpacity??70)/100))*.55}">
     <ReaderSplash v-if="showOpeningSplash" ref="readerSplashRef" :book-info="props.bookInfo" :file-name="props.file?.name" :i18n="i18n" status="opening" />
-    <div v-if="loading || error" class="reader-loading"><div v-if="loading" class="spinner"></div><div>{{ error || 'Loading...' }}</div></div>
+    <div v-if="loading || error" class="reader-loading"><div v-if="loading" class="spinner"></div><div>{{ error || i18n.loading || 'Loading...' }}</div></div>
     <div v-if="showToc&&!loading" class="reader-overlay" @click="closePanels"/>
-    <EmbedPdfReader v-if="isEmbedPdfMode" ref="embedPdfReaderRef" :source="embedPdfSource" :book-url="currentBookUrl" :storage-key="props.bookInfo?.dataId || currentBookUrl" :settings="currentSettings" :theme="currentSettings?.theme" :custom-theme="currentSettings?.customTheme" :i18n="i18n" :on-annotation-persisted="syncEmbedPdfEvent" class="viewer-container" @ready="handleEmbedPdfReady" @read-only="setPdfReadOnly" @detached="detachPdfView"/>
+    <EmbedPdfReader v-if="isEmbedPdfMode" ref="embedPdfReaderRef" :source="embedPdfSource" :book-url="currentBookUrl" :storage-key="props.bookInfo?.dataId || currentBookUrl" :settings="currentSettings" :theme="currentSettings?.theme" :custom-theme="currentSettings?.customTheme" :i18n="i18n" :on-annotation-persisted="syncEmbedPdfEvent" class="viewer-container" @ready="handleEmbedPdfReady" @error="handleEmbedPdfError" @read-only="setPdfReadOnly" @detached="detachPdfView"/>
     <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showHeader" class="reader-header" :style="{height:`${currentSettings.layoutSettings.marginTopPx??44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx??16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx??16)+8}px`}">{{ chapterTitle }}</div>
     <div v-if="!isEmbedPdfMode" ref="viewerContainerRef" class="viewer-container" :class="{ 'is-split-dragging': splitDragging }" :style="viewerGutter"></div>
     <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showFooter" class="reader-footer" :style="{height:`${currentSettings.layoutSettings.marginBottomPx??44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx??16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx??16)+8}px`}">{{ footerInfo }}</div>
@@ -416,7 +416,11 @@ const detachPdfView=()=>{
   embedPdfPages.value=null
   embedPdfMarks.value=[]
 }
+const hydrateBookCover=()=>{if(!props.bookInfo?.temporary&&!props.bookInfo?.cover)void import('@/bookshelf/bookshelf').then(m=>m.bookshelfManager.completeBookData(getBookUrl())).catch(()=>{})}
+const handleEmbedPdfError=(msg:string)=>{error.value=msg||(i18n.value.loadError||'Failed to load');loading.value=false}
 const handleEmbedPdfReady=(viewer:any,context:{documentId:string;bookUrl:string;storageKey:string;linkBookUrl?:string;pageMap?:number[]})=>{
+  loading.value=false
+  hydrateBookCover()
   embedPdfDocumentContext.value=context
   const scope=viewer.forDocument(context.documentId)
   const stage=scope.get('stage')
@@ -511,12 +515,14 @@ const init=async()=>{
   try{
     loading.value=true
     error.value=''
+    const isPdf=isPdfBook.value
+    // PDF 场景提前并行预热 viewer.js 与中文字体，与设置读取和文件下载完全重叠
+    if(isPdf) void import('@/pdf/actions').then(m => m.preloadEmbedPdf()).catch(() => {})
     currentSettings.value = await settingsManager.get().catch(() => currentSettings.value || props.settings)
     const bookUrl=props.bookInfo?.url||props.url||(props.file?`file://${props.file.name}`:`book-${Date.now()}`)
     currentBookUrl.value=bookUrl
     ;(window as any).__currentBookUrl=bookUrl
     ;(window as any).__sireader_bookInfo=props.bookInfo || { url: bookUrl, title: getBookName() }
-    const isPdf=isPdfBook.value
     const isTemporary=!!props.bookInfo?.temporary
     const{bookshelfManager}=await import('@/bookshelf/bookshelf')
     const onProgress=async(detail?:any)=>{syncReadingProgress(detail);updateBookmarkState();!isTemporary&&await bookshelfManager.updateProgressAuto(bookUrl,reader,currentView.value)}
@@ -537,6 +543,7 @@ const init=async()=>{
       const view=reader.getView()
       markManager.value=createMarkManager({format:'epub',view,plugin:props.plugin,bookUrl,bookName:getBookName(),reader})
       !isTemporary&&await markManager.value.init()
+      hydrateBookCover()
       ;(view as any).marks=markManager.value
       reader.on('image-open', openImageViewer)
       reader.on('image-menu', openImageMenu)
@@ -564,8 +571,9 @@ const init=async()=>{
   }catch(e){
     error.value=e instanceof Error?e.message:(i18n.value.loadError || 'Failed to load')
     markPanelRef.value?.closeAll()
-  }finally{
     loading.value=false
+  }finally{
+    if(!isPdfBook.value)loading.value=false
     setTimeout(()=>readerSplashRef.value?.dismiss(),300)
   }
 }
@@ -707,8 +715,8 @@ onBeforeUnmount(()=>{
 .viewer-container.is-split-dragging{pointer-events:none}
 .reader-header,.reader-footer{position:absolute;left:0;right:0;z-index:2;display:flex;align-items:center;overflow:hidden;color:var(--b3-theme-on-background);font:12px/1 sans-serif;white-space:nowrap;text-overflow:ellipsis;pointer-events:none;opacity:.65}.reader-header{top:0;justify-content:flex-start}.reader-footer{bottom:0;justify-content:flex-start}
 .reader-progress{position:absolute;left:0;right:0;bottom:0;height:2px;z-index:1000;pointer-events:none;background:color-mix(in srgb,var(--b3-theme-primary) 14%,transparent);overflow:hidden;span{display:block;width:100%;height:100%;transform-origin:left center;background:var(--b3-theme-primary);transition:transform .18s ease-out}}
-.reader-loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:16px;color:var(--b3-theme-on-background);z-index:10;pointer-events:none}
-.spinner{width:48px;height:48px;border:4px solid var(--b3-theme-primary-lighter);border-top-color:var(--b3-theme-primary);border-radius:50%;animation:spin 1s linear infinite}
+.reader-loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--b3-theme-background);color:var(--b3-theme-on-background);z-index:10;pointer-events:none}
+.spinner{width:36px;height:36px;border:3px solid var(--b3-theme-primary-lighter);border-top-color:var(--b3-theme-primary);border-radius:50%;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .reader-toolbar-group{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1001;opacity:var(--toolbar-opacity);transition:opacity .2s;&:hover,&:has(input:focus),&.is-visible{opacity:1}}
 .ir-bar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1002;display:inline-flex;align-items:center;gap:4px;padding:3px 6px;border-radius:999px;border:1px solid var(--b3-border-color);background:color-mix(in srgb,var(--b3-theme-surface) 78%,transparent);box-shadow:0 4px 14px #0002;backdrop-filter:blur(8px);font-size:11px;color:var(--b3-theme-on-surface);white-space:nowrap;opacity:.72;transition:opacity .18s,background .18s}

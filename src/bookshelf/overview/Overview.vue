@@ -38,6 +38,9 @@
       <button class="ov-iconbtn ariaLabel" type="button" data-position="south" data-tooltip-encoding="none" :aria-label="t('refresh', '刷新')" @click="reload">
         <svg><use href="#lucide-refresh-cw" xlink:href="#lucide-refresh-cw" /></svg>
       </button>
+      <button class="ov-iconbtn ariaLabel" type="button" data-position="south" data-tooltip-encoding="none" :aria-label="isFullscreen ? t('exitFullscreen', '退出全屏') : t('fullscreen', '全屏')" @click="toggleFullscreen">
+        <svg><use :href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'" :xlink:href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'" /></svg>
+      </button>
       <template v-if="sourceFilter === 'local'">
         <button class="ov-batch-btn" :class="{ on: irDueCount > 0 }" type="button" :title="t('irTitle', '渐进阅读')" @click="sheet = 'ir'">
           <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irRoam', '漫游') }}
@@ -625,6 +628,9 @@ const saving = ref(false)
 const editForm = ref({ title: '', author: '', cover: '', tags: '', groups: [] as string[], rating: 0, status: 'unread' as 'unread' | 'reading' | 'finished' })
 const focused = ref<Book | null>(null)
 const rootRef = ref<HTMLElement>()
+const isFullscreen = ref(false)
+const syncFullscreen = () => { isFullscreen.value = document.fullscreenElement === rootRef.value }
+const toggleFullscreen = () => { (document.fullscreenElement ? document.exitFullscreen() : rootRef.value?.requestFullscreen?.())?.catch?.(() => {}) }
 const viewWidth = ref(0)
 const dailyTarget = ref(30)
 const selected = ref<string[]>([])
@@ -1409,6 +1415,7 @@ onMounted(async () => {
   window.addEventListener('sireader:marks-updated', scheduleReload)
   window.addEventListener('sireader:overview-source', onOverviewSource)
   window.addEventListener('sireader:weread-updated', onWereadUpdated)
+  document.addEventListener('fullscreenchange', syncFullscreen)
 })
 
 onBeforeUnmount(() => {
@@ -1423,6 +1430,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('sireader:marks-updated', scheduleReload)
   window.removeEventListener('sireader:overview-source', onOverviewSource)
   window.removeEventListener('sireader:weread-updated', onWereadUpdated)
+  document.removeEventListener('fullscreenchange', syncFullscreen)
 })
 </script>
 

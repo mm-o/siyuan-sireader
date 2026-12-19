@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.9-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.10-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.10 (2026-12-19)
+
+### Added
+
+- **Fullscreen toggle for WeRead bookshelf & web reader**: added a one-click fullscreen toggle button to the top-right toolbar in both the WeRead overview page and the WeRead web reader floating pill.
+
+### Improved
+
+- **Faster loading & caching for remote books and SiPan files**: leverages the SiYuan kernel network proxy with `Range` forwarding, 6-way parallel chunked downloads, and `CacheStorage` caching (30-entry LRU cap) for dramatically faster opening and near-instant revisits.
+- **Instant-display loading & faster PDF first paint**: clicking document ebook links opens the reader immediately with a loading indicator while asynchronously hydrating covers/metadata via `completeBookData`; PDF mode preloads the EmbedPDF runtime and CJK fonts in parallel and defers annotation restoration off the critical first-paint path.
 
 ## v3.2.9 (2026-12-19)
 
