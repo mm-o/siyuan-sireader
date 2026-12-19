@@ -1,5 +1,14 @@
 # 思阅 SiReader - 更新日志
 
+## v3.2.9 (2026-12-19)
+
+### 修复
+
+- **适配思源 v3.9.0 AI 翻译接口**（#73）：`translateAISiyuan` 优先调用新版 `POST /api/ai/chat`（遇 `404` 或空响应时自动回退旧版 `/api/ai/chatGPT`），解析前校验空响应体避免直接报 JSON 解析错误，并移除会死循环空转的 `hideProgress` `requestAnimationFrame` 逻辑。
+- **Docker / 浏览器端打开 PDF 报错「此文件不是 PDF，或已损坏」**：PDF 与 EPUB 统一走 `bookshelfManager.loadFile(path)` 读取为 `File` 对象交给 EmbedPDF，移除旧的 `browserSource` 旁路；`/assets/` 与 `/public/` 路径改为优先走思源官方 `POST /api/file/getFile`（失败回退 `fetch`）并校验文件头魔数，避免鉴权/反代返回的 HTML 被误当成 PDF。
+- **EPUB 标注悬停弹窗抖动闪烁**：在同一条标注上移动鼠标且弹窗已可见时跳过重复重置样式与 `showTooltip()`，并用 `WeakMap` 管理/取消 `hideTooltip()` 定时器，避免快速移入移出时旧定时器误关弹窗。
+- **浏览器伺服 `file://` 路径兼容性**：`toWorkspacePath` 补全 `/data/public/siyuan-sireader/` 与 `/data/assets/` 自动折算回 `/data/…`；工作空间外绝对路径在桌面端直接走 `fs`，在浏览器端优先读取托管副本，否则给出清晰的导入提示。
+
 ## v3.2.8 (2026-12-15)
 
 ### 优化

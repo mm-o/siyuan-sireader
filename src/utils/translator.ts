@@ -101,26 +101,26 @@ export async function translateAzure(text: string, targetLang: string = 'zh-CN')
 }
 
 export async function translateAISiyuan(text: string, targetLang: string = 'zh-CN'): Promise<string> {
-  const hideProgress = () => {
-    const el = document.querySelector('#progress:has(.b3-dialog__loading)')
-    if (el) el.remove()
-    else requestAnimationFrame(hideProgress)
-  }
-  hideProgress()
-  
   const langMap: Record<string, string> = {
     'zh-CN': '中文', 'en': 'English', 'ja': '日本語', 'ko': '한국어',
     'fr': 'Français', 'de': 'Deutsch', 'es': 'Español', 'ru': 'Русский'
   }
-  const targetName = langMap[targetLang] || targetLang
-  const response = await fetch('/api/ai/chatGPT', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ msg: `请将以下文本翻译成${targetName}，只返回译文，不要解释：\n\n${text}` })
-  })
-  const data = await response.json()
-  if (data.code !== 0) throw new Error(data.msg || '翻译失败')
-  return data.data || text
+  const msg = `请将以下文本翻译成${langMap[targetLang] || targetLang}，只返回译文，不要解释：\n\n${text}`
+  // 思源 v3.9.0+ 将 /api/ai/chatGPT 迁移为 /api/ai/chat；404 或空响应时回退旧接口以兼容老版本
+  for (const endpoint of ['/api/ai/chat', '/api/ai/chatGPT']) {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ msg }),
+    })
+    if (response.status === 404) continue
+    const raw = await response.text()
+    if (!raw) continue
+    const data = JSON.parse(raw)
+    if (data.code !== 0) throw new Error(data.msg || '翻译失败')
+    return (typeof data.data === 'string' ? data.data.trim() : '') || text
+  }
+  throw new Error('思源 AI 接口未响应，请确认已在思源设置中启用并配置 AI 模型')
 }
 
 export const translators = {

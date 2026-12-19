@@ -660,8 +660,9 @@ export const toFileUrl = (value: string | File) => {
 }
 
 const workspaceDir = () => typeof window === 'undefined' ? '' : String((window as any)?.siyuan?.config?.system?.workspaceDir || '').replace(/\\/g, '/').replace(/\/$/, '').toLowerCase()
-// 工作空间里的文件统一记成 /data/… 相对路径：换盘符、搬工作空间都不用改记录，读取也走异步的文件接口，
-// 不会把整本书同步读进主线程。托管文件被记成老工作空间的绝对路径时，按 siyuan-sireader 的尾巴认回来。
+const WORKSPACE_TAILS = ['/data/public/siyuan-sireader/', '/data/storage/petal/siyuan-sireader/', '/data/assets/']
+// 工作空间里的文件统一记成 /data/… 相对路径：换盘符、搬工作空间或浏览器伺服/Docker 都能通过官方文件接口读取，
+// 不会把整本书同步读进主线程。绝对路径命中常见思源数据目录尾巴时自动折算回 /data/…。
 export const toWorkspacePath = (value: string | File = '') => {
   const path = normalizeNativePath(typeof value === 'string' ? value : ((value as any)?.path || (value as any)?._path || '')).replace(/\\/g, '/')
   if (!path) return ''
@@ -669,8 +670,11 @@ export const toWorkspacePath = (value: string | File = '') => {
   const dir = workspaceDir()
   const lower = path.toLowerCase()
   if (dir && lower.startsWith(`${dir}/data/`)) return path.slice(dir.length)
-  const managed = lower.indexOf('/data/storage/petal/siyuan-sireader/')
-  return managed > 0 ? path.slice(managed) : ''
+  for (const tail of WORKSPACE_TAILS) {
+    const idx = lower.indexOf(tail)
+    if (idx >= 0) return path.slice(idx)
+  }
+  return ''
 }
 // 书籍地址：工作空间内用相对路径，外部文件才退化成 file://
 export const toBookUrl = (value: string | File) => toWorkspacePath(value) || toFileUrl(value)
@@ -911,12 +915,15 @@ export const loadBookFile = async (path: string): Promise<File> => {
   }
   if (path.startsWith('file://')) {
     const filePath = decodeURI(path.substring(7)).replace(/^\/([a-zA-Z]:[\\/])/, '$1')
-    // 工作空间里的文件先折算成相对路径，交给下面的统一读取，不再依赖绝对路径
     const managed = toWorkspacePath(filePath)
     if (managed) return loadBookFile(managed)
+    const name = filePath.split(/[/\\]/).pop() || 'book'
     const fs = req('fs')
-    if (fs) return new File([fs.readFileSync(filePath)], filePath.split(/[/\\]/).pop() || 'book')
-    throw new Error('本地文件仅支持桌面端')
+    if (fs) return new File([fs.readFileSync(filePath)], name)
+    const ext = getManagedFileExt(name, '')
+    const copy = ext ? await readManagedFile(getBookFileDataPath(path, ext), name).catch(() => null) : null
+    if (copy) return assertBookBytes(copy, name)
+    throw new Error('该书指向工作空间外的本地路径，浏览器无法直接读取；请改用「复制导入」或放入 data/assets 目录')
   }
   const publicPath = path.startsWith('/assets/') || path.startsWith('/public/')
     ? path
@@ -925,14 +932,13 @@ export const loadBookFile = async (path: string): Promise<File> => {
       : ''
   if (publicPath) {
     const name = path.split(/[/\\]/).pop() || 'book'
+    const managed = await readManagedFile(publicPath, name)
+    if (managed) return assertBookBytes(managed, name)
     const res = await fetch(publicPath).catch(() => null)
-    if (res?.ok) return new File([await res.arrayBuffer()], name, {
-      type: res.headers.get('content-type') || 'application/octet-stream',
-    })
-    if (publicPath.startsWith(PUBLIC_ROOT)) {
-      const file = await readManagedFile(publicPath, name)
-      if (!file) throw new Error(fileReadError(path))
-      return file
+    if (res?.ok) {
+      return assertBookBytes(new File([await res.arrayBuffer()], name, {
+        type: res.headers.get('content-type') || 'application/octet-stream',
+      }), name)
     }
     throw new Error(fileReadError(path))
   }

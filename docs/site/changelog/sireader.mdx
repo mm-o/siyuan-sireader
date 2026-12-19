@@ -1,13 +1,22 @@
 ---
 title: 思阅更新日志
 description: 思阅各版本的公开变化，随 CHANGELOG.md 自动生成。
-appliesTo: ">=3.2.8"
+appliesTo: ">=3.2.9"
 generated: true
 ---
 
 > 本页由脚本自动生成，请勿手改。修改来源：`src/composables/useSetting.ts`、`src/core/license.ts`、`src/utils/keyboard.ts` 或 `CHANGELOG.md`；改完运行 `pnpm docs:gen`。
 
 按版本倒序记录思阅的公开变化。安装步骤见 [安装思阅](/docs/getting-started/sireader-installation/)，升级注意事项见 [第一次阅读](/docs/sireader/usage/)。
+
+## v3.2.9 (2026-12-19)
+
+### 修复
+
+- **适配思源 v3.9.0 AI 翻译接口**（#73）：`translateAISiyuan` 优先调用新版 `POST /api/ai/chat`（遇 `404` 或空响应时自动回退旧版 `/api/ai/chatGPT`），解析前校验空响应体避免直接报 JSON 解析错误，并移除会死循环空转的 `hideProgress` `requestAnimationFrame` 逻辑。
+- **Docker / 浏览器端打开 PDF 报错「此文件不是 PDF，或已损坏」**：PDF 与 EPUB 统一走 `bookshelfManager.loadFile(path)` 读取为 `File` 对象交给 EmbedPDF，移除旧的 `browserSource` 旁路；`/assets/` 与 `/public/` 路径改为优先走思源官方 `POST /api/file/getFile`（失败回退 `fetch`）并校验文件头魔数，避免鉴权/反代返回的 HTML 被误当成 PDF。
+- **EPUB 标注悬停弹窗抖动闪烁**：在同一条标注上移动鼠标且弹窗已可见时跳过重复重置样式与 `showTooltip()`，并用 `WeakMap` 管理/取消 `hideTooltip()` 定时器，避免快速移入移出时旧定时器误关弹窗。
+- **浏览器伺服 `file://` 路径兼容性**：`toWorkspacePath` 补全 `/data/public/siyuan-sireader/` 与 `/data/assets/` 自动折算回 `/data/…`；工作空间外绝对路径在桌面端直接走 `fs`，在浏览器端优先读取托管副本，否则给出清晰的导入提示。
 
 ## v3.2.8 (2026-12-15)
 
@@ -92,20 +101,6 @@ generated: true
 - **单页 / 双页正文宽度**：foliate 的 `max-inline-size` 同时决定列宽与列数，此前只给连续滚动设置，分页模式因此沿用默认 720px，同一组边距下正文只剩一小条。现在两种模式统一按「容器宽 − 左右边距」计算，切换视图不再跳变。（#69）
 - **连续滚动页眉页脚压字**：滚动模式没有为页眉页脚预留空间，正文首行贴住页眉、末行被页脚盖住。现在视口按页眉页脚实际高度让位，正文始终在两者之间滚动。（#69）
 
-## v3.2.1 (2026-12-12)
-
-### 优化
-
-- **长列表渲染与滚动**：整页书架不再逐本读取书籍记录来统计标注数（数据库层移除该能力），一次刷新的内核文件读取从 1057 次降到 30 次、首屏耗时从 3918 ms 降到 153 ms；网格卡片的毛玻璃徽章与印章模糊改为纯色与单层阴影，1000 本时少掉约 4000 个合成层，切到网格视图从卡顿数秒降到 26 ms；网格/列表首批渲染 150 条、微信书架 80 条、笔记 60 条，滚动到底自动追加；微信封面改为按需加载、同步请求延后到首帧之后；隐藏页签也不再响应标注广播做全量重载。（#69）
-- **界面状态记忆**：整页书架的视图模式、书脊材质、排序字段与方向、来源（本地/微信）、当前分组、状态/格式/评分筛选、漫游调度模式现在与侧栏书架共用同一套设置存储，重开页签或重启思源后保持上次的样子。
-
-### 修复
-
-- **EPUB 选区工具条定位**：foliate 会为每个 section 保留独立 iframe，翻页只移动外层容器的滚动位置，旧 section 的 iframe 偏移一旦被误用于当前选区就会把工具条甩到正文边缘。现在只按当前可见 section 计算锚点，并用「选区是否落在可见列内」兜底；锚点改用选区末行而不是整段外接矩形，同时去掉取模凑坐标的旧写法。（#67）
-- 修复搜索跳转、连续翻页后工具栏位置随机飘移、需要关闭并重开页签才能恢复的问题。（#67）
-- 修复键盘翻页后已打开的选区工具条残留不消失的问题，改用 foliate 的 `relocate` 事件统一收起。
-- 底部统计小窗精简为「积阅 / 今阅 / 读完 / 读过」四项指标，不再为标注总数逐本读取书籍记录。
-
 ## 更早版本
 
-更早的 63 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
+更早的 64 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。

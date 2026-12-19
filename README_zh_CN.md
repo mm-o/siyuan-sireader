@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.8-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.9-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,15 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.9 (2026-12-19)
+
+### 修复
+
+- **适配思源 v3.9.0 AI 翻译接口**（#73）：优先调用新版 `POST /api/ai/chat`（遇 `404` 或空响应自动回退 `/api/ai/chatGPT`），增加空响应体校验，并移除会死循环空转的 `hideProgress` 逻辑。
+- **Docker / 浏览器端打开 PDF 报错**：PDF 与 EPUB 统一通过 `POST /api/file/getFile` 读取并校验文件头后交给 EmbedPDF，解决鉴权、反向代理或特殊字符文件名导致误报「此文件不是 PDF，或已损坏」的问题。
+- **EPUB 标注悬停弹窗抖动闪烁**：在同一标注上移动鼠标时不再重复重置样式重绘弹窗，并用 `WeakMap` 管理隐藏定时器避免误关。
+- **浏览器伺服 `file://` 路径兼容**：工作空间内路径自动折算为 `/data/…` 直接读取；工作空间外绝对路径在浏览器端给出明确引导。
 
 ## v3.2.8 (2026-12-15)
 

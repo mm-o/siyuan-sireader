@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.8-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.9-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,15 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.9 (2026-12-19)
+
+### Fixed
+
+- **SiYuan v3.9.0 AI translation compatibility** (#73): `translateAISiyuan` now calls `POST /api/ai/chat` first (falling back to `/api/ai/chatGPT` on `404` or empty responses), validates non-empty responses before `JSON.parse`, and removes the runaway `hideProgress` `requestAnimationFrame` loop.
+- **Opening PDFs in Docker / browser deployments**: removed the `browserSource` URL bypass so PDFs and EPUBs both load via `bookshelfManager.loadFile(path)` (`POST /api/file/getFile` first, `fetch` fallback, with magic-byte validation), preventing auth/proxy HTML responses from being treated as corrupted PDFs.
+- **EPUB annotation hover tooltip flickering**: skip re-calling `showTooltip()` while hovering the same visible mark, and track/cancel `hideTooltip()` timers via `WeakMap` so rapid re-entry never closes the active tooltip.
+- **Browser-served `file://` path handling**: `toWorkspacePath` now normalizes `/data/public/siyuan-sireader/` and `/data/assets/` paths to `/data/…`; external absolute paths stay direct `fs` on desktop and show a clear guidance message in browser mode.
 
 ## v3.2.8 (2026-12-15)
 

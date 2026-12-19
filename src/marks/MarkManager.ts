@@ -211,7 +211,10 @@ export const createTooltip=(config:{icon:string;iconColor:string;title:string;co
   return header+content
 }
 
+const tooltipHideTimers = new WeakMap<HTMLElement, number>()
+
 export const showTooltip=(tooltip:HTMLElement,x:number,y:number)=>{
+  clearTimeout(tooltipHideTimers.get(tooltip));tooltipHideTimers.delete(tooltip)
   Object.assign(tooltip.style,{opacity:'0',transform:'translateY(-8px)',display:'block',left:x+'px',top:y+'px'})
   requestAnimationFrame(()=>{
     const{width:w,height:h}=tooltip.getBoundingClientRect()
@@ -220,9 +223,10 @@ export const showTooltip=(tooltip:HTMLElement,x:number,y:number)=>{
 }
 
 export const hideTooltip=(tooltip:HTMLElement,delay=200)=>{
+  clearTimeout(tooltipHideTimers.get(tooltip))
   tooltip.style.opacity='0'
   tooltip.style.transform='translateY(-8px)'
-  setTimeout(()=>tooltip.style.display='none',delay)
+  tooltipHideTimers.set(tooltip,window.setTimeout(()=>{tooltipHideTimers.delete(tooltip);tooltip.style.display='none'},delay))
 }
 
 export const formatAuthor=(a:any):string=>Array.isArray(a)?a.map(c=>typeof c==='string'?c:c?.name).filter(Boolean).join(', '):typeof a==='string'?a:a?.name||''
@@ -479,6 +483,7 @@ export class MarkManager{
           if(!hit)return hide()
           window.clearTimeout(this.noteTooltipTimer)
           const tip=this.ensureNoteTooltip()
+          if(this.noteTooltipMarkId===hit.mark.id&&tip.style.display==='block'&&tip.style.opacity==='1')return
           if(this.noteTooltipMarkId!==hit.mark.id){
             this.noteTooltipMarkId=hit.mark.id
             const m=hit.mark,isVocab=m.color==='purple',isMask=!!m.flashcard&&m.style==='mask',themeColor=getNoteColor(m.color)

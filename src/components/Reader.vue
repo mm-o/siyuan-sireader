@@ -277,7 +277,6 @@ const marks=computed(()=>markManager.value)
 const isEmbedPdfMode=computed(()=>currentView.value?.engine==='embedpdf')
 const hasSearchResults=computed(()=>searchResults.value.length>0)
 const searchCount=computed(()=>searchResults.value.length?`${searchResults.value.length}`:'0')
-const browserSource=(path='')=>path.startsWith('/data/public/')?path.replace('/data/public/','/public/'):path.startsWith('/public/')||path.startsWith('/assets/')||/^https?:\/\//.test(path)?path:path.startsWith('public/')||path.startsWith('assets/')?`/${path}`:''
 const PDF_MARKUP_TYPES:Record<string,number>={highlight:9,underline:10,squiggly:11,strikeout:12}
 const PDF_REDACT_TYPE=28,PDF_SHAPE_TYPES=[4,5,6,7,8]
 const embedPdfColor=(color?:string|null)=>(COLORS.find(item=>item.color===color)?.bg||color||'').toLowerCase()
@@ -526,8 +525,6 @@ const init=async()=>{
       if(props.url)return props.url
       const path=props.bookInfo?.path
       if(!path)return null
-      const direct=isPdf?browserSource(path):''
-      if(direct)return direct
       return bookshelfManager.loadFile(path)
     }
     if(isPdf){

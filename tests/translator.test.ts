@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { translateAzure, translateMyMemory, translateTransmart, translateVolcengine, translateWechat, translateYoudao } from '@/utils/translator'
+import { translateAISiyuan, translateAzure, translateMyMemory, translateTransmart, translateVolcengine, translateWechat, translateYoudao } from '@/utils/translator'
 
 const forwardProxy = vi.hoisted(() => vi.fn())
 vi.mock('@/api', () => ({ forwardProxy }))
@@ -50,5 +50,18 @@ describe('translator services', () => {
     forwardProxy.mockResolvedValue({ status: 200, body: JSON.stringify({ errCode: 0, targetText: '这是测试。' }) })
     await expect(translateWechat('This is a test.')).resolves.toBe('这是测试。')
     expect(forwardProxy).toHaveBeenCalledWith(expect.stringContaining('wxapp.translator.qq.com/api/translate'), 'GET', {}, expect.any(Array), 15000, 'text/plain')
+  })
+
+  test('uses SiYuan v3.9.0 /api/ai/chat and falls back to /api/ai/chatGPT', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({ status: 200, text: async () => JSON.stringify({ code: 0, msg: '', data: '  这是测试。  ' }) })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(translateAISiyuan('This is a test.')).resolves.toBe('这是测试。')
+    expect(fetchMock).toHaveBeenCalledWith('/api/ai/chat', expect.objectContaining({ method: 'POST' }))
+
+    fetchMock
+      .mockResolvedValueOnce({ status: 200, text: async () => '' })
+      .mockResolvedValueOnce({ status: 200, text: async () => JSON.stringify({ code: 0, msg: '', data: '旧版译文' }) })
+    await expect(translateAISiyuan('Hello')).resolves.toBe('旧版译文')
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/ai/chatGPT', expect.objectContaining({ method: 'POST' }))
   })
 })
