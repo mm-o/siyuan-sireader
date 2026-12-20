@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.11-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.12-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,12 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.12 (2026-12-21)
+
+### 修复
+
+- **未打开 PDF 时在标注栏展开 PDF 标注报错 `RangeError: Invalid time value`**：引入统一 `toTimestamp` 归一化所有标注时间戳（涵盖书库模式 PDF/EPUB、实时 PDF、悬停预览、日期分组与时间格式化），彻底杜绝 ISO 字符串时间导致的渲染崩溃与排序异常。
 
 ## v3.2.11 (2026-12-21)
 

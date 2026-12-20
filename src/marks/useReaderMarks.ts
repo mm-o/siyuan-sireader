@@ -1,6 +1,6 @@
 ﻿import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
-import { COLORS, STYLES, collectMarkTagGroups, formatMarkTags, getColorMap, getMarkTags, listAnnotations, parseMarkTags, toggleMarkTags } from '@/marks/MarkManager'
+import { COLORS, STYLES, collectMarkTagGroups, formatMarkTags, getColorMap, getMarkTags, listAnnotations, parseMarkTags, toTimestamp, toggleMarkTags } from '@/marks/MarkManager'
 import { useReaderState } from '@/epub/helpers'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { pdfMarkFromAnnotation } from '@/pdf/actions'
@@ -162,7 +162,7 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
         style: annotation.type,
         blockId: annotation.custom?.blockId,
         flashcard: annotation.custom?.flashcard,
-        timestamp: annotation.updated || annotation.created || Date.now(),
+        timestamp: toTimestamp(annotation.updated || annotation.modified || annotation.created, Date.now()),
       }
     }
     const data = item?.data || {}
@@ -170,7 +170,7 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
       id: item.id, type: item.type, format: data.format || book.format,
       cfi: data.cfi || item.loc, section: data.section, page: data.page,
       text: item.text, note: item.note, tags: item.tags || [], color: item.color,
-      style: data.style, timestamp: item.created, blockId: item.block,
+      style: data.style, timestamp: toTimestamp(item.created), blockId: item.block,
       chapter: item.chapter, title: data.title, image: data.image,
       progress: data.progress, customOrder: data.customOrder,
       flashcard: data.flashcard, bookUrl: book.url, bookTitle: book.title,
@@ -253,7 +253,7 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
   const groupKey = (item: any, sort: MarkSort) => {
     if (sort === 'page' || (sort === 'chapter' && isPdfMode.value)) return item.page ? `第${item.page}页` : '未分页'
     if (sort === 'chapter') return item.chapter || '未分类'
-    return new Date(item.timestamp || 0).toISOString().slice(0, 10)
+    return new Date(toTimestamp(item.timestamp)).toISOString().slice(0, 10)
   }
   const mainText = (item: any) => item?.flashcard?.front || item?.text || item?.title || tx('noContent', '无内容')
   const isItemPageSort = (sort: MarkSort, item: any) => sort === 'page' || (sort === 'chapter' && (isPdfMode.value || item.format === 'pdf'))

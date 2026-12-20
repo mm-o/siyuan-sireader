@@ -14,6 +14,7 @@ import {
   normalizeBookLinkUrl,
   urlFingerprint,
 } from '@/bookshelf/bookshelf'
+import { toTimestamp } from '@/marks/MarkManager'
 
 vi.mock('@/main', () => ({ usePlugin: vi.fn() }))
 vi.mock('@/api', () => ({
@@ -97,5 +98,17 @@ describe('EmbedPdfReader hydration guards', () => {
     expect(source).toContain('restoringIds')
     expect(source).toContain('userCreatedIds')
     expect(source).toContain("emit('annotations-ready')")
+  })
+})
+
+describe('toTimestamp', () => {
+  it('normalizes ISO strings, numeric strings, Dates, numbers, and invalid values to finite ms', () => {
+    expect(toTimestamp('2026-12-19T12:00:00.000Z')).toBe(Date.parse('2026-12-19T12:00:00.000Z'))
+    expect(toTimestamp('1700000000000')).toBe(1700000000000)
+    expect(toTimestamp(new Date('2026-12-19T00:00:00.000Z'))).toBe(Date.parse('2026-12-19T00:00:00.000Z'))
+    expect(toTimestamp(1700000000000)).toBe(1700000000000)
+    expect(toTimestamp('not-a-date', 42)).toBe(42)
+    expect(toTimestamp(Number.NaN, 42)).toBe(42)
+    expect(toTimestamp(undefined, 42)).toBe(42)
   })
 })

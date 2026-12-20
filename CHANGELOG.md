@@ -1,5 +1,11 @@
 # 思阅 SiReader - 更新日志
 
+## v3.2.12 (2026-12-21)
+
+### 修复
+
+- **未打开 PDF 时在标注栏展开 PDF 标注报错 `RangeError: Invalid time value`**：新增统一的 `toTimestamp` 时间戳归一化入口，全面收口书库模式 PDF/EPUB 标注映射、实时 PDF 标注、悬停预览、日期分组与标注栏时间格式化，杜绝 ISO 字符串或异常时间字段传入 `Intl.DateTimeFormat` / `toISOString` 导致的渲染崩溃与排序异常。
+
 ## v3.2.11 (2026-12-21)
 
 ### 修复

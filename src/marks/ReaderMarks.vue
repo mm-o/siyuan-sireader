@@ -145,6 +145,7 @@
 import { computed, ref, watch } from 'vue'
 import MarkCard from './MarkCard.vue'
 import DockShell from '@/components/ui/DockShell.vue'
+import { toTimestamp } from '@/marks/MarkManager'
 import { getMarkType, useReaderMarks } from '@/marks/useReaderMarks'
 
 const props = withDefaults(defineProps<{ i18n?: any; context?: any }>(), { i18n: () => ({}) })
@@ -155,7 +156,7 @@ const { keyword, showOrganize, editText, editNote, editTags, editColor, editStyl
 const MARK_RENDER_STEP = 120
 const markRenderLimit = ref(MARK_RENDER_STEP)
 const dateFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
-const formatDateTime = (ts?: number) => dateFormatter.format(ts || Date.now())
+const formatDateTime = (ts?: number | string | Date) => dateFormatter.format(toTimestamp(ts, Date.now()))
 const rowKey = (item: any, fallback: string) => String(item?.key || item?.groupId || item?.id || item?.page || fallback)
 const getMarkChapter = (mark: any) => m.isEditing(mark) ? '' : (mark?.chapter || (mark?.page ? `第${mark.page}页` : ''))
 

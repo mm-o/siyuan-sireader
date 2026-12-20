@@ -95,7 +95,7 @@ import { settingsManager } from '@/composables/useSetting'
 import { openDict as openDictDialog } from '@/dict'
 import { createReader, type FoliateReader } from '@/epub/reader'
 import { setActiveReader, clearActiveReader } from '@/epub/helpers'
-import { COLORS, STYLES, createMarkManager, type MarkManager } from '@/marks/MarkManager'
+import { COLORS, STYLES, createMarkManager, toTimestamp, type MarkManager } from '@/marks/MarkManager'
 import { saveMobilePosition, isMobile } from '@/utils/mobile'
 import EmbedPdfReader from '@/pdf/EmbedPdfReader.vue'
 import MarkPanel from '@/marks/MarkPanel.vue'
@@ -288,7 +288,7 @@ const embedPdfMark=(item:any)=>{
   const a=item?.annotation||item, page=(a.pageIndex??0)+1, bookmark=a.custom?.type==='bookmark', redaction=a.type===PDF_REDACT_TYPE
   const text=a.custom?.title||a.custom?.text||a.contents||(redaction?i18n.value.redaction||'Redaction':PDF_SHAPE_TYPES.includes(a.type)?i18n.value.shapeAnnotation||'形状标注':i18n.value.annotation||i18n.value.mark||'Annotation')
   const color=[a.strokeColor,a.color,a.fontColor,a.backgroundColor].map(embedPdfColor).find(c=>c&&c!=='transparent')||'#ffcd45'
-  return Object.assign(item,{id:a.id,inReplyToId:a.inReplyToId,type:bookmark?'bookmark':redaction?'redaction':a.type===1||a.type===3?'note':'highlight',format:'pdf',readOnly:a.flags?.includes('readOnly'),page,cfi:`#page-${page}`,title:bookmark?text:a.custom?.title,text:bookmark?text:a.custom?.text||a.contents||text,note:bookmark||redaction?'':a.custom?.note||a.contents||'',tags:a.custom?.tags||[],blockId:a.custom?.blockId||a.custom?.blockIds?.[0],blockIds:a.custom?.blockIds,insertedAt:a.custom?.insertedAt,color,style:embedPdfStyle(a.type,a.custom),timestamp:new Date(a.created||a.modified||Date.now()).getTime(),chapter:bookmark?'':a.custom?.chapter||`${i18n.value.page||'Page '}${page}${i18n.value.pageSuffix||''}`,customOrder:a.custom?.customOrder,quote:a.custom?.text||'',flashcard:a.custom?.flashcard})
+  return Object.assign(item,{id:a.id,inReplyToId:a.inReplyToId,type:bookmark?'bookmark':redaction?'redaction':a.type===1||a.type===3?'note':'highlight',format:'pdf',readOnly:a.flags?.includes('readOnly'),page,cfi:`#page-${page}`,title:bookmark?text:a.custom?.title,text:bookmark?text:a.custom?.text||a.contents||text,note:bookmark||redaction?'':a.custom?.note||a.contents||'',tags:a.custom?.tags||[],blockId:a.custom?.blockId||a.custom?.blockIds?.[0],blockIds:a.custom?.blockIds,insertedAt:a.custom?.insertedAt,color,style:embedPdfStyle(a.type,a.custom),timestamp:toTimestamp(a.created||a.modified,Date.now()),chapter:bookmark?'':a.custom?.chapter||`${i18n.value.page||'Page '}${page}${i18n.value.pageSuffix||''}`,customOrder:a.custom?.customOrder,quote:a.custom?.text||'',flashcard:a.custom?.flashcard})
 }
 const compact=(value:Record<string,any>)=>Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined))
 // 重排是临时视图：只在写进笔记/复制链接时把重排页换算回源页（列表里的 mark 仍用重排页码）

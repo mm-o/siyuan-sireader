@@ -21,7 +21,13 @@ interface Mark{id:string;type:MarkType;format:Format;cfi?:string;section?:number
 export const COLORS=[{name:'黄色',color:'yellow'as const,bg:'#ffeb3b'},{name:'红色',color:'red'as const,bg:'#ef5350'},{name:'绿色',color:'green'as const,bg:'#66bb6a'},{name:'蓝色',color:'blue'as const,bg:'#42a5f5'},{name:'紫色',color:'purple'as const,bg:'#ab47bc'},{name:'橙色',color:'orange'as const,bg:'#ff9800'},{name:'粉色',color:'pink'as const,bg:'#ec407a'}]
 export const STYLES=[{type:'highlight'as const,name:'高亮',text:'A'},{type:'underline'as const,name:'下划线',text:'A'},{type:'outline'as const,name:'边框',text:'A'},{type:'squiggly'as const,name:'波浪线',text:'A'}]
 export const getColorMap=()=>Object.fromEntries(COLORS.map(c=>[c.color,c.bg]))
-export const formatTime=(ts:number)=>{const d=new Date(ts);return`${d.getFullYear()}-${(d.getMonth()+1).toString().padStart(2,'0')}-${d.getDate().toString().padStart(2,'0')}`}
+export const toTimestamp=(v:unknown,fallback=0):number=>{
+  if(typeof v==='number')return Number.isFinite(v)?v:fallback
+  if(v instanceof Date){const t=v.getTime();return Number.isFinite(t)?t:fallback}
+  if(typeof v==='string'&&v){const n=Number(v);if(Number.isFinite(n))return n;const t=Date.parse(v);if(Number.isFinite(t))return t}
+  return fallback
+}
+export const formatTime=(ts:number)=>{const d=new Date(toTimestamp(ts));return`${d.getFullYear()}-${(d.getMonth()+1).toString().padStart(2,'0')}-${d.getDate().toString().padStart(2,'0')}`}
 
 const db=async()=>getDatabase()
 
@@ -299,7 +305,7 @@ export class MarkManager{
           flashcard:data.flashcard||undefined,
           note:a.note,
           tags:normalizeTags(a.tags),
-          timestamp:a.created,
+          timestamp:toTimestamp(a.created),
           blockId:a.block,
           blockIds:data.blockIds,
           chapter:a.chapter,

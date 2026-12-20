@@ -1,4 +1,4 @@
-﻿import { createTooltip, hideTooltip, showTooltip } from '@/marks/MarkManager'
+﻿import { createTooltip, hideTooltip, showTooltip, toTimestamp } from '@/marks/MarkManager'
 
 import { sameBookUrl } from '@/bookshelf/bookshelf'
 import { extractText } from '@/epub/helpers'
@@ -252,7 +252,7 @@ const fromAnnotation = (annotation: any, book?: any) => {
     style: data.style,
     note: annotation.note,
     tags: annotation.tags || [],
-    timestamp: annotation.created,
+    timestamp: toTimestamp(annotation.created),
     blockId: annotation.block,
     chapter: annotation.chapter,
     title: data.title,
@@ -279,7 +279,7 @@ export const embedPdfTransferMark = (items: any[] = [], parsed: { cfi: string; i
     text: annotation.custom?.text || '',
     note: [annotation.custom?.note || annotation.contents, ...replies.map((item: any) => item.contents)].filter(Boolean).join('\n\n'),
     color: annotation.strokeColor || annotation.color || annotation.fontColor || annotation.backgroundColor || '',
-    timestamp: new Date(annotation.created || annotation.modified || Date.now()).getTime(),
+    timestamp: toTimestamp(annotation.created || annotation.modified, Date.now()),
     chapter: annotation.custom?.chapter || `Page ${page}`,
   }
 }

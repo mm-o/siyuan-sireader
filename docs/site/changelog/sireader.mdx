@@ -1,13 +1,19 @@
 ---
 title: 思阅更新日志
 description: 思阅各版本的公开变化，随 CHANGELOG.md 自动生成。
-appliesTo: ">=3.2.11"
+appliesTo: ">=3.2.12"
 generated: true
 ---
 
 > 本页由脚本自动生成，请勿手改。修改来源：`src/composables/useSetting.ts`、`src/core/license.ts`、`src/utils/keyboard.ts` 或 `CHANGELOG.md`；改完运行 `pnpm docs:gen`。
 
 按版本倒序记录思阅的公开变化。安装步骤见 [安装思阅](/docs/getting-started/sireader-installation/)，升级注意事项见 [第一次阅读](/docs/sireader/usage/)。
+
+## v3.2.12 (2026-12-21)
+
+### 修复
+
+- **未打开 PDF 时在标注栏展开 PDF 标注报错 `RangeError: Invalid time value`**：新增统一的 `toTimestamp` 时间戳归一化入口，全面收口书库模式 PDF/EPUB 标注映射、实时 PDF 标注、悬停预览、日期分组与标注栏时间格式化，杜绝 ISO 字符串或异常时间字段传入 `Intl.DateTimeFormat` / `toISOString` 导致的渲染崩溃与排序异常。
 
 ## v3.2.11 (2026-12-21)
 
@@ -99,12 +105,6 @@ generated: true
 
 - 重排完全交回 foliate 原生路径：只更新 `max-inline-size` / `max-column-count` 等配置，不手动调用 `render()` / `goTo()`，手感与原生一致，也去掉了调试期加入的探针与中间层。
 
-## v3.2.4 (2026-12-13)
-
-### 修复
-
-- **分屏拖拽分隔条**：阅读器正文在 iframe 内，鼠标事件不会冒泡到父文档，拖拽经过书页时分隔条收不到 `mousemove`/`mouseup`，表现为拖不动、以及松手后仍在调整。现在拖拽分隔条期间阅读器整体让出指针事件，松手即结束、无需再点一次复位；拖到最窄后不再缩小是思源布局自身的最小宽度，不受插件影响。（#70）
-
 ## 更早版本
 
-更早的 66 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
+更早的 67 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
