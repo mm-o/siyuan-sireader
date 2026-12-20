@@ -1,5 +1,14 @@
 # 思阅 SiReader - 更新日志
 
+## v3.2.11 (2026-12-21)
+
+### 修复
+
+- **PDF 极速加载下批注标注丢失或标注页不可见**：
+  - 将 `EmbedPdfReader` 标注异步恢复时的全局 `hydratingAnnotations` 拦截改为按标注 ID 精确隔离（`restoringIds` + `userCreatedIds`），用户在标注恢复期间新建、修改、删除标注均立即落盘、同步思源笔记并刷新标注页，不再被静默丢弃或误判为 PDF 原生只读标注；同时不再干扰当前标注工具与选区原文。
+  - 补全 `EmbedPdfReader` 缺失的 `diagnosticLog` 导入并将 `finishHydrate()` 移入 `finally`，避免单条标注恢复异常中断后续恢复或导致批注标注页停留在空列表；恢复完成后自动触发 `annotations-ready` 补齐回链精准聚焦。
+  - 统一文档链接路径归一化（`normalizeBookLinkUrl`），PDF 加载后自动将快速入库的 `url:` 指纹平滑升级为基于文件内容的 `fileFingerprint` `dataId`，并通过 `storageAliases` 自动合并迁移旧记录，彻底解决文档链接打开 PDF 时新旧批注脱钩问题。
+
 ## v3.2.10 (2026-12-19)
 
 ### 新增

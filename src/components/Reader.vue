@@ -3,7 +3,7 @@
     <ReaderSplash v-if="showOpeningSplash" ref="readerSplashRef" :book-info="props.bookInfo" :file-name="props.file?.name" :i18n="i18n" status="opening" />
     <div v-if="loading || error" class="reader-loading"><div v-if="loading" class="spinner"></div><div>{{ error || i18n.loading || 'Loading...' }}</div></div>
     <div v-if="showToc&&!loading" class="reader-overlay" @click="closePanels"/>
-    <EmbedPdfReader v-if="isEmbedPdfMode" ref="embedPdfReaderRef" :source="embedPdfSource" :book-url="currentBookUrl" :storage-key="props.bookInfo?.dataId || currentBookUrl" :settings="currentSettings" :theme="currentSettings?.theme" :custom-theme="currentSettings?.customTheme" :i18n="i18n" :on-annotation-persisted="syncEmbedPdfEvent" class="viewer-container" @ready="handleEmbedPdfReady" @error="handleEmbedPdfError" @read-only="setPdfReadOnly" @detached="detachPdfView"/>
+    <EmbedPdfReader v-if="isEmbedPdfMode" ref="embedPdfReaderRef" :source="embedPdfSource" :book-url="currentBookUrl" :storage-key="embedPdfStorageKey || props.bookInfo?.dataId || currentBookUrl" :storage-aliases="embedPdfStorageAliases" :settings="currentSettings" :theme="currentSettings?.theme" :custom-theme="currentSettings?.customTheme" :i18n="i18n" :on-annotation-persisted="syncEmbedPdfEvent" class="viewer-container" @ready="handleEmbedPdfReady" @annotations-ready="handleEmbedPdfAnnotationsReady" @error="handleEmbedPdfError" @read-only="setPdfReadOnly" @detached="detachPdfView"/>
     <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showHeader" class="reader-header" :style="{height:`${currentSettings.layoutSettings.marginTopPx??44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx??16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx??16)+8}px`}">{{ chapterTitle }}</div>
     <div v-if="!isEmbedPdfMode" ref="viewerContainerRef" class="viewer-container" :class="{ 'is-split-dragging': splitDragging }" :style="viewerGutter"></div>
     <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showFooter" class="reader-footer" :style="{height:`${currentSettings.layoutSettings.marginBottomPx??44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx??16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx??16)+8}px`}">{{ footerInfo }}</div>
@@ -194,6 +194,9 @@ let readerFocused = false
 const toggleMobileToolbar=()=>isMobile()&&(mobileToolbarVisible.value=!mobileToolbarVisible.value)
 const handleTapZone=(x:number)=>{if(!isMobile()||getSettings()?.viewMode==='scroll')return;const third=(containerRef.value?.clientWidth||window.innerWidth)/3;if(x<third)return handlePrev();if(x>third*2)return handleNext();toggleMobileToolbar()}
 const embedPdfSource = ref<File | string | null>(null)
+const embedPdfStorageKey = ref(props.bookInfo?.dataId || '')
+const embedPdfStorageAliases = ref<string[]>([])
+let pendingPdfFocusId = ''
 const embedPdfDocumentContext = ref<{ documentId: string; bookUrl: string; storageKey: string; linkBookUrl?: string; pageMap?: number[] } | null>(null)
 const embedPdfPages = shallowRef<any>(null)
 const embedPdfMarks = ref<any[]>([])
@@ -328,7 +331,7 @@ const syncEmbedPdfEvent=(event:any)=>{
   const a=event?.annotation,raw=a&&embedPdfMark({annotation:cloneStorageValue(a)})
   if(!raw)return
   const mark=pdfMarkForLink(raw)
-  const eventUrl=event?.linkBookUrl||getPdfBookUrl(),eventKey=event?.storageKey||embedPdfDocumentContext.value?.storageKey||props.bookInfo?.dataId||getBookUrl()
+  const eventUrl=event?.linkBookUrl||getPdfBookUrl(),eventKey=event?.storageKey||embedPdfDocumentContext.value?.storageKey||embedPdfStorageKey.value||props.bookInfo?.dataId||getBookUrl()
   const reply=!!mark.inReplyToId,deleting=event?.type==='delete'
   // 回复不单独建块：它只改写父标注那一条。父标注删掉了就没什么可写的。
   const owner=reply?embedPdfReaderRef.value?.annotationActions.get(mark.inReplyToId):cloneStorageValue(a)
@@ -377,6 +380,16 @@ const toggleEmbedPdfBookmark=async(loc:any,title?:string)=>{
 const initEmbedPdfMode=async(loadSource:()=>Promise<File|string|null>)=>{
   const file=await loadSource()
   if(!file)throw new Error((i18n.value.pdfFileMissing || 'PDF file is missing') + (props.bookInfo?.path ? `（${props.bookInfo.path}）` : ''))
+  embedPdfStorageKey.value = props.bookInfo?.dataId || getBookUrl()
+  embedPdfStorageAliases.value = []
+  if (file instanceof File && !props.bookInfo?.temporary) {
+    const { bookshelfManager } = await import('@/bookshelf/bookshelf')
+    const resolved = await bookshelfManager.resolveBookFingerprint(getBookUrl(), file).catch(() => null)
+    if (resolved?.dataId) {
+      embedPdfStorageKey.value = resolved.dataId
+      if (resolved.previousDataId) embedPdfStorageAliases.value = [resolved.previousDataId]
+    }
+  }
   embedPdfDocumentContext.value=null
   embedPdfSource.value=file
   embedPdfMarks.value=[]
@@ -412,9 +425,18 @@ const setPdfReadOnly=(value:boolean)=>{if(currentView.value)currentView.value.re
 const detachPdfView=()=>{
   cleanupEmbedPdfEvents?.()
   cleanupEmbedPdfEvents=null
+  pendingPdfFocusId=''
   embedPdfDocumentContext.value=null
   embedPdfPages.value=null
   embedPdfMarks.value=[]
+}
+const handleEmbedPdfAnnotationsReady=()=>{
+  refreshEmbedPdfMarks()
+  if(pendingPdfFocusId){
+    const id=pendingPdfFocusId
+    pendingPdfFocusId=''
+    embedPdfReaderRef.value?.annotationActions?.focus?.(id)
+  }
 }
 const hydrateBookCover=()=>{if(!props.bookInfo?.temporary&&!props.bookInfo?.cover)void import('@/bookshelf/bookshelf').then(m=>m.bookshelfManager.completeBookData(getBookUrl())).catch(()=>{})}
 const handleEmbedPdfError=(msg:string)=>{error.value=msg||(i18n.value.loadError||'Failed to load');loading.value=false}
@@ -634,7 +656,8 @@ const jumpTo=(detail:any)=>{
   const page=pdfPageFromCfi(detail.cfi)
   if(!page)return
   embedPdfReaderRef.value?.stopRestore?.()
-  currentView.value?.goTo?.(page,detail.id)
+  pendingPdfFocusId=detail.id&&!embedPdfReaderRef.value?.annotationActions?.focus?.(detail.id)?detail.id:''
+  if(!detail.id||pendingPdfFocusId)currentView.value?.goTo?.(page)
 }
 const flushJump=()=>{
   if(!(isEmbedPdfMode.value?embedPdfPages.value:currentView.value))return

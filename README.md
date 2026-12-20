@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.10-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.11-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,12 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.11 (2026-12-21)
+
+### Fixed
+
+- **Missing PDF annotations & empty Marks panel after fast-load**: replaced the blanket `hydratingAnnotations` drop with per-ID restore guards (`restoringIds` + `userCreatedIds`), fixed a missing `diagnosticLog` import that could abort annotation restoration, added post-hydration backlink focus retry, and unified URL link normalization with automatic `fileFingerprint` `dataId` upgrade & alias migration so fast PDF loading never drops or disconnects annotations.
 
 ## v3.2.10 (2026-12-19)
 

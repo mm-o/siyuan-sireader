@@ -1,13 +1,22 @@
 ---
 title: 思阅更新日志
 description: 思阅各版本的公开变化，随 CHANGELOG.md 自动生成。
-appliesTo: ">=3.2.10"
+appliesTo: ">=3.2.11"
 generated: true
 ---
 
 > 本页由脚本自动生成，请勿手改。修改来源：`src/composables/useSetting.ts`、`src/core/license.ts`、`src/utils/keyboard.ts` 或 `CHANGELOG.md`；改完运行 `pnpm docs:gen`。
 
 按版本倒序记录思阅的公开变化。安装步骤见 [安装思阅](/docs/getting-started/sireader-installation/)，升级注意事项见 [第一次阅读](/docs/sireader/usage/)。
+
+## v3.2.11 (2026-12-21)
+
+### 修复
+
+- **PDF 极速加载下批注标注丢失或标注页不可见**：
+  - 将 `EmbedPdfReader` 标注异步恢复时的全局 `hydratingAnnotations` 拦截改为按标注 ID 精确隔离（`restoringIds` + `userCreatedIds`），用户在标注恢复期间新建、修改、删除标注均立即落盘、同步思源笔记并刷新标注页，不再被静默丢弃或误判为 PDF 原生只读标注；同时不再干扰当前标注工具与选区原文。
+  - 补全 `EmbedPdfReader` 缺失的 `diagnosticLog` 导入并将 `finishHydrate()` 移入 `finally`，避免单条标注恢复异常中断后续恢复或导致批注标注页停留在空列表；恢复完成后自动触发 `annotations-ready` 补齐回链精准聚焦。
+  - 统一文档链接路径归一化（`normalizeBookLinkUrl`），PDF 加载后自动将快速入库的 `url:` 指纹平滑升级为基于文件内容的 `fileFingerprint` `dataId`，并通过 `storageAliases` 自动合并迁移旧记录，彻底解决文档链接打开 PDF 时新旧批注脱钩问题。
 
 ## v3.2.10 (2026-12-19)
 
@@ -96,17 +105,6 @@ generated: true
 
 - **分屏拖拽分隔条**：阅读器正文在 iframe 内，鼠标事件不会冒泡到父文档，拖拽经过书页时分隔条收不到 `mousemove`/`mouseup`，表现为拖不动、以及松手后仍在调整。现在拖拽分隔条期间阅读器整体让出指针事件，松手即结束、无需再点一次复位；拖到最窄后不再缩小是思源布局自身的最小宽度，不受插件影响。（#70）
 
-## v3.2.3 (2026-12-12)
-
-### 优化
-
-- **正文宽度回归 foliate 原生行宽**：默认不再把正文拉满阅读区，而是使用 foliate 自带的 720px 行宽上限，大屏下每行字数回到舒适区间；需要满宽排版时，在「段落设置 → 铺满宽度」打开即可。
-- **双页列数交还给 foliate**：不再按视图模式硬编码列数，由 foliate 按可用宽度计算，窗口压窄时自动退成单页，不会再出现被压扁的两栏。（#69）
-
-### 修复
-
-- 修正 v3.2.2 把 `max-inline-size` 直接设为容器宽带来的副作用：大屏单页每行过长、双页被撑到超出容器。（#69）
-
 ## 更早版本
 
-更早的 65 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
+更早的 66 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。

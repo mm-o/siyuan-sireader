@@ -28,10 +28,9 @@ import Settings from '@/components/Settings.vue'
 import Stats from '@/components/Stats.vue'
 import TTSMini from '@/tts/TTSMini.vue'
 import FlashcardDialog from '@/flashcard/FlashcardDialog.vue'
-import { bookshelfManager } from '@/bookshelf/bookshelf'
+import { bookshelfManager, normalizeBookLinkUrl } from '@/bookshelf/bookshelf'
 import { getOrAddAssetBook, openOnlineReaderTab, openOrActivateBook, openReaderTab } from '@/bookshelf/bookOpen'
 import { requestLinkJump } from '@/utils/jump'
-import { normalizeSiyuanCloudUrl } from '@/core/storage'
 import { installLifecycleIntegration, registerRecentBooksWidget, resolveLocalDate } from '@/utils/pluginBridge'
 
 const plugin = usePlugin()
@@ -336,7 +335,7 @@ const handleEbookLink = async (e: MouseEvent) => {
   
   // 普通文件链接
   e.preventDefault(), e.stopPropagation()
-  const readUrl = normalizeSiyuanCloudUrl(cleanUrl)
+  const readUrl = normalizeBookLinkUrl(cleanUrl)
   const blockId = link.closest('[data-node-id]')?.getAttribute('data-node-id')
   const name = readUrl.split('/').pop()?.split('?')[0] || ''
   const title = (decodeURIComponent(name).replace(/\.[^.]+$/, '') || 'Reader')

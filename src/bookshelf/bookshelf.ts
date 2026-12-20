@@ -108,6 +108,11 @@ export const fileFingerprint = async (file: File) => {
   return path ? `file-ref:${path}:${file.size || 0}:${Math.floor(file.lastModified || 0)}` : `file-sha256:${await digest(await file.arrayBuffer())}`
 }
 export const urlFingerprint = (url: string, extra = '') => `url:${url}${extra ? `:${extra}` : ''}`
+export const normalizeBookLinkUrl = (url: string) => {
+  const normalized = normalizeSiyuanCloudUrl(url)
+  const native = normalized.startsWith('file://') || /^[a-zA-Z]:[\\/]/.test(normalized)
+  return normalized.startsWith(SIYUAN_CLOUD_BASE) ? normalized : native ? toBookUrl(normalized) : normalized
+}
 export const normalizeCloudPath = (path = '/') => `/${path}`.replace(/\/+/g, '/').replace(/\/$/, '') || '/'
 export const siyuanCloudUrl = (path: string) => `${SIYUAN_CLOUD_BASE}/p${decodeURI(encodeURI(normalizeCloudPath(path))).replace(/#/g, '%23').replace(/\?/g, '%3F')}`
 export const isCloudBookPath = (path: string) => BOOK_RE.test(path)
@@ -434,6 +439,20 @@ export class BookshelfManager {
     return res
   };
 
+  async resolveBookFingerprint(url: string, file: File): Promise<{ dataId: string; previousDataId?: string } | null> {
+    if (!url || url.startsWith('asset://')) return null
+    const book = await this.getBook(url)
+    if (!book) return null
+    if (!book.fingerprint?.startsWith('url:')) return { dataId: book.dataId || url }
+    const fingerprint = await fileFingerprint(file)
+    const dataId = await dataIdFromFingerprint(fingerprint)
+    const previousDataId = book.dataId && book.dataId !== dataId ? book.dataId : undefined
+    if (previousDataId || book.fingerprint !== fingerprint || (!book.size && file.size)) {
+      await this.useDb(db => db.patchBook(book.url, { fingerprint, dataId, ...(book.size ? {} : { size: file.size }) }))
+    }
+    return { dataId, previousDataId }
+  }
+
   async completeBookData(url: string, notify = true): Promise<'updated' | 'skipped' | 'failed'> {
     const book = await this.getBook(url)
     if (!book) return 'failed'
@@ -545,7 +564,7 @@ export class BookshelfManager {
 
   async addUrlBook(url: string, coverUrl?: string, bookInfo?: { title?: string; author?: string }, parsedMeta?: any) {
     await this.init()
-    const bookUrl = normalizeSiyuanCloudUrl(url)
+    const bookUrl = normalizeBookLinkUrl(url)
 
     // HTTP书源快速通道：跳过文件下载和元数据提取
     if (bookInfo?.title) {
@@ -583,10 +602,7 @@ export class BookshelfManager {
     const isHttp = /^https?:\/\//.test(url), isAbsolute = /^[a-zA-Z]:[\\\/]/.test(url) || url.startsWith('/')
     if (!isHttp && !isAbsolute && !url.includes('/') && !url.includes('\\')) throw new Error('请输入有效的链接或文件路径')
 
-    url = normalizeSiyuanCloudUrl(url)
-    // 原生路径/文件地址才折算：工作空间内的记成 /data/…，外部文件仍是 file://；/data、/public、/assets 原样用。
-    const native = url.startsWith('file://') || /^[a-zA-Z]:[\\/]/.test(url)
-    const filePath = url.startsWith(SIYUAN_CLOUD_BASE) ? url : native ? toBookUrl(url) : url
+    const filePath = normalizeBookLinkUrl(url)
     const name = this.fileBaseName(url), format = this.getFormat(url)
     const file = await loadBookFile(filePath)
     const meta = await this.extractMeta(file, format, name)

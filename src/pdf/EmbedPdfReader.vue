@@ -15,6 +15,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { alignLegacyPdfAnnotations, needsLegacyPdfTextAlign } from '@/core/dataMigration'
+import { diagnosticLog } from '@/core/diagnostics'
 import { createLatestSaver, deleteEmbedPdfAnnotation, readEmbedPdfAnnotations, readEmbedPdfProgress, trackPending, upsertEmbedPdfAnnotation } from '@/core/storage'
 import { showTooltip } from '@/marks/MarkManager'
 import { buildEmbedPdfLook, initEmbedPdfViewer, installPdfInstantScrollHook, legacyPdfDraft, makePdfSelectionMark, openPdf, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationTransfer, pdfBox, watchHostTheme } from './actions'
@@ -27,8 +28,8 @@ import { PDF_FEATURES, QUICK_SEND_KINDS, buildEmbedPdfConfig, quickSendSlot } fr
 
 installPdfInstantScrollHook()
 
-const props = defineProps<{ source: File | string | null; settings?: ReaderSettings; theme?: string; customTheme?: ReadTheme; bookUrl?: string; storageKey?: string; i18n?: any; onAnnotationPersisted?: (event: any) => void }>()
-const emit = defineEmits<{ ready: [viewer: any, context: { documentId: string; bookUrl: string; storageKey: string }]; error: [message: string]; 'read-only': [value: boolean]; detached: [] }>()
+const props = defineProps<{ source: File | string | null; settings?: ReaderSettings; theme?: string; customTheme?: ReadTheme; bookUrl?: string; storageKey?: string; storageAliases?: string[]; i18n?: any; onAnnotationPersisted?: (event: any) => void }>()
+const emit = defineEmits<{ ready: [viewer: any, context: { documentId: string; bookUrl: string; storageKey: string }]; 'annotations-ready': []; error: [message: string]; 'read-only': [value: boolean]; detached: [] }>()
 const host = ref<HTMLElement>()
 const status = ref('')
 const failLoad = (e: any) => emit('error', status.value = e?.message || 'PDF load failed')
@@ -290,14 +291,20 @@ const annotationActions = {
   },
 }
 
-async function restoreAnnotations(annotation: any, key: string, alias: string, signal: AbortSignal) {
+async function restoreAnnotations(
+  annotation: any,
+  key: string,
+  aliases: string[],
+  signal: AbortSignal,
+  restoringIds?: Set<string>,
+) {
   if (!annotation.canRead()) return new Set<string>()
   await annotation.refresh({ signal })
   signal.throwIfAborted()
-  const nativeIds = new Set(annotation.list().map(annotationId))
+  const nativeIds = new Set<string>(annotation.list().map(annotationId))
   if (!key) return nativeIds
   const pages = viewer.documents.listPages(documentId)
-  let stored = await readEmbedPdfAnnotations(key, pages.map((page: any) => page.size.height), alias && key !== alias ? [alias] : []) || []
+  let stored = await readEmbedPdfAnnotations(key, pages.map((page: any) => page.size.height), aliases) || []
   if (needsLegacyPdfTextAlign(stored)) {
     try {
       const bytes = await viewer.documents.download(documentId, { signal })
@@ -332,6 +339,7 @@ async function restoreAnnotations(annotation: any, key: string, alias: string, s
       if (!parent) continue
       Object.assign(draft, { reply: { type: 'reply', to: parent.ref } })
     }
+    restoringIds?.add(record.id)
     try {
       const data = await pdfAnnotationResource(item.ctx)
       const resources = data ? { [draft.subtype === 'file-attachment' ? 'file' : 'appearance']: data } : undefined
@@ -348,6 +356,11 @@ async function restoreAnnotations(annotation: any, key: string, alias: string, s
 async function attachDocument(id: string, signal: AbortSignal, targetPage?: number) {
   detachDocument()
   documentId = id
+  const docController = new AbortController()
+  const onParentAbort = () => docController.abort()
+  if (signal.aborted) docController.abort()
+  else signal.addEventListener('abort', onParentAbort, { once: true })
+  const docSignal = docController.signal
   const isReflow = sdtReflow.isReflowDoc(id)
   if (!isReflow) {
     metadata.clear()
@@ -358,10 +371,12 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   const render = scoped('render')
   const bookUrl = props.bookUrl || ''
   const key = sourceKey()
+  const storageAliases = [...new Set([...(props.storageAliases || []), bookUrl])].filter(a => a && a !== key)
   let nativeIds = new Set<string>()
-  let hydratingAnnotations = !isReflow
-  const saved = !isReflow && targetPage === undefined && key ? await readEmbedPdfProgress(key, key === bookUrl ? [] : [bookUrl]) : null
-  signal.throwIfAborted()
+  const restoringIds = new Set<string>()
+  const userCreatedIds = new Set<string>()
+  const saved = !isReflow && targetPage === undefined && key ? await readEmbedPdfProgress(key, storageAliases) : null
+  docSignal.throwIfAborted()
   const pageIndex = targetPage ?? (saved?.pageNumber ? saved.pageNumber - 1 : 0)
   const page = viewer.documents.getPage(pageIndex, id)
   if (page && saved?.pageCoordinates) {
@@ -404,7 +419,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       quoted = { text: '', at: 0 }
     }
     recordsByRef.set(JSON.stringify(native.ref), record)
-    if (hydratingAnnotations || !key || !record || nativeIds.has(record.id)) return
+    if (!key || !record || nativeIds.has(record.id)) return
     // bookUrl 是这份文档的存储 key（重排时是内存里的 reflow:xxx，不落盘）；
     // 写进笔记的链接要用源书地址 + 源页，所以单独带 linkBookUrl。
     const event = { type, annotation: record, bookUrl, storageKey: key, linkBookUrl: props.bookUrl || bookUrl }
@@ -473,11 +488,13 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
       if (isReflow || !changedKeys?.some((k: string) => k === 'flow' || k === 'layout' || k === 'spread')) return
       scheduleStagePatch({ pdfStageLayout: { flow: s.flow, layout: s.layout, spread: s.spread } })
     }),
-    annotation.onCreated(({ annotation: item }: any) => changed('create', item)),
-    // 上游 afterCreate.tool='default' 没有把工具切回去，这里按同一策略补上（文本框创建后要保留输入，不切）。
     annotation.onCreated(({ annotation: item }: any) => {
-      if (keepTool.value || item?.subtype === 'free-text') return
-      scoped('interaction')?.activateDefaultTool?.()
+      const itemId = annotationId(item)
+      if (restoringIds.has(itemId)) { recordsByRef.set(JSON.stringify(item.ref), recordOf(item)); return }
+      userCreatedIds.add(itemId)
+      changed('create', item)
+      // 上游 afterCreate.tool='default' 没有把工具切回去，这里按同一策略补上（文本框创建后要保留输入，不切）。
+      if (!keepTool.value && item?.subtype !== 'free-text') scoped('interaction')?.activateDefaultTool?.()
     }),
     annotation.onUpdated(({ annotation: item }: any) => changed('update', item)),
     annotation.onDeleted(({ refs }: any) => {
@@ -487,7 +504,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
         recordsByRef.delete(refKey)
         // 绑定块等自定义字段只写在我们的元数据里，删除时取最新的一份，不能用创建时的快照。
         const record: any = stored && { ...stored, custom: metadata.get(stored.id) ?? stored.custom }
-        if (hydratingAnnotations || !key || !record || nativeIds.has(record.id)) continue
+        if (!key || !record || nativeIds.has(record.id) || record.id.startsWith('sireader-reflow:')) continue
         const event = { type: 'delete', annotation: record, bookUrl, storageKey: key }
         queueSave(async () => {
           if (isReflow) {
@@ -523,6 +540,8 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
     () => document.removeEventListener('keyup', rememberSelection, true),
   )
   detachDocument = () => {
+    docController.abort()
+    signal.removeEventListener('abort', onParentAbort)
     copyNextSnapshot = false
     clearHover()
     subscriptions.forEach(off => off())
@@ -554,16 +573,28 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   if (offLinkLoaded) subscriptions.push(offLinkLoaded)
   emit('read-only', readOnly.value || !ownsActiveDocument())
   emit('ready', viewer, { documentId: id, bookUrl, storageKey: key, linkBookUrl: props.bookUrl || bookUrl, pageMap: sdtReflow.getPageMap() || [] })
-  const finishHydrate = () => { void adoptBlockLinks().catch(() => {}); window.dispatchEvent(new Event('sireader:marks-updated')) }
+  const finishHydrate = () => {
+    if (docSignal.aborted) return
+    void adoptBlockLinks().catch(() => {})
+    window.dispatchEvent(new Event('sireader:marks-updated'))
+    emit('annotations-ready')
+  }
   if (isReflow) finishHydrate()
-  else void restoreAnnotations(annotation, key, bookUrl, signal).then(ids => {
-    if (signal.aborted) return
-    embeddedIds = nativeIds = ids
-    recordsByRef.clear()
-    for (const item of annotation.list()) recordsByRef.set(JSON.stringify(item.ref), recordOf(item))
-    finishHydrate()
-  }).catch(e => !signal.aborted && diagnosticLog('error', 'pdf.annotation.hydrate.failed', { key, error: e }))
-    .finally(() => { hydratingAnnotations = false })
+  else void restoreAnnotations(annotation, key, storageAliases, docSignal, restoringIds)
+    .then(ids => {
+      if (docSignal.aborted) return
+      for (const id of userCreatedIds) ids.delete(id)
+      embeddedIds = nativeIds = ids
+      recordsByRef.clear()
+      for (const item of annotation.list()) recordsByRef.set(JSON.stringify(item.ref), recordOf(item))
+    })
+    .catch(e => {
+      if (!docSignal.aborted) diagnosticLog('error', 'pdf.annotation.hydrate.failed', { key, error: e })
+    })
+    .finally(() => {
+      restoringIds.clear()
+      finishHydrate()
+    })
 }
 
 const sdtReflow = usePdfReflow({
