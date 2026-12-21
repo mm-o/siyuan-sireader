@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.12-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.13-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.13 (2026-12-21)
+
+### 优化
+
+- **大幅优化侧边栏标注加载速度**：抽离 `pdfAnnotationHydrator`，存储读取与引擎刷新并行，大标注量 PDF 侧边栏毫秒级瞬出全量标注；画布按当前页由近到远动态插队注入，未注入标注支持直接跳转、编辑与删除；书库模式改为按书精准刷新缓存。
+- **全面优化 EPUB / PDF 标注读写稳定性与映射一致性**：消除 EPUB 单条改写引发的全书写放大与同步冲突风险，PDF 旧版对齐改为单次批量写盘，全链路写入接入 `trackPending` 退出兜底；统一 EPUB 各类标注与闪卡创建/绘制/同步管道，PDF 书库与阅读模式共用统一映射并恢复样式/标签筛选。
+
+### 修复
+
+- **EPUB 划词不弹工具栏、快速标注失效与首屏高亮不显示**：修复多章/滚动模式下选区查错 iframe、`selectionchange` 覆盖 `mouseup` 导致快速标注跳过，以及首屏已加载章节错过 `create-overlay` 导致已有高亮未绘制的问题。
 
 ## v3.2.12 (2026-12-21)
 

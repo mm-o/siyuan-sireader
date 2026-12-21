@@ -3,7 +3,7 @@ import { showMessage } from 'siyuan'
 import { COLORS, STYLES, collectMarkTagGroups, formatMarkTags, getColorMap, getMarkTags, listAnnotations, parseMarkTags, toTimestamp, toggleMarkTags } from '@/marks/MarkManager'
 import { useReaderState } from '@/epub/helpers'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
-import { pdfMarkFromAnnotation } from '@/pdf/actions'
+import { mapEmbedPdfMark } from '@/pdf/pdfAnnotationHydrator'
 import { copyMark as copyMarkUtil, hideFloat, openBlock, showFloat } from '@/marks/copy'
 import { jump, markTarget, requestLinkJump } from '@/utils/jump'
 import type { FlashcardKind } from '@/flashcard'
@@ -150,20 +150,11 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
     return [...(source.getBookmarks?.() || []), ...(source.getAnnotations?.() || [])]
   })
 
-  const mapStoredMark = (book: any, item: any, items: any[]) => {
+  const mapStoredMark = (book: any, item: any, rawAnnotations?: any[]) => {
     if (book.format === 'pdf') {
-      const annotation = item?.annotation || item?.object || item
-      if (annotation?.custom?.flashcardBackdrop) return null
-      return {
-        ...pdfMarkFromAnnotation(annotation, items.map((x: any) => x?.annotation || x?.object || x)),
-        bookUrl: book.url,
-        bookTitle: book.title,
-        color: annotation.color,
-        style: annotation.type,
-        blockId: annotation.custom?.blockId,
-        flashcard: annotation.custom?.flashcard,
-        timestamp: toTimestamp(annotation.updated || annotation.modified || annotation.created, Date.now()),
-      }
+      const a = item?.annotation || item?.object || item
+      if (a?.inReplyToId) return null
+      return mapEmbedPdfMark(item, { i18n, annotations: rawAnnotations, bookUrl: book.url, bookTitle: book.title })
     }
     const data = item?.data || {}
     return {
@@ -188,7 +179,8 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
     loadingBooks.value = { ...loadingBooks.value, [book.url]: true }
     try {
       const items = await listAnnotations(book.url)
-      libraryMarks.value = { ...libraryMarks.value, [book.url]: items.map(item => mapStoredMark(book, item, items)).filter(Boolean) }
+      const rawAnnotations = book.format === 'pdf' ? items.map((x: any) => x?.annotation || x?.object || x) : undefined
+      libraryMarks.value = { ...libraryMarks.value, [book.url]: items.map(item => mapStoredMark(book, item, rawAnnotations)).filter(Boolean) }
     } finally {
       const { [book.url]: _, ...rest } = loadingBooks.value
       loadingBooks.value = rest
@@ -563,10 +555,29 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
   }
   const onBlockEnter = (event: MouseEvent, id: string) => showFloat(id, event.target as HTMLElement)
 
-  const refreshLibrary = () => {
+  const refreshLibrary = (event?: Event) => {
     if (!isLibraryMode.value) return void refreshKey.value++
+    const targetUrl = (event as CustomEvent)?.detail?.bookUrl
+    if (targetUrl) {
+      if (!(targetUrl in libraryMarks.value)) return
+      const { [targetUrl]: _, ...rest } = libraryMarks.value
+      libraryMarks.value = rest
+      const book = libraryBooks.value.find(b => b.url === targetUrl)
+      if (book && (!collapsed.value[targetUrl] || hasLibraryScan.value)) void loadBookMarks(book)
+      return
+    }
+    const loadedUrls = Object.keys(libraryMarks.value)
     libraryMarks.value = {}
-    void loadLibraryBooks()
+    void loadLibraryBooks().then(() => {
+      if (!hasLibraryScan.value) {
+        for (const url of loadedUrls) {
+          if (!collapsed.value[url]) {
+            const book = libraryBooks.value.find(b => b.url === url)
+            if (book) void loadBookMarks(book)
+          }
+        }
+      }
+    })
   }
 
   const handleToolbarAction = (id: string) => {

@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.12-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.13-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.13 (2026-12-21)
+
+### Improved
+
+- **Faster Marks sidebar loading & current-page-first PDF hydration**: extracted `pdfAnnotationHydrator` to load stored JSON in parallel with engine refresh so large PDFs populate the sidebar in milliseconds while canvas highlights hydrate dynamically from the active page outward, with instant jump/edit/delete for pending marks and per-book library cache invalidation.
+- **Stronger EPUB / PDF read-write stability & unified mark mapping**: eliminated EPUB full-book write amplification on single edits, batched PDF legacy-align writes into a single transaction, wired all persistence queues into `trackPending` for safe shutdown, unified EPUB highlight/note/bookmark/image/flashcard creation and auto-sync, and shared `mapEmbedPdfMark` across PDF live & library views.
+
+### Fixed
+
+- **EPUB selection toolbar, quick-mark, and initial highlight rendering**: fixed iframe lookup in `checkSelection` for scrolled/multi-section views, prevented `selectionchange` from clobbering `mouseup`/`touchend` in quick-mark mode, and rendered existing marks onto already-loaded sections during `MarkManager.init()`.
 
 ## v3.2.12 (2026-12-21)
 

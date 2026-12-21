@@ -1,13 +1,28 @@
 ---
 title: 思阅更新日志
 description: 思阅各版本的公开变化，随 CHANGELOG.md 自动生成。
-appliesTo: ">=3.2.12"
+appliesTo: ">=3.2.13"
 generated: true
 ---
 
 > 本页由脚本自动生成，请勿手改。修改来源：`src/composables/useSetting.ts`、`src/core/license.ts`、`src/utils/keyboard.ts` 或 `CHANGELOG.md`；改完运行 `pnpm docs:gen`。
 
 按版本倒序记录思阅的公开变化。安装步骤见 [安装思阅](/docs/getting-started/sireader-installation/)，升级注意事项见 [第一次阅读](/docs/sireader/usage/)。
+
+## v3.2.13 (2026-12-21)
+
+### 优化
+
+- **大幅优化侧边栏标注加载速度与 PDF 画布按需优先恢复**：抽离独立的 `pdfAnnotationHydrator` 模块，存储 JSON 读取与引擎 `refresh` 并行启动，大标注量 PDF 打开后侧边栏毫秒级瞬出全量标注（不再等待整本 PDFium 逐条注入）；画布按距离当前可视页由近到远动态插队注入，未注入标注同样支持即时跳转、编辑与删除；PDF 与 EPUB 统一按 `bookUrl` 精准失效书库模式缓存，避免全库重拉。
+- **全面优化 EPUB / PDF 标注读写稳定性与展示一致性**：
+  - EPUB 单条增改改为单次原子立即落盘（消除全书 N 条逐条重写导致的写放大与同步冲突风险），批量导入走单事务 `saveAnnotations`，PDF 旧版对齐改为单次批量事务落盘，读写队列全部接入 `trackPending` 退出兜底，显著提升高频标注与直接关闭思源时的数据稳定性；EPUB 修改标注内容时自动同步已绑定思源块。
+  - EPUB 高亮、笔记、图片标注、书签与闪卡统一收口至单一 `createMark` / `drawMark` / `notifyMarks` 管道（闪卡一步创建，不再二次重绘与重复写盘）。
+  - PDF 书库模式与阅读模式共用 `mapEmbedPdfMark`，补齐样式、多色字段、标签、块绑定与回复去重，书库模式下按样式/标签筛选 PDF 标注恢复正常。
+
+### 修复
+
+- **EPUB 划词不弹工具栏与快速标注不生效**：`checkSelection` 优先匹配触发事件的 iframe（多章/滚动模式下不再查错 section），且不再让 `selectionchange` 覆盖 `mouseup` / `touchend` 导致快速标注被跳过。
+- **EPUB 打开/重开后阅读界面不显示已有高亮样式**：`MarkManager.init()` 完成后自动补画已加载章节的标注，避免因首屏章节早于 `MarkManager` 创建错过 `create-overlay` 而漏画高亮。
 
 ## v3.2.12 (2026-12-21)
 
@@ -92,19 +107,6 @@ generated: true
 - **打开书籍直达上次阅读位置**：打开 EPUB 前先读取已保存的进度并传给 `view.init({ lastLocation })`，不再先加载第 0 章再跳转，缩短打开时的空白等待。
 - **精简 EPUB 核心与事件链路**：移除冗余的 `ResizeObserver`、手算栏宽公式、重复的设置变更监听、死触摸翻页代码及 500ms 延迟绑定补丁；iframe 键盘翻页统一复用主键盘处理并补充 `PageUp`/`PageDown` 支持；缺失 CSS 资源改为记入诊断日志而非刷屏报错。
 
-## v3.2.5 (2026-12-14)
-
-### 修复
-
-- **分屏并移动后正文不贴合宽度**：思源的「向右/向下分屏」是新建标签页（正常），而「分屏并移动」是把已有标签页整体搬到新面板，标签页里的 iframe 会被浏览器重载、仍按旧栏宽排版，且思源之后不会再发尺寸通知，表现为正文按旧宽度排版、右侧被裁掉、字体设置像是没加载。现在改为与 foliate 相同的容器尺寸观察，尺寸一变就更新排版配置；章节加载后若发现 iframe 仍停在旧栏宽，按当前位置重开一次书才重建视图（同一尺寸只修一次，不会闪烁）。
-- **双页不再被强行压成单页**：此前为消除裁切，按固定阈值把窄容器强制改成单栏，等于覆盖了「双页」设置。现在栏数由设置与容器实际可用宽度共同决定：放得下两栏就用两栏，过窄才退回单页，且每栏宽度与 CSS 栏宽一致，不再出现文字超出栏宽被裁切。
-- **拖动分隔条时实时跟手**：不再等松手才自适应；拖动过程中不读取 iframe 布局，避免卡顿与白屏。
-- **朗读入口**：状态栏右下角恢复朗读图标（与阅读统计图标同一写法），切到其它标签页也能开始朗读；阅读页内保留底栏朗读按钮，迷你播放器按触发按钮吸附。
-
-### 优化
-
-- 重排完全交回 foliate 原生路径：只更新 `max-inline-size` / `max-column-count` 等配置，不手动调用 `render()` / `goTo()`，手感与原生一致，也去掉了调试期加入的探针与中间层。
-
 ## 更早版本
 
-更早的 67 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
+更早的 68 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。

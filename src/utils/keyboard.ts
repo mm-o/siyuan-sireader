@@ -88,10 +88,18 @@ export const setupEpubKeyboard = (
     if (!doc || (doc as any).__sireaderKeyboardSetup) return
     ;(doc as any).__sireaderKeyboardSetup = true
     let selectionTimer: any
+    let pendingEvent: Event | undefined
+    const isPointerEnd = (e?: Event) => e?.type === 'mouseup' || e?.type === 'touchend'
     const triggerSelection = (e?: Event) => {
       if (!onSelectionChange) return
+      // 不让随后的 selectionchange 覆盖掉 mouseup/touchend，否则快速标注模式会误判跳过。
+      if (isPointerEnd(e) || !isPointerEnd(pendingEvent)) pendingEvent = e
       clearTimeout(selectionTimer)
-      selectionTimer = setTimeout(() => onSelectionChange(doc, e), 120)
+      selectionTimer = setTimeout(() => {
+        const evt = pendingEvent
+        pendingEvent = undefined
+        onSelectionChange(doc, evt)
+      }, 120)
     }
     const isInteractive = (target: EventTarget | null) =>
       target instanceof HTMLElement &&

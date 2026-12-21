@@ -14,11 +14,11 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
-import { alignLegacyPdfAnnotations, needsLegacyPdfTextAlign } from '@/core/dataMigration'
 import { diagnosticLog } from '@/core/diagnostics'
-import { createLatestSaver, deleteEmbedPdfAnnotation, readEmbedPdfAnnotations, readEmbedPdfProgress, trackPending, upsertEmbedPdfAnnotation } from '@/core/storage'
+import { createLatestSaver, deleteEmbedPdfAnnotation, readEmbedPdfProgress, trackPending, upsertEmbedPdfAnnotation } from '@/core/storage'
 import { showTooltip } from '@/marks/MarkManager'
-import { buildEmbedPdfLook, initEmbedPdfViewer, installPdfInstantScrollHook, legacyPdfDraft, makePdfSelectionMark, openPdf, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationResource, pdfAnnotationSubtype, pdfAnnotationTransfer, pdfBox, watchHostTheme } from './actions'
+import { buildEmbedPdfLook, initEmbedPdfViewer, installPdfInstantScrollHook, legacyPdfDraft, makePdfSelectionMark, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationSubtype, pdfAnnotationTransfer, pdfBox, watchHostTheme } from './actions'
+import { createPdfAnnotationHydrator } from './pdfAnnotationHydrator'
 import { PRESET_THEMES, settingsManager, type ReaderSettings, type ReadTheme } from '@/composables/useSetting'
 import { usePdfReflow } from './usePdfReflow'
 import { createPdfTTSSource, getTTSController } from '@/tts/TTSPlayer'
@@ -186,6 +186,7 @@ async function selectionMark() {
   })))
 }
 
+const notifyMarks = () => window.dispatchEvent(new CustomEvent('sireader:marks-updated', { detail: { bookUrl: props.bookUrl || '' } }))
 async function changeMetadata(annotation: any, updates: any) {
   const record = recordOf(annotation)
   if (!record) return
@@ -198,7 +199,7 @@ async function changeMetadata(annotation: any, updates: any) {
     })
     await persistence
   }
-  window.dispatchEvent(new Event('sireader:marks-updated'))
+  notifyMarks()
 }
 
 // 标注上挂的链接如果指向思源块（siyuan://blocks/<id> 或裸块 id），就当成本地绑定，卡片可打开块、悬停预览。
@@ -209,14 +210,29 @@ const marksAnnotation = () => viewer?.forDocument(marksDocId()).tryGet('annotati
 const nativeMarks = () => {
   if (!ownsActiveDocument()) return []
   const targetDocId = marksDocId()
-  return (marksAnnotation()?.list() || []).map((item: any) => recordOf(item, targetDocId)).filter(Boolean)
+  return hydrator.mergeList((marksAnnotation()?.list() || []).map((item: any) => recordOf(item, targetDocId)).filter(Boolean))
 }
 const annotationById = (id: string) => marksAnnotation()?.list().find((item: any) => annotationId(item) === id)
+const hydrator = createPdfAnnotationHydrator({
+  annotationId,
+  getAnnotationById: annotationById,
+  getPages: () => viewer.documents.listPages(documentId),
+  downloadBytes: signal => viewer.documents.download(documentId, { signal }),
+  metadata,
+  persist: async work => { queueSave(work); await persistence },
+  onNotify: () => { notifyMarks(); emit('annotations-ready') },
+})
+const revealTarget = (pageIndex: number, rawRect?: any) => {
+  const rect = rawRect && pdfBox(rawRect)
+  // 书签只有 1×1 占位矩形，reveal 会顺手改缩放；那种情况只滚到页，保持当前比例。
+  if (rect && rect.width > 2 && rect.height > 2) scoped('stage')?.reveal(pageIndex, { rect, align: { x: 'center', y: 0.3 } })
+  else scoped('stage')?.goToPage(pageIndex, { behavior: 'instant' })
+}
 const annotationActions = {
   list: nativeMarks,
   get: (id: string) => {
     const item = annotationById(id)
-    return item && recordOf(item, marksDocId())
+    return item ? recordOf(item, marksDocId()) : hydrator.getPending(id)
   },
   select: (id: string) => {
     if (sdtReflow.isReflowDoc()) return
@@ -226,25 +242,25 @@ const annotationActions = {
   // 回链定位：选中标注并把它的矩形滚到视口偏上位置，避免只翻到页首、内容落在下三分之一。
   focus: (id: string): boolean => {
     const annotation = annotationById(id)
-    if (!annotation) return false
-    const targetDocId = marksDocId()
-    const pageIndex = viewer.documents.getPageIndex(annotation.ref.page, targetDocId)
-    if (sdtReflow.isReflowDoc()) {
-      // 始终保持在重排状态内跳转：优先按投影高亮的精确坐标滚入视口偏上位置
-      void sdtReflow.jumpToSourcePage(pageIndex, id)
+    if (annotation) {
+      const pageIndex = viewer.documents.getPageIndex(annotation.ref.page, marksDocId())
+      if (sdtReflow.isReflowDoc()) { void sdtReflow.jumpToSourcePage(pageIndex, id); return true }
+      scoped('annotation')?.selection.select([annotation.ref])
+      revealTarget(pageIndex, annotation.rect)
       return true
     }
-    scoped('annotation')?.selection.select([annotation.ref])
-    const rect = annotation.rect && pdfBox(annotation.rect)
-    // 书签只有 1×1 占位矩形，reveal 会顺手改缩放；那种情况只滚到页，保持当前比例。
-    if (rect && rect.width > 2 && rect.height > 2) scoped('stage')?.reveal(pageIndex, { rect, align: { x: 'center', y: 0.3 } })
-    else scoped('stage')?.goToPage(pageIndex, { behavior: 'instant' })
+    const pending = hydrator.getPending(id)
+    if (!pending) return false
+    const pageIndex = Number(pending.pageIndex) || 0
+    hydrator.prioritize(pageIndex)
+    if (sdtReflow.isReflowDoc()) { void sdtReflow.jumpToSourcePage(pageIndex, id); return true }
+    revealTarget(pageIndex, pending.rect)
     return true
   },
   async update(id: string, updates: any) {
     if (readOnly.value) return
     const annotation = annotationById(id)
-    if (!annotation) return
+    if (!annotation) return void await hydrator.updatePending(id, updates, sourceKey())
     const previous = metadata.get(id)
     if (updates.custom) metadata.set(id, { ...previous, ...updates.custom })
     const subtype = pdfAnnotationSubtype(updates.type)
@@ -266,7 +282,7 @@ const annotationActions = {
         const updated = annotationById(id)
         const updatedRecord = updated && recordOf(updated, marksDocId())
         if (key && updatedRecord) await upsertEmbedPdfAnnotation(key, { annotation: updatedRecord })
-        window.dispatchEvent(new Event('sireader:marks-updated'))
+        notifyMarks()
       }
     }
     catch (error) { metadata.set(id, previous); throw error }
@@ -274,14 +290,13 @@ const annotationActions = {
   async delete(id: string) {
     if (readOnly.value) return
     const annotation = annotationById(id)
-    if (annotation) {
-      await marksAnnotation().delete(annotation.ref)
-      if (sdtReflow.isReflowDoc()) {
-        await sdtReflow.mirrorFromSource('delete', id)
-        const key = sourceKey()
-        if (key) await deleteEmbedPdfAnnotation(key, id)
-        window.dispatchEvent(new Event('sireader:marks-updated'))
-      }
+    if (!annotation) return void await hydrator.deletePending(id, sourceKey())
+    await marksAnnotation().delete(annotation.ref)
+    if (sdtReflow.isReflowDoc()) {
+      await sdtReflow.mirrorFromSource('delete', id)
+      const key = sourceKey()
+      if (key) await deleteEmbedPdfAnnotation(key, id)
+      notifyMarks()
     }
   },
   async create(record: any) {
@@ -289,68 +304,6 @@ const annotationActions = {
     if (record.custom) metadata.set(record.id, record.custom)
     await marksAnnotation().create(record.pageIndex, legacyPdfDraft(record))
   },
-}
-
-async function restoreAnnotations(
-  annotation: any,
-  key: string,
-  aliases: string[],
-  signal: AbortSignal,
-  restoringIds?: Set<string>,
-) {
-  if (!annotation.canRead()) return new Set<string>()
-  await annotation.refresh({ signal })
-  signal.throwIfAborted()
-  const nativeIds = new Set<string>(annotation.list().map(annotationId))
-  if (!key) return nativeIds
-  const pages = viewer.documents.listPages(documentId)
-  let stored = await readEmbedPdfAnnotations(key, pages.map((page: any) => page.size.height), aliases) || []
-  if (needsLegacyPdfTextAlign(stored)) {
-    try {
-      const bytes = await viewer.documents.download(documentId, { signal })
-      const source = await openPdf(bytes)
-      try {
-        const aligned = await alignLegacyPdfAnnotations(stored, source)
-        for (const item of aligned) if (!stored.includes(item)) await upsertEmbedPdfAnnotation(key, item)
-        stored = aligned
-      } finally { await source.close() }
-    } catch (error) {
-      if (signal.aborted) throw error
-      diagnosticLog('error', 'pdf.annotation.align.failed', { key, error })
-    }
-  }
-  for (const item of annotation.list()) {
-    const id = annotationId(item)
-    if (id.startsWith('sireader-reflow:')) {
-      await annotation.delete(item.ref, { signal })
-      nativeIds.delete(id)
-    }
-  }
-  const ordered = [...stored].sort((left, right) => Number(!!left.annotation.inReplyToId) - Number(!!right.annotation.inReplyToId))
-  for (const item of ordered) {
-    signal.throwIfAborted()
-    const record = item.annotation
-    metadata.set(record.id, record.custom)
-    if (nativeIds.delete(record.id)) continue
-    const draft = item.ctx?.native ? { ...item.ctx.native, nm: record.id, reply: undefined } : legacyPdfDraft(record)
-    if (!draft || !pages[record.pageIndex]) continue
-    if (record.inReplyToId) {
-      const parent = annotationById(record.inReplyToId)
-      if (!parent) continue
-      Object.assign(draft, { reply: { type: 'reply', to: parent.ref } })
-    }
-    restoringIds?.add(record.id)
-    try {
-      const data = await pdfAnnotationResource(item.ctx)
-      const resources = data ? { [draft.subtype === 'file-attachment' ? 'file' : 'appearance']: data } : undefined
-      const fields = Object.fromEntries(Object.entries(draft).filter(([, value]) => value !== undefined))
-      await annotation.create(record.pageIndex, fields, resources, { signal })
-    } catch (error) {
-      if (signal.aborted) throw error
-      diagnosticLog('error', 'pdf.annotation.restore.failed', { key, id: record.id, error })
-    }
-  }
-  return nativeIds
 }
 
 async function attachDocument(id: string, signal: AbortSignal, targetPage?: number) {
@@ -364,6 +317,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   const isReflow = sdtReflow.isReflowDoc(id)
   if (!isReflow) {
     metadata.clear()
+    hydrator.reset()
     embeddedIds = new Set()
   }
   const stage = scoped('stage')
@@ -373,8 +327,6 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   const key = sourceKey()
   const storageAliases = [...new Set([...(props.storageAliases || []), bookUrl])].filter(a => a && a !== key)
   let nativeIds = new Set<string>()
-  const restoringIds = new Set<string>()
-  const userCreatedIds = new Set<string>()
   const saved = !isReflow && targetPage === undefined && key ? await readEmbedPdfProgress(key, storageAliases) : null
   docSignal.throwIfAborted()
   const pageIndex = targetPage ?? (saved?.pageNumber ? saved.pageNumber - 1 : 0)
@@ -434,7 +386,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
         const ctx = { native, ...(data ? { data } : {}) }
         await upsertEmbedPdfAnnotation(key, { annotation: record, ctx }, () => props.onAnnotationPersisted?.(event))
       }
-      window.dispatchEvent(new Event('sireader:marks-updated'))
+      notifyMarks()
     })
   }
   let hoveredAnnotationRef: any = null
@@ -475,6 +427,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
     }),
     stage.onPageChanged(() => {
       const currentIdx = stage.getCurrentPageIndex()
+      hydrator.prioritize(currentIdx)
       if (restoring === null) save.schedule(currentIdx)
       if (isReflow) void sdtReflow.maybeExtend(currentIdx)
     }),
@@ -490,8 +443,8 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
     }),
     annotation.onCreated(({ annotation: item }: any) => {
       const itemId = annotationId(item)
-      if (restoringIds.has(itemId)) { recordsByRef.set(JSON.stringify(item.ref), recordOf(item)); return }
-      userCreatedIds.add(itemId)
+      if (hydrator.isRestoring(itemId)) { recordsByRef.set(JSON.stringify(item.ref), recordOf(item)); return }
+      hydrator.markUserCreated(itemId)
       changed('create', item)
       // 上游 afterCreate.tool='default' 没有把工具切回去，这里按同一策略补上（文本框创建后要保留输入，不切）。
       if (!keepTool.value && item?.subtype !== 'free-text') scoped('interaction')?.activateDefaultTool?.()
@@ -512,7 +465,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
           } else {
             await deleteEmbedPdfAnnotation(key, record.id, () => props.onAnnotationPersisted?.(event))
           }
-          window.dispatchEvent(new Event('sireader:marks-updated'))
+          notifyMarks()
         })
       }
     }),
@@ -567,7 +520,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
         await annotation.delete(item.ref).catch(() => {})
       }
     }
-    window.dispatchEvent(new Event('sireader:marks-updated'))
+    notifyMarks()
   }
   const offLinkLoaded = scoped('link')?.onLoaded?.(() => { void adoptBlockLinks() })
   if (offLinkLoaded) subscriptions.push(offLinkLoaded)
@@ -576,14 +529,13 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
   const finishHydrate = () => {
     if (docSignal.aborted) return
     void adoptBlockLinks().catch(() => {})
-    window.dispatchEvent(new Event('sireader:marks-updated'))
+    notifyMarks()
     emit('annotations-ready')
   }
   if (isReflow) finishHydrate()
-  else void restoreAnnotations(annotation, key, storageAliases, docSignal, restoringIds)
+  else void hydrator.restore({ annotation, key, aliases: storageAliases, signal: docSignal, initialPage: pageIndex })
     .then(ids => {
       if (docSignal.aborted) return
-      for (const id of userCreatedIds) ids.delete(id)
       embeddedIds = nativeIds = ids
       recordsByRef.clear()
       for (const item of annotation.list()) recordsByRef.set(JSON.stringify(item.ref), recordOf(item))
@@ -591,10 +543,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
     .catch(e => {
       if (!docSignal.aborted) diagnosticLog('error', 'pdf.annotation.hydrate.failed', { key, error: e })
     })
-    .finally(() => {
-      restoringIds.clear()
-      finishHydrate()
-    })
+    .finally(finishHydrate)
 }
 
 const sdtReflow = usePdfReflow({
@@ -665,6 +614,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
     restoreTimers.clear()
     element?.remove()
     element = viewer = undefined
+    hydrator.reset()
     documentId = ''
     initialDocumentId = ''
     sdtReflow.reset()
@@ -682,7 +632,7 @@ watch([host, () => props.source], async ([target, source], _, onCleanup) => {
         const onActive = viewer.documents.onActiveChanged(() => {
           emit('read-only', readOnly.value || !ownsActiveDocument())
           clearHover()
-          window.dispatchEvent(new Event('sireader:marks-updated'))
+          notifyMarks()
         })
         const onClosed = viewer.documents.onClosed(({ documentId: id }: any) => {
           if (id !== documentId) return

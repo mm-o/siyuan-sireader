@@ -857,6 +857,22 @@ export const upsertEmbedPdfAnnotation = async (url: string, annotation: any, onC
   onCommit?.(result)
   return result
 }
+export const upsertEmbedPdfAnnotations = async (url: string, items: any[]) => {
+  if (!items.length) return
+  const snapshots = items.map(item => cloneStorageValue(item))
+  await storageEngine.mutate(bookRecordKey(url), 'pdf:upsert-batch', record => {
+    const annotations = record.annotations.slice()
+    const indexById = new Map(annotations.map((item, i) => [(item.annotation || item).id, i]))
+    for (const snapshot of snapshots) {
+      const id = snapshot?.annotation?.id
+      if (!id) continue
+      const idx = indexById.get(id)
+      if (idx === undefined) { indexById.set(id, annotations.length); annotations.push(snapshot) }
+      else annotations[idx] = { ...annotations[idx], ...snapshot }
+    }
+    return { ...record, annotations, updatedAt: Date.now() }
+  })
+}
 export const deleteEmbedPdfAnnotation = (url: string, id: string, onCommit?: (record: BookRecord) => void) => deleteBookAnnotation(url, id, true, onCommit)
 export const readEmbedPdfProgress = async (url: string, aliases: string[] = []): Promise<EmbedPdfProgress | null> => {
   const keys = [...new Set([url, ...aliases.filter(Boolean)])]

@@ -95,7 +95,7 @@ import { settingsManager } from '@/composables/useSetting'
 import { openDict as openDictDialog } from '@/dict'
 import { createReader, type FoliateReader } from '@/epub/reader'
 import { setActiveReader, clearActiveReader } from '@/epub/helpers'
-import { COLORS, STYLES, createMarkManager, toTimestamp, type MarkManager } from '@/marks/MarkManager'
+import { COLORS, STYLES, createMarkManager, type MarkManager } from '@/marks/MarkManager'
 import { saveMobilePosition, isMobile } from '@/utils/mobile'
 import EmbedPdfReader from '@/pdf/EmbedPdfReader.vue'
 import MarkPanel from '@/marks/MarkPanel.vue'
@@ -107,11 +107,11 @@ import DockShell from './ui/DockShell.vue'
 import { gotoEPUB, pdfPageFromCfi, requestLinkJump, takeLinkJump } from '@/utils/jump'
 import { copyMark as copyMarkUtil } from '@/marks/copy'
 import { capturePdfAnnotationImage, isPdfImageAnnotation, openPdf, pdfMarkForSource } from '@/pdf/actions'
+import { PDF_MARKUP_TYPES, embedPdfColor, embedPdfStyle, mapEmbedPdfMark } from '@/pdf/pdfAnnotationHydrator'
 import { PDF_COLORS } from '@/pdf/pdfCommands'
 import { cloneStorageValue } from '@/core/storage'
 import { diagnosticLog } from '@/core/diagnostics'
 import { trackPending } from '@/core/storage'
-import { isUserEmbedPdfAnnotation } from '@/core/dataMigration'
 import { createKeyboardHandler, MARK_STYLE_KEYS, parseMarkShortcut, setupEpubKeyboard, shouldHandleReaderKeydown, type MarkShortcutAction } from '@/utils/keyboard'
 import { getTTSController } from '@/tts/TTSPlayer'
 import { applyIRFeedback, countIRDue, describeIRFeedback, irSession, pickNextIRBook, startIRSession, stopIRSession, type IRFeedback } from '@/core/incrementalReading'
@@ -280,21 +280,12 @@ const marks=computed(()=>markManager.value)
 const isEmbedPdfMode=computed(()=>currentView.value?.engine==='embedpdf')
 const hasSearchResults=computed(()=>searchResults.value.length>0)
 const searchCount=computed(()=>searchResults.value.length?`${searchResults.value.length}`:'0')
-const PDF_MARKUP_TYPES:Record<string,number>={highlight:9,underline:10,squiggly:11,strikeout:12}
-const PDF_REDACT_TYPE=28,PDF_SHAPE_TYPES=[4,5,6,7,8]
-const embedPdfColor=(color?:string|null)=>(COLORS.find(item=>item.color===color)?.bg||color||'').toLowerCase()
-const embedPdfStyle=(type:number,custom?:any)=>type===PDF_REDACT_TYPE?'redaction':custom?.style||Object.entries(PDF_MARKUP_TYPES).find(([,value])=>value===type)?.[0]||'highlight'
-const embedPdfMark=(item:any)=>{
-  const a=item?.annotation||item, page=(a.pageIndex??0)+1, bookmark=a.custom?.type==='bookmark', redaction=a.type===PDF_REDACT_TYPE
-  const text=a.custom?.title||a.custom?.text||a.contents||(redaction?i18n.value.redaction||'Redaction':PDF_SHAPE_TYPES.includes(a.type)?i18n.value.shapeAnnotation||'形状标注':i18n.value.annotation||i18n.value.mark||'Annotation')
-  const color=[a.strokeColor,a.color,a.fontColor,a.backgroundColor].map(embedPdfColor).find(c=>c&&c!=='transparent')||'#ffcd45'
-  return Object.assign(item,{id:a.id,inReplyToId:a.inReplyToId,type:bookmark?'bookmark':redaction?'redaction':a.type===1||a.type===3?'note':'highlight',format:'pdf',readOnly:a.flags?.includes('readOnly'),page,cfi:`#page-${page}`,title:bookmark?text:a.custom?.title,text:bookmark?text:a.custom?.text||a.contents||text,note:bookmark||redaction?'':a.custom?.note||a.contents||'',tags:a.custom?.tags||[],blockId:a.custom?.blockId||a.custom?.blockIds?.[0],blockIds:a.custom?.blockIds,insertedAt:a.custom?.insertedAt,color,style:embedPdfStyle(a.type,a.custom),timestamp:toTimestamp(a.created||a.modified,Date.now()),chapter:bookmark?'':a.custom?.chapter||`${i18n.value.page||'Page '}${page}${i18n.value.pageSuffix||''}`,customOrder:a.custom?.customOrder,quote:a.custom?.text||'',flashcard:a.custom?.flashcard})
-}
+const embedPdfMark=(item:any)=>mapEmbedPdfMark(item,{i18n:i18n.value})
 const compact=(value:Record<string,any>)=>Object.fromEntries(Object.entries(value).filter(([,v])=>v!==undefined))
 // 重排是临时视图：只在写进笔记/复制链接时把重排页换算回源页（列表里的 mark 仍用重排页码）
 const pdfMarkForLink=(item:any)=>pdfMarkForSource(item,embedPdfDocumentContext.value?.pageMap)
 const refreshEmbedPdfMarks=()=>{
-  if(isEmbedPdfMode.value)embedPdfMarks.value=(embedPdfReaderRef.value?.annotationActions.list() || []).filter((a:any)=>isUserEmbedPdfAnnotation(a)&&!a?.custom?.flashcardBackdrop).map((annotation:any)=>embedPdfMark({annotation}))
+  if(isEmbedPdfMode.value)embedPdfMarks.value=(embedPdfReaderRef.value?.annotationActions.list() || []).map((annotation:any)=>embedPdfMark({annotation})).filter(Boolean)
 }
 const latestPdfAnnotation=(item:any)=>embedPdfReaderRef.value?.annotationActions.get(item.id)||item.annotation||item
 const imageEmbedPdfMark = async (item: any, contextKey?: string) => {

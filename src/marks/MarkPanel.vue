@@ -345,9 +345,15 @@ const checkSelection = (doc?: Document, e?: Event) => {
   if (props.reader) {
     const view = props.reader.getView()
     const contents = view.renderer?.getContents?.() ?? []
-    // 只认当前可见的 section：其余 section 的 iframe 偏在一屏之外，残留选区会把坐标算飞
-    const primary = contents.find((item: any) => item.index === view.renderer?.primaryIndex) ?? contents[0]
-    if (primary) process(primary.doc, primary.index)
+    // 优先命中触发事件的 iframe；无事件源（快捷键）时找当前有非空选区的 iframe，避免滚动/多章模式下查错 section。
+    const target = (doc && contents.find((item: any) => item.doc === doc))
+      || contents.find((item: any) => {
+        const s = item.doc?.defaultView?.getSelection?.()
+        return s && !s.isCollapsed && s.toString().trim()
+      })
+      || contents.find((item: any) => item.index === view.renderer?.primaryIndex)
+      || contents[0]
+    if (target) process(target.doc, target.index)
   } else if (props.currentView && doc) process(doc)
 }
 
@@ -547,14 +553,11 @@ const handleFlashcard = async () => {
     anchor: { x: state.x, y: state.y },
     onCreated: async (res: any) => {
       if (!args || !manager) return
-      const mark = await manager.addHighlight(args[0], sel.text.trim(), color, 'mask', args[4], args[5])
-      if (mark) {
-        await manager.updateMark(mark, {
-          blockId: res.blockId,
-          flashcard: res,
-          ...(res.note ? { note: res.note } : {}),
-        })
-      }
+      await manager.addHighlight(args[0], sel.text.trim(), color, 'mask', args[4], args[5], undefined, {
+        blockId: res.blockId,
+        flashcard: res,
+        ...(res.note ? { note: res.note } : {}),
+      })
     },
   })
   closeAll()

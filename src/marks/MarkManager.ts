@@ -263,7 +263,6 @@ export class MarkManager{
   private persistenceQueue:Promise<void>=Promise.resolve()
   private autoSyncQueue:Promise<void>=Promise.resolve()
   private dirty=false
-  private savedSignature=''
   private reader:any
   private initialized=false
 
@@ -279,6 +278,16 @@ export class MarkManager{
     await this.load()
     this.initialized=true
     if(this.format!=='pdf')await this.loadCalibre()
+    // reader.open() 早于 MarkManager 创建，已加载的章节已错过 create-overlay，这里补画一次。
+    this.renderLoadedSections()
+  }
+
+  private notifyMarks=()=>window.dispatchEvent(new CustomEvent('sireader:marks-updated',{detail:{bookUrl:this.bookUrl}}))
+  private drawMark=(m:Mark)=>m.cfi?this.view?.addAnnotation?.({value:m.cfi,color:m.color,note:m.note}).catch((e:any)=>console.warn('[Mark] draw failed',e)):Promise.resolve()
+  private renderLoadedSections(){
+    for(const {index} of this.view?.renderer?.getContents?.()||[]){
+      for(const m of this.marksBySection(index))void this.drawMark(m)
+    }
   }
 
   /** 从数据库加载标注 */
@@ -316,7 +325,6 @@ export class MarkManager{
           customOrder:data.customOrder
         })
       })
-      this.savedSignature=this.annotationSignature()
     }catch(e){console.error('[Mark]',e)}
   }
 
@@ -350,23 +358,27 @@ export class MarkManager{
         block:m.blockId||''
       })
 
-  private annotationSignature=()=>JSON.stringify(this.marks.map(mark=>{const { updated: _updated, ...annotation }=this.toAnnotation(cloneStorageValue(mark)) as any; return annotation}))
-
-  private save(targetAutoSyncMark?: Mark){
+  private save(target?: Mark, autoSync = !!target){
     if(!this.initialized)return Promise.resolve()
+    if(target){
+      const annotation=this.toAnnotation(cloneStorageValue(target))
+      const onCommit=autoSync&&target.type!=='bookmark' ? ()=>void this.queueAutoSync(target) : undefined
+      this.persistenceQueue=trackPending(this.persistenceQueue.catch(()=>undefined).then(async()=>{
+        await (await db()).saveAnnotation(annotation, onCommit)
+        this.dirty=false
+      }))
+      this.persistenceQueue.catch(e=>console.error('[Mark]',e))
+      return this.persistenceQueue
+    }
+    if(!this.dirty)return this.persistenceQueue
     const annotations=this.marks.map(mark=>this.toAnnotation(cloneStorageValue(mark)))
-    const signature=this.annotationSignature()
-    if(signature===this.savedSignature&&!this.dirty)return this.persistenceQueue
-    this.savedSignature=signature
-    this.persistenceQueue=this.persistenceQueue.catch(()=>undefined).then(async()=>{
-      const database=await db()
-      for(const annotation of annotations)await database.saveAnnotation(
-        annotation,
-        annotation.id===targetAutoSyncMark?.id ? ()=>void this.queueAutoSync(targetAutoSyncMark) : undefined,
-      )
+    const types=Array.from(new Set(annotations.map(a=>a.type))) as AnnotationType[]
+    if(!types.length)return this.persistenceQueue
+    this.persistenceQueue=trackPending(this.persistenceQueue.catch(()=>undefined).then(async()=>{
+      await (await db()).saveAnnotations(this.bookUrl, types, annotations)
       this.dirty=false
-      window.dispatchEvent(new Event('sireader:marks-updated'))
-    })
+      this.notifyMarks()
+    }))
     this.persistenceQueue.catch(e=>console.error('[Mark]',e))
     return this.persistenceQueue
   }
@@ -417,7 +429,7 @@ export class MarkManager{
     this.marksMap.delete(id)
     this.markIndex=null
     // 先完成本地删除，持久化沿用现有队列后台执行，避免阅读器 UI 被存储 API 阻塞。
-    this.persistenceQueue=this.persistenceQueue.catch(()=>undefined).then(()=>removeAnnotation(id,this.bookUrl)).then(()=>{})
+    this.persistenceQueue=trackPending(this.persistenceQueue.catch(()=>undefined).then(()=>removeAnnotation(id,this.bookUrl)).then(()=>{}))
     this.persistenceQueue.catch(e=>console.error('[Mark] del:',e))
     return true
   }
@@ -443,8 +455,7 @@ export class MarkManager{
   private setupListeners(){
     if(!this.view)return
     this.view.addEventListener('create-overlay',((e:CustomEvent)=>{
-      const{index}=e.detail
-      this.marksBySection(index).forEach(m=>this.view.addAnnotation({value:m.cfi!,color:m.color,note:m.note}).catch(()=>{}))
+      for(const m of this.marksBySection(e.detail.index))void this.drawMark(m)
     })as EventListener)
     this.view.addEventListener('draw-annotation',((e:CustomEvent)=>{
       const{draw,annotation,range}=e.detail
@@ -536,24 +547,23 @@ export class MarkManager{
     return el
   }
 
-  async addHighlight(loc:string|number,text:string,color:HighlightColor,style:MarkStyle='highlight',rects?:any[],textOffset?:number,tags?:string[]):Promise<Mark>{
-    const m=this.add({type:'highlight',...(typeof loc==='string'?await this.locMeta(loc):{}),[typeof loc==='string'?'cfi':'section']:loc,text,color,style,rects,textOffset,tags},true)
+  private async createMark(fields:Partial<Mark>,opts:{autoSync?:boolean;awaitSave?:boolean;draw?:boolean}={}):Promise<Mark>{
+    const m=this.add(fields,true)
     this.undoStack.push({...m})
     if(this.undoStack.length>10)this.undoStack.shift()
-    if(m.cfi)await this.view?.addAnnotation?.({value:m.cfi,color:m.color,note:m.note}).catch(()=>{})
-    void this.save(m)
-    window.dispatchEvent(new Event('sireader:marks-updated'))
+    if(opts.draw!==false)await this.drawMark(m)
+    const saved=this.save(m,opts.autoSync??true)
+    if(opts.awaitSave)await saved
+    this.notifyMarks()
     return m
   }
 
+  async addHighlight(loc:string|number,text:string,color:HighlightColor,style:MarkStyle='highlight',rects?:any[],textOffset?:number,tags?:string[],extra?:Partial<Mark>):Promise<Mark>{
+    return this.createMark({type:'highlight',...(typeof loc==='string'?await this.locMeta(loc):{}),[typeof loc==='string'?'cfi':'section']:loc,text,color,style,rects,textOffset,tags,...extra},{autoSync:!extra?.blockId})
+  }
+
   async addNote(loc:string|number,note:string,text:string,color:HighlightColor,style:MarkStyle,rects?:any[],textOffset?:number,tags?:string[]):Promise<Mark>{
-    const m=this.add({type:'note',...(typeof loc==='string'?await this.locMeta(loc):{}),[typeof loc==='string'?'cfi':'section']:loc,text,note,color,style,rects,textOffset,tags},true)
-    this.undoStack.push({...m})
-    if(this.undoStack.length>10)this.undoStack.shift()
-    if(m.cfi)await this.view?.addAnnotation?.({value:m.cfi,color:m.color,note:m.note}).catch(()=>{})
-    void this.save(m)
-    window.dispatchEvent(new Event('sireader:marks-updated'))
-    return m
+    return this.createMark({type:'note',...(typeof loc==='string'?await this.locMeta(loc):{}),[typeof loc==='string'?'cfi':'section']:loc,text,note,color,style,rects,textOffset,tags})
   }
 
   private async tryAutoSync(m:Mark){
@@ -565,10 +575,7 @@ export class MarkManager{
   }
 
   async updateMark(keyOrMark:string|any,updates?:Partial<Mark>):Promise<boolean>{
-    if(typeof keyOrMark==='object'&&keyOrMark?.type){
-      const{id}=keyOrMark
-      keyOrMark=id
-    }
+    if(typeof keyOrMark==='object'&&keyOrMark?.type)keyOrMark=keyOrMark.id
     const m=this.marksMap.get(keyOrMark)
     if(!m)return false
     Object.assign(m,updates)
@@ -577,30 +584,24 @@ export class MarkManager{
     this.dirty=true
     if(m.cfi){
       await this.view?.deleteAnnotation?.({value:m.cfi}).catch(()=>{})
-      await this.view?.addAnnotation?.({value:m.cfi,color:m.color,note:m.note}).catch(()=>{})
+      await this.drawMark(m)
     }
-    void this.save()
-    window.dispatchEvent(new Event('sireader:marks-updated'))
+    const contentChanged=Object.keys(updates||{}).some(k=>!['blockId','blockIds','insertedAt','customOrder'].includes(k))
+    void this.save(m, contentChanged)
+    this.notifyMarks()
     return true
   }
 
   /** 删除标注 */
   async deleteMark(idOrKey:string|any):Promise<boolean>{
-    if(typeof idOrKey==='object'&&idOrKey?.type){
-      const{id}=idOrKey
-      idOrKey=id
-    }
+    if(typeof idOrKey==='object'&&idOrKey?.type)idOrKey=idOrKey.id
     const m=this.marksMap.get(idOrKey)
     if(!m||!await this.del(m.id))return false
-    
-    // 清理渲染
-    {
-      if(m.cfi)await this.view?.deleteAnnotation?.({value:m.cfi}).catch(()=>{})
-      this.revealedMasks.delete(m.id)
-      if(this.noteTooltipMarkId===m.id&&this.noteTooltip){hideTooltip(this.noteTooltip);this.noteTooltipMarkId=''}
-      this.view?.renderer?.getContents?.()?.forEach(({doc}:any)=>{this.docRanges.get(doc)?.delete(m.id)})
-    }
-    window.dispatchEvent(new Event('sireader:marks-updated'))
+    if(m.cfi)await this.view?.deleteAnnotation?.({value:m.cfi}).catch(()=>{})
+    this.revealedMasks.delete(m.id)
+    if(this.noteTooltipMarkId===m.id&&this.noteTooltip){hideTooltip(this.noteTooltip);this.noteTooltipMarkId=''}
+    this.view?.renderer?.getContents?.()?.forEach(({doc}:any)=>{this.docRanges.get(doc)?.delete(m.id)})
+    this.notifyMarks()
     // 思源块同步不应阻塞阅读器 UI；本地标注和高亮先完成删除。
     void this.queueAutoSyncDelete(m)
     return true
@@ -609,18 +610,12 @@ export class MarkManager{
   async addBookmark(loc?:string|number,title?:string):Promise<Mark>{
     const l=this.view?.lastLocation||this.reader?.getLocation?.()
     const useLoc=loc||(l?.cfi||l?.index)
-    const existing=this.marks.find(m=>m.type==='bookmark'&&(m.cfi===useLoc||m.page===useLoc||m.section===useLoc))
-    if(existing)throw new Error('已有书签')
-    const m=this.add({type:'bookmark',format:this.format,[typeof useLoc==='string'?'cfi':'section']:useLoc,title:title||l?.tocItem?.label||l?.label||`第${(useLoc||0)+1}章`,progress:Math.round((l?.fraction||0)*100)},true)
-    this.undoStack.push({...m})
-    if(this.undoStack.length>10)this.undoStack.shift()
-    await this.save()
-    window.dispatchEvent(new Event('sireader:marks-updated'))
-    return m
+    if(this.marks.some(m=>m.type==='bookmark'&&(m.cfi===useLoc||m.page===useLoc||m.section===useLoc)))throw new Error('已有书签')
+    return this.createMark({type:'bookmark',format:this.format,[typeof useLoc==='string'?'cfi':'section']:useLoc,title:title||l?.tocItem?.label||l?.label||`第${(useLoc||0)+1}章`,progress:Math.round((l?.fraction||0)*100)},{autoSync:false,awaitSave:true,draw:false})
   }
 
   /** 删除书签 */
-  async deleteBookmark(id:string):Promise<boolean>{if(!await this.del(id))return false;window.dispatchEvent(new Event('sireader:marks-updated'));return true}
+  async deleteBookmark(id:string):Promise<boolean>{if(!await this.del(id))return false;this.notifyMarks();return true}
   
   /** 切换书签 */
   async toggleBookmark(loc?:string|number,title?:string):Promise<boolean>{
@@ -645,7 +640,7 @@ export class MarkManager{
     if(this.revealedMasks.has(mark.id))this.revealedMasks.delete(mark.id)
     else this.revealedMasks.add(mark.id)
     await this.view?.deleteAnnotation?.({value:mark.cfi}).catch(()=>{})
-    await this.view?.addAnnotation?.({value:mark.cfi,color:mark.color,note:mark.note}).catch(()=>{})
+    await this.drawMark(mark)
     return this.revealedMasks.has(mark.id)
   }
 
@@ -654,8 +649,8 @@ export class MarkManager{
   getNotes=()=>this.marks.filter(m=>m.type==='note')
   getAll=()=>[...this.marks]
   async addImageMark(src:string,_text:string,cfi?:string,note='',tags?:string[]):Promise<Mark>{
-    const loc=this.view?.lastLocation||this.reader?.getLocation?.(),useCfi=cfi||loc?.cfi||'',m=this.add({type:'note',format:'epub',...(await this.locMeta(useCfi)),cfi:useCfi,text:'',note,image:src,tags},true)
-    this.undoStack.push({...m});this.undoStack.length>10&&this.undoStack.shift();await this.save(m);window.dispatchEvent(new Event('sireader:marks-updated'));return m
+    const loc=this.view?.lastLocation||this.reader?.getLocation?.(),useCfi=cfi||loc?.cfi||''
+    return this.createMark({type:'note',format:'epub',...(await this.locMeta(useCfi)),cfi:useCfi,text:'',note,image:src,tags},{awaitSave:true})
   }
 
   private queueAutoSync(m:Mark){
