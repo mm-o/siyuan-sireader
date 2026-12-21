@@ -1,5 +1,4 @@
 import { Plugin, getFrontend, type IMenuItem } from 'siyuan'
-import '@/index.scss'
 import PluginInfoString from '@/../plugin.json'
 import { destroy, init, usePlugin } from '@/main'
 import { PDF_SHORTCUT_COMMANDS } from '@/utils/keyboard'

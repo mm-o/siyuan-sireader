@@ -1,7 +1,7 @@
 <template>
   <DockShell
     class="sr-toc"
-    body-class="sr-toc-body"
+    body-class="fn__flex-column"
     v-model:search-value="keyword"
     :search-placeholder="searchPlaceholder"
     :toolbar-actions="toolbarActions"
@@ -394,9 +394,5 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
-:deep(.sr-toc-body){display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.bs-view{min-height:0;height:100%;padding:0;box-sizing:border-box}
-.bs-tree-view{padding-top:8px}
-.bs-tree-view :deep(.b3-list){padding:0;margin:0}
 .bs-tree-view :deep(.bs-tree-children){padding:0;margin:0}
 </style>

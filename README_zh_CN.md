@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.13-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.14-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,13 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.14 (2026-12-22)
+
+### 优化
+
+- **侧边栏全面融入思源原生风格**：精简侧边栏层级结构，消除搜索栏、书籍与闪念列表及输入框的突兀白底，统一所有弹窗、筛选面板、下拉菜单与批量操作栏的按钮层级和视觉风格，更好地适配亮色、暗色及第三方主题。
+- **精简样式体积**：清理大量历史遗留与重复样式，界面加载更轻快。
 
 ## v3.2.13 (2026-12-21)
 

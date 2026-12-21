@@ -219,7 +219,7 @@ const showReaderError = (element: HTMLElement) => {
 }
 
 const showReaderLoading = (element: HTMLElement, title = '') => {
-  element.innerHTML = `<div class="epub-reader-loading"><div style="width:32px;height:32px;border:3px solid var(--b3-theme-primary-lighter);border-top-color:var(--b3-theme-primary);border-radius:50%;animation:sireader-tab-spin .8s linear infinite"></div>${title ? `<div style="font-size:13px;font-weight:500;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title.replace(/</g, '&lt;')}</div>` : ''}<div style="font-size:12px;opacity:.65">${plugin.i18n?.loading || '加载中…'}</div><style>@keyframes sireader-tab-spin{to{transform:rotate(360deg)}}</style></div>`
+  element.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;flex-direction:column;height:100%;gap:12px;color:var(--b3-theme-on-surface)"><div style="width:32px;height:32px;border:3px solid var(--b3-theme-primary-lighter);border-top-color:var(--b3-theme-primary);border-radius:50%;animation:sireader-tab-spin .8s linear infinite"></div>${title ? `<div style="font-size:13px;font-weight:500;max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${title.replace(/</g, '&lt;')}</div>` : ''}<div style="font-size:12px;opacity:.65">${plugin.i18n?.loading || '加载中…'}</div><style>@keyframes sireader-tab-spin{to{transform:rotate(360deg)}}</style></div>`
 }
 
 const createReaderApp = async (props: any) => {
@@ -384,14 +384,10 @@ plugin.addDock({
   config: { position: 'RightTop', size: { width: 680, height: 580 }, icon: iconId, title: plugin.i18n?.name || '思阅' },
   data: { plugin },
   async init() {
-    const container = document.createElement('div')
-    container.className = 'sireader-dock-content'
-    container.style.cssText = 'width:100%;height:100%;overflow:hidden'
-    this.element.appendChild(container)
     if (!isLoaded.value) {
-      container.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--b3-theme-on-surface)">${plugin.i18n?.loading || 'Loading'}...</div>`
+      this.element.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--b3-theme-on-surface)">${plugin.i18n?.loading || 'Loading'}...</div>`
       await waitForSettings()
-      container.innerHTML = ''
+      this.element.innerHTML = ''
     }
     settingsApp = createApp(SettingsDock, {
       modelValue: cloneSettings(),
@@ -399,7 +395,7 @@ plugin.addDock({
       onSave: async () => await settingsManager.save(settings.value),
       'onUpdate:modelValue': (v: any) => settings.value = v
     })
-    settingsApp.use(MotionPlugin).mount(container)
+    settingsApp.use(MotionPlugin).mount(this.element)
   },
   resize() {},
   destroy() { settingsApp?.unmount(); settingsApp = null }

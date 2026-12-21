@@ -451,8 +451,7 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
 </script>
 
 <template>
-  <div class="fn__flex-1 fn__flex-column bs-view bs-tree">
-    <div class="fn__flex-1 bs-tree__scroll" @pointerdown.stop @click.stop @input.stop @change.stop @contextmenu.prevent.stop>
+  <div class="fn__flex-1 bs-tree" @pointerdown.stop @click.stop @input.stop @change.stop @contextmenu.prevent.stop>
         <ul ref="licenseRef" class="b3-list b3-list--background" data-name="license">
           <SectionTitle :title="i18n.membership || '会员订阅'" :icon="settingSectionIcon('root', 'license')" :open="isOpen('license')" @toggle="toggleAccordion('license')">
             <span class="fn__space"></span>
@@ -701,14 +700,11 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
         <button v-else class="b3-button" @click="handleReset">{{ i18n.resetDefault || '恢复默认' }}</button>
         <button class="b3-button b3-button--outline" @click="exportDiagnosticLog">{{ i18n.exportDiagnostics || 'Export Diagnostic Logs' }}</button>
       </div>
-    </div>
   </div>
 </template>
 
 <style scoped lang="scss">
-.bs-view{min-height:0;height:100%;padding:0;box-sizing:border-box}
-.bs-tree{overflow:hidden;--bs-tree-border:color-mix(in srgb,var(--b3-theme-on-surface-light) 30%,transparent);--b3-list-hover:color-mix(in srgb,var(--b3-theme-primary) 12%,transparent)}
-.bs-tree__scroll{display:flex;flex-direction:column;gap:6px;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:8px 0 8px 8px;box-sizing:border-box}
+.bs-tree{display:flex;flex-direction:column;gap:6px;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:8px 0 8px 8px;box-sizing:border-box;--bs-tree-border:color-mix(in srgb,var(--b3-border-color) 65%,transparent);--b3-list-hover:color-mix(in srgb,var(--b3-theme-primary) 12%,transparent)}
 .bs-tree :deep(ul){padding:0;list-style:none}
 .bs-tree :deep(.b3-list){margin:0;background:transparent}
 .sr-custom-tts-input{width:170px;max-width:58%;height:26px;font-size:12px}

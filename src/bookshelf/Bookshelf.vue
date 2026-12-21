@@ -1,5 +1,5 @@
 <template>
-  <DockShell class="sr-bookshelf" v-model:search-value="keyword" body-class="sr-books" :search-placeholder="tx('searchPlaceholder', 'Search books or groups...')" :toolbar-start-actions="toolbarStartActions" :toolbar-actions="toolbarActions" @click="closePopups" @toolbar-action="handleToolbarAction">
+  <DockShell class="sr-bookshelf" v-model:search-value="keyword" :search-placeholder="tx('searchPlaceholder', 'Search books or groups...')" :toolbar-start-actions="toolbarStartActions" :toolbar-actions="toolbarActions" @click="closePopups" @toolbar-action="handleToolbarAction">
       <Transition name="fade">
         <div v-if="!displayItems.length" class="sr-empty">
           <div>{{ keyword ? tx('noContentFound', 'No content found') : tx('noContent', 'No content') }}</div>
@@ -22,8 +22,8 @@
       <div v-if="confirmDelete" class="sr-selection-bar sr-confirm-bar" :class="{ 'sr-confirm-bar--above-selection': selecting }" @click.stop>
         <div class="sr-selection-detail"><span class="sr-selection-count">{{ confirmDeleteText }}</span></div>
         <div class="sr-row sr-actions-end">
-          <button class="b3-button b3-button--outline" type="button" @click="clearConfirmDelete">{{ tx('cancel', 'Cancel') }}</button>
-          <button v-if="confirmDelete?.type === 'group'" class="b3-button b3-button--outline" type="button" @click="confirmDeleteAction(false)">{{ tx('confirmDelete', 'Delete') }}</button>
+          <button class="b3-button b3-button--cancel" type="button" @click="clearConfirmDelete">{{ tx('cancel', 'Cancel') }}</button>
+          <button v-if="confirmDelete?.type === 'group'" class="b3-button b3-button--remove" type="button" @click="confirmDeleteAction(false)">{{ tx('confirmDelete', 'Delete') }}</button>
           <template v-else>
             <button v-if="confirmDelete?.phase !== 'delete'" class="b3-button b3-button--outline" type="button" @click="confirmDeleteAction(false)">{{ tx('confirmRemove', 'Remove') }}</button>
             <button v-if="confirmDelete?.phase !== 'delete'" class="b3-button b3-button--remove" type="button" @click="confirmDelete.phase = 'delete'">{{ tx('deletePermanently', 'Delete permanently') }}</button>
@@ -48,7 +48,7 @@
                   <div v-else class="sr-chips"><button v-for="opt in f.options" :key="opt.value" class="sr-chip" :class="{ 'is-active': isGroupRuleActive(f, opt.value) }" type="button" @click="toggleGroupRule(f, opt.value)">{{ opt.label }}</button></div>
                 </div>
               </template>
-              <div class="sr-row sr-actions-end sr-section-line"><button class="b3-button b3-button--outline" type="button" @click="closePopups">取消</button><button class="b3-button b3-button--outline" type="button" @click="saveGroup">保存</button></div>
+              <div class="sr-row sr-actions-end sr-section-line"><button class="b3-button b3-button--cancel" type="button" @click="closePopups">取消</button><button class="b3-button b3-button--text" type="button" @click="saveGroup">保存</button></div>
             </template>
 
             <template v-else>
@@ -106,9 +106,9 @@
               </div>
           <template v-if="modalMode === 'manage' && !editingGroup">
             <div class="sr-row sr-actions-end sr-section-line">
-              <button class="b3-button b3-button--outline" type="button" @click="closePopups">{{ tx('cancel', 'Cancel') }}</button>
+              <button class="b3-button b3-button--cancel" type="button" @click="closePopups">{{ tx('cancel', 'Cancel') }}</button>
               <button v-if="importHasItems && importMode === 'file'" class="b3-button b3-button--outline" type="button" @click="confirmImport('file')" :disabled="!importSelectedCount || importParsing || importing">{{ tx('copyImport', 'Copy Import') }}</button>
-              <button v-if="importHasItems" class="b3-button b3-button--outline" type="button" @click="confirmImport('link')" :disabled="!importLinkSelectedCount || importParsing || importing">{{ tx('linkImport', 'Link Import') }}</button>
+              <button v-if="importHasItems" class="b3-button b3-button--text" type="button" @click="confirmImport('link')" :disabled="!importLinkSelectedCount || importParsing || importing">{{ tx('linkImport', 'Link Import') }}</button>
             </div>
           </template>
 
@@ -128,8 +128,8 @@
             </label>
 
             <div class="sr-row sr-actions-end sr-section-line">
-              <button class="b3-button b3-button--outline" type="button" @click="resetOrganize">{{ tx('resetOrganize', 'Reset') }}</button>
-              <button class="b3-button b3-button--outline" type="button" @click="closePopups">{{ tx('done', 'Done') }}</button>
+              <button class="b3-button b3-button--cancel" type="button" @click="resetOrganize">{{ tx('resetOrganize', 'Reset') }}</button>
+              <button class="b3-button b3-button--text" type="button" @click="closePopups">{{ tx('done', 'Done') }}</button>
             </div>
           </template>
 
@@ -155,7 +155,7 @@
               </template>
             </div>
 
-            <div class="sr-row sr-actions-end sr-section-line"><button class="b3-button b3-button--outline" type="button" @click="closePopups">取消</button><button class="b3-button b3-button--outline" type="button" @click="saveEdit">保存</button></div>
+            <div class="sr-row sr-actions-end sr-section-line"><button class="b3-button b3-button--cancel" type="button" @click="closePopups">取消</button><button class="b3-button b3-button--text" type="button" @click="saveEdit">保存</button></div>
           </template>
 
           <template v-else-if="modalMode === 'detail'">
@@ -771,36 +771,25 @@ watch(viewMode, v => settingsLoaded && saveUiSetting('bookshelf_viewMode', v))
 </script>
 
 <style scoped lang="scss">
-.sr-bookshelf{--sr-gap:6px;position:relative;display:flex;flex-direction:column;height:100%;overflow:hidden;touch-action:manipulation}
-:deep(.sr-books){overflow:hidden}
+.sr-bookshelf{touch-action:manipulation}
 .sr-input,.sr-select{width:100%;min-width:0;box-sizing:border-box}
-.sr-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;height:100%;font-size:14px;opacity:.5}
 .sr-empty-hint,.sr-muted,.sr-entry-meta{font-size:12px;color:var(--b3-theme-on-surface-variant)}
-.sr-selection-bar{position:absolute;right:12px;bottom:12px;z-index:18;display:flex;flex-direction:column;gap:6px;width:min(360px,calc(100% - 24px));max-height:min(48vh,220px);overflow:auto;padding:6px;border:1px solid var(--b3-border-color);border-radius:8px;background:var(--b3-theme-surface);box-sizing:border-box}
+.sr-selection-bar{position:absolute;right:6px;bottom:6px;z-index:18;display:flex;flex-direction:column;gap:6px;width:min(360px,calc(100% - 12px));max-height:min(48vh,220px);overflow:auto;padding:8px 10px;border:1px solid var(--b3-border-color);border-radius:var(--b3-border-radius-b,6px);background:var(--b3-menu-background,var(--b3-theme-surface));box-shadow:var(--b3-dialog-shadow,0 6px 20px rgba(0,0,0,.14));box-sizing:border-box}
 .sr-selection-detail{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
 .sr-selection-count{flex:1 1 auto;min-width:50px;font-size:12px;font-weight:600;color:var(--b3-theme-on-surface)}
-.sr-confirm-bar{z-index:30;gap:8px;max-height:none;overflow:visible;padding:8px 10px;border-color:color-mix(in srgb,var(--b3-theme-error) 24%,var(--b3-border-color));background:color-mix(in srgb,var(--b3-theme-surface) 94%,var(--b3-theme-error));box-shadow:0 8px 24px #0002}
+.sr-confirm-bar{z-index:30;gap:8px;max-height:none;overflow:visible;padding:8px 10px;border-color:color-mix(in srgb,var(--b3-theme-error) 24%,var(--b3-border-color));background:color-mix(in srgb,var(--b3-theme-surface) 94%,var(--b3-theme-error))}
 .sr-confirm-bar .b3-button{white-space:nowrap}.sr-confirm-bar--above-selection{bottom:76px}
 .sr-selection-input{flex:1 1 116px;min-width:96px;height:26px;font-size:12px}
-.sr-manage-panel{position:absolute;top:44px;left:8px;right:8px;z-index:20;max-height:calc(100% - 56px);overflow:auto;padding:12px;box-sizing:border-box;background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:10px;box-shadow:0 8px 24px #0002}
-.sr-modal__head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--b3-border-color);font-size:13px;font-weight:600}
-.sr-modal__body{display:flex;flex-direction:column;gap:12px;padding-top:12px;box-sizing:border-box}
 .sr-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.sr-textarea{min-height:84px;resize:vertical;box-sizing:border-box}
 .sr-import-card{gap:8px;max-height:min(44vh,360px);overflow:auto}.sr-import-card--sm{max-height:min(32vh,260px)}
 .sr-cloud-results,.sr-import-list{max-height:min(32vh,260px);overflow:auto;min-height:120px}
 .sr-entry-meta{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sr-form-item{display:flex;flex-direction:column;gap:4px;padding:0 0 12px;border-bottom:1px solid var(--b3-border-color);font-size:12px}.sr-form-item:last-child{border-bottom:none}
-.sr-chips{display:flex;flex-wrap:wrap;gap:calc(var(--sr-gap) / 2)}
-.sr-chip{display:inline-flex;align-items:center;justify-content:center;padding:3px 8px;border:1px solid var(--b3-border-color);border-radius:999px;background:var(--b3-theme-background);color:var(--b3-theme-on-surface);font-size:11px;font-weight:600;line-height:1.2;white-space:nowrap}button.sr-chip{cursor:pointer}button.sr-chip:hover{background:var(--b3-list-hover)}.sr-chip.is-active{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary)}.sr-chip.is-primary{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary);color:#fff}.sr-chip.is-danger{background:var(--b3-theme-error);border-color:var(--b3-theme-error);color:#fff}
 .sr-select{min-height:32px;font-size:inherit;border-radius:8px}
-.sr-row{display:flex;gap:var(--sr-gap);flex-wrap:wrap;align-items:center}
-.sr-actions-end{justify-content:flex-end}.sr-grow{flex:1;min-width:0}.sr-inline{display:flex;align-items:center;gap:4px;flex:0 0 auto;flex-wrap:nowrap}.sr-group-item{display:flex;align-items:center;gap:8px;margin-top:8px}
+.sr-grow{flex:1;min-width:0}.sr-inline{display:flex;align-items:center;gap:4px;flex:0 0 auto;flex-wrap:nowrap}.sr-group-item{display:flex;align-items:center;gap:8px;margin-top:8px}
 .sr-group-label{display:flex;align-items:center;justify-content:flex-start;gap:4px;min-width:0;min-height:32px;padding:0 12px;font-size:12px}
 .sr-group-label strong,.sr-group-label .sr-entry-meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sr-section-line{padding-top:12px;border-top:1px solid var(--b3-border-color)}
-.sr-editor{display:flex;flex-direction:column;margin-top:12px;padding:12px;background:var(--b3-theme-background);border:1px solid var(--b3-border-color);border-radius:10px}
-.sr-editor-head{padding:0 0 12px;border-bottom:1px solid var(--b3-border-color);font-size:13px;font-weight:600}
-.sr-panel-cover{width:124px;height:176px;margin:0 auto 4px;overflow:hidden;border-radius:var(--b3-border-radius);background:var(--b3-theme-surface)}.sr-panel-cover img{width:100%;height:100%;object-fit:cover}
+.sr-editor{display:flex;flex-direction:column;gap:6px;padding-top:10px;border-top:1px solid var(--b3-border-color)}
+.sr-editor-head{font-size:12px;font-weight:600;color:var(--b3-theme-on-surface-variant)}
+.sr-panel-cover{margin:0 auto 4px}
 .mono{font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-all}
-.fade-enter-active,.fade-leave-active{transition:opacity .18s ease}.fade-enter-from,.fade-leave-to{opacity:0}
 </style>

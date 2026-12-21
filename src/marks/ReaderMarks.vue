@@ -131,8 +131,8 @@
             </div>
 
             <div class="sr-row sr-actions-end sr-section-line">
-              <button class="b3-button b3-button--outline" type="button" @click="m.resetFilter">{{ props.i18n?.resetFilter || '重置筛选' }}</button>
-              <button class="b3-button b3-button--outline" type="button" @click="showOrganize = false">{{ props.i18n?.done || '完成' }}</button>
+              <button class="b3-button b3-button--cancel" type="button" @click="m.resetFilter">{{ props.i18n?.resetFilter || '重置筛选' }}</button>
+              <button class="b3-button b3-button--text" type="button" @click="showOrganize = false">{{ props.i18n?.done || '完成' }}</button>
             </div>
           </div>
         </div>
@@ -185,30 +185,14 @@ watch(m.list, () => { markRenderLimit.value = MARK_RENDER_STEP })
 </script>
 
 <style scoped lang="scss">
-.sr-marks{display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--b3-theme-background)}
-.sr-active-filters{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-bottom:6px;border-bottom:1px solid var(--b3-border-color);flex-shrink:0}
+.sr-active-filters{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-bottom:6px;border-bottom:1px solid color-mix(in srgb,var(--b3-border-color) 55%,transparent);flex-shrink:0}
 .sr-list{flex:1;min-height:0;overflow:auto;padding:2px 2px 6px}
 .sr-list.is-empty{overflow:hidden}
-.sr-empty{display:flex;align-items:center;justify-content:center;height:100%;font-size:13px;color:var(--b3-theme-on-surface-variant);opacity:.65}
-.sr-manage-panel{position:absolute;top:44px;left:8px;right:8px;z-index:20;max-height:calc(100% - 56px);overflow:auto;padding:12px;background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:10px;box-shadow:0 8px 24px #0002;box-sizing:border-box}
-.sr-modal__head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--b3-border-color);font-size:13px;font-weight:600}
-.sr-modal__body{display:flex;flex-direction:column;gap:10px;padding-top:10px;box-sizing:border-box}
-.sr-form-item{display:flex;flex-direction:column;gap:5px;padding-bottom:10px;border-bottom:1px solid var(--b3-border-color);font-size:12px}
-.sr-form-item:last-of-type{border-bottom:none;padding-bottom:0}
-.sr-chips{display:flex;flex-wrap:wrap;gap:6px}
-.sr-chip{display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:3px 8px;border:1px solid var(--b3-border-color);border-radius:999px;background:var(--b3-theme-background);color:var(--b3-theme-on-surface);font-size:11px;font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer}
-.sr-chip:hover{background:var(--b3-list-hover)}
-.sr-chip.is-active{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest);color:var(--b3-theme-primary)}
-.sr-chip--reset{background:transparent;color:var(--b3-theme-on-surface-variant);border-style:dashed}
 .sr-chip-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;box-shadow:inset 0 0 0 1px #0002}
 .sr-chip-count{opacity:.65;font-weight:500}
 .sr-chip-x{width:10px;height:10px;opacity:.75}
-.sr-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.sr-actions-end{justify-content:flex-end}
-.sr-section-line{padding-top:10px;border-top:1px solid var(--b3-border-color)}
-.sr-card{display:flex;gap:5px;padding:7px 9px;margin-bottom:7px;border:1px solid color-mix(in srgb,var(--b3-theme-on-surface) 14%,var(--b3-border-color));border-radius:8px;background:var(--b3-theme-surface);color:var(--b3-theme-on-surface);box-shadow:0 1px 2px rgba(0,0,0,.05);position:relative;transition:border-color .15s,box-shadow .15s;content-visibility:auto;contain-intrinsic-size:90px}
-:global([data-theme-mode="dark"]) .sr-card{border-color:color-mix(in srgb,var(--b3-theme-on-surface) 18%,var(--b3-border-color));box-shadow:0 1px 3px rgba(0,0,0,.28)}
-.sr-card:hover{border-color:color-mix(in srgb,var(--b3-theme-primary) 72%,var(--b3-border-color));box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.sr-card{display:flex;gap:5px;padding:7px 9px;margin-bottom:6px;border:1px solid color-mix(in srgb,var(--b3-border-color) 60%,transparent);border-radius:6px;background:color-mix(in srgb,var(--b3-theme-on-surface) 3.5%,transparent);color:var(--b3-theme-on-surface);position:relative;transition:border-color .15s,background .15s;content-visibility:auto;contain-intrinsic-size:90px}
+.sr-card:hover{background:var(--b3-list-hover);border-color:color-mix(in srgb,var(--b3-theme-primary) 50%,transparent)}
 .sr-card-drag{cursor:grab}
 .sr-card.is-dragging{opacity:.45}
 .sr-card.is-drag-over{border-color:var(--b3-theme-primary);box-shadow:0 0 0 1px var(--b3-theme-primary) inset}
@@ -226,9 +210,7 @@ watch(m.list, () => { markRenderLimit.value = MARK_RENDER_STEP })
 .sr-head-actions button:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}
 .sr-head-actions button.is-danger:hover{color:var(--b3-theme-error,#d23f31)}
 .sr-head-actions svg{width:13px;height:13px}
-.sr-more{display:block;width:100%;margin:4px 0 8px;padding:6px;border:1px solid var(--b3-border-color);border-radius:8px;background:var(--b3-theme-background);color:var(--b3-theme-on-surface-variant);font-size:12px;cursor:pointer}
+.sr-more{display:block;width:100%;margin:4px 0 8px;padding:6px;border:1px solid color-mix(in srgb,var(--b3-border-color) 75%,transparent);border-radius:6px;background:transparent;color:var(--b3-theme-on-surface-variant);font-size:12px;cursor:pointer}
 .sr-more:hover{border-color:var(--b3-theme-primary);color:var(--b3-theme-primary)}
 .sr-image-preview{display:block;max-width:100%;max-height:180px;object-fit:contain;border-radius:6px;background:var(--b3-theme-background);cursor:pointer}
-.fade-enter-active,.fade-leave-active{transition:opacity .16s}
-.fade-enter-from,.fade-leave-to{opacity:0}
 </style>

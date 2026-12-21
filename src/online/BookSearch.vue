@@ -1,6 +1,5 @@
 <template>
   <DockShell
-    class="sr-search"
     body-class="sr-body-scroll"
     v-model:search-value="keyword"
     :search-placeholder="i18n.searchPlaceholder || TEXT.searchPlaceholder"
@@ -54,15 +53,16 @@
     <template #overlay>
     <Transition name="fade">
         <div v-if="showManagePanel" class="sr-manage-panel" @click.stop="handleManagePanelClick">
-          <div class="sr-manage-head">
-            <div>
-              <div class="sr-manage-title">{{ TEXT.manageTitle }}</div>
-              <small>{{ TEXT.manageDesc }}</small>
-            </div>
-            <button class="sr-btn-icon" @click="startAddCustom"><svg><use xlink:href="#lucide-book-plus"/></svg></button>
-          </div>
+          <header class="sr-modal__head">
+            <span>{{ TEXT.manageTitle }}</span>
+            <span class="sr-row">
+              <span class="block__icon block__icon--show ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="TEXT.addSource" @click="startAddCustom"><svg><use xlink:href="#lucide-book-plus"/></svg></span>
+              <span class="block__icon block__icon--show ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n.close || 'Close'" @click="showManagePanel = false"><svg><use xlink:href="#lucide-x"/></svg></span>
+            </span>
+          </header>
 
-          <div class="sr-manage-group">
+          <div class="sr-modal__body">
+          <div class="sr-manage-list">
             <div v-for="src in visibleSources" :key="src.id" class="sr-manage-item">
               <div class="sr-manage-info">
                 <div>{{ src.name }}</div>
@@ -77,8 +77,8 @@
             </div>
           </div>
 
-          <div v-if="editingSource" class="sr-manage-group sr-edit-group">
-            <div class="sr-manage-subtitle">{{ form.id ? TEXT.editSource : TEXT.addSource }}</div>
+          <div v-if="editingSource" class="sr-section-line sr-modal__body">
+            <div class="ft__secondary">{{ form.id ? TEXT.editSource : TEXT.addSource }}</div>
             <div v-for="field in baseFields" :key="field.key" class="sr-field">
               <label>{{ field.label }}</label>
               <input v-model.trim="form[field.key]" class="b3-text-field" :placeholder="field.placeholder">
@@ -100,27 +100,26 @@
                 <label>{{ field.label }}</label>
                 <input v-model.trim="form[field.key]" class="b3-text-field" :placeholder="field.placeholder">
               </div>
-              <div class="sr-grid-two">
-                <div v-for="[key, , label, placeholder] in selectorFields" :key="key" class="sr-field">
-                  <label>{{ label }}</label>
-                  <input v-model.trim="form[key]" class="b3-text-field" :placeholder="placeholder">
-                </div>
+              <div v-for="[key, , label, placeholder] in selectorFields" :key="key" class="sr-field">
+                <label>{{ label }}</label>
+                <input v-model.trim="form[key]" class="b3-text-field" :placeholder="placeholder">
               </div>
             </template>
 
-            <div class="sr-actions">
-              <button class="sr-text-btn" @click="cancelEditSource">{{ TEXT.cancel }}</button>
-              <button class="sr-btn-primary" @click="saveSource">{{ TEXT.save }}</button>
+            <div class="sr-row sr-actions-end sr-section-line">
+              <button class="b3-button b3-button--cancel" type="button" @click="cancelEditSource">{{ TEXT.cancel }}</button>
+              <button class="b3-button b3-button--text" type="button" @click="saveSource">{{ TEXT.save }}</button>
             </div>
+          </div>
           </div>
         </div>
     </Transition>
 
     <Transition name="fade">
-        <div v-if="detailBook" class="sr-manage-panel sr-detail-panel" @click.stop>
+        <div v-if="detailBook" class="sr-manage-panel" @click.stop>
           <header class="sr-modal__head">
             <span>{{ TEXT.detail }}</span>
-            <span class="block__icon block__icon--show sr-icon-btn" :aria-label="i18n.close || 'Close'" @click="detailBook = null">
+            <span class="block__icon block__icon--show ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n.close || 'Close'" @click="detailBook = null">
               <svg><use xlink:href="#lucide-x" /></svg>
             </span>
           </header>
@@ -130,32 +129,32 @@
               <div class="sr-detail-main">
                 <h2>{{ detailBook.name }}</h2>
                 <p class="sr-meta">{{ detailBook.author }}</p>
-                <div v-if="detailTags.length || detailBook.extension || detailBook.fileSize || detailBook.language || detailBook.year || detailBook.publisher || detailBook.pages || detailBook.identifier" class="sr-tags">
-                  <span v-for="tag in detailTags" :key="tag">{{ tag }}</span>
-                  <span v-if="detailBook.extension">{{ detailBook.extension }}</span>
-                  <span v-if="detailBook.fileSize">{{ detailBook.fileSize }}</span>
-                  <span v-if="detailBook.language">{{ detailBook.language }}</span>
-                  <span v-if="detailBook.year">{{ detailBook.year }}</span>
-                  <span v-if="detailBook.publisher">{{ detailBook.publisher }}</span>
-                  <span v-if="detailBook.pages">{{ detailBook.pages }}</span>
-                  <span v-if="detailBook.identifier">{{ detailBook.identifier }}</span>
+                <div v-if="detailTags.length || detailBook.extension || detailBook.fileSize || detailBook.language || detailBook.year || detailBook.publisher || detailBook.pages || detailBook.identifier" class="sr-chips">
+                  <span v-for="tag in detailTags" :key="tag" class="sr-chip">{{ tag }}</span>
+                  <span v-if="detailBook.extension" class="sr-chip">{{ detailBook.extension }}</span>
+                  <span v-if="detailBook.fileSize" class="sr-chip">{{ detailBook.fileSize }}</span>
+                  <span v-if="detailBook.language" class="sr-chip">{{ detailBook.language }}</span>
+                  <span v-if="detailBook.year" class="sr-chip">{{ detailBook.year }}</span>
+                  <span v-if="detailBook.publisher" class="sr-chip">{{ detailBook.publisher }}</span>
+                  <span v-if="detailBook.pages" class="sr-chip">{{ detailBook.pages }}</span>
+                  <span v-if="detailBook.identifier" class="sr-chip">{{ detailBook.identifier }}</span>
                 </div>
-                <div v-if="detailStats.length" class="sr-tags"><span v-for="tag in detailStats" :key="tag">{{ tag }}</span></div>
+                <div v-if="detailStats.length" class="sr-chips" style="margin-top:4px"><span v-for="tag in detailStats" :key="tag" class="sr-chip">{{ tag }}</span></div>
               </div>
             </div>
             <label v-if="detailBook.intro" class="sr-form-item">
               <span class="ft__secondary">{{ i18n.intro || 'Introduction' }}</span>
               <span class="sr-intro-full">{{ detailBook.intro }}</span>
             </label>
-            <div class="sr-actions-full">
-              <button v-if="detailBook.readUrl" class="sr-btn-primary" @click="openReadOnline(detailBook)"><svg><use xlink:href="#lucide-eye"/></svg>{{ TEXT.readOnline }}</button>
-              <button v-if="detailBook.readUrl" class="sr-btn-primary" :class="{ active: isLinkInShelf(detailBook) || importingState(detailBook, 'link') }" @click="addLinkBook(detailBook)">
-                <svg><use :xlink:href="isLinkInShelf(detailBook) ? '#iconCheck' : '#iconLink'"/></svg>{{ importingState(detailBook, 'link') || (isLinkInShelf(detailBook) ? TEXT.inShelf : (i18n.addToShelf || 'Add to Shelf')) }}
+            <div class="sr-actions-full sr-section-line">
+              <button v-if="detailBook.readUrl" class="b3-button b3-button--text" type="button" @click="openReadOnline(detailBook)">{{ TEXT.readOnline }}</button>
+              <button v-if="detailBook.readUrl" class="b3-button b3-button--outline" type="button" :disabled="isLinkInShelf(detailBook) || !!importingState(detailBook, 'link')" @click="addLinkBook(detailBook)">
+                {{ importingState(detailBook, 'link') || (isLinkInShelf(detailBook) ? TEXT.inShelf : (i18n.addToShelf || 'Add to Shelf')) }}
               </button>
-              <button v-if="hasDownloadUrl(detailBook)" class="sr-btn-primary" :class="{ active: isDownloadInShelf(detailBook) || importingState(detailBook, 'download') }" @click="addDownloadBook(detailBook)">
-                <svg><use :xlink:href="isDownloadInShelf(detailBook) ? '#iconCheck' : '#iconDownload'"/></svg>{{ importingState(detailBook, 'download') || (isDownloadInShelf(detailBook) ? TEXT.inShelf : (i18n.downloadAddToShelf || 'Download to Shelf')) }}
+              <button v-if="hasDownloadUrl(detailBook)" class="b3-button b3-button--outline" type="button" :disabled="isDownloadInShelf(detailBook) || !!importingState(detailBook, 'download')" @click="addDownloadBook(detailBook)">
+                {{ importingState(detailBook, 'download') || (isDownloadInShelf(detailBook) ? TEXT.inShelf : (i18n.downloadAddToShelf || 'Download to Shelf')) }}
               </button>
-              <button v-if="!detailBook.readUrl" class="sr-btn-primary" @click="openLink(detailBook.bookUrl)"><svg><use xlink:href="#iconLink"/></svg>{{ i18n.openLink || TEXT.openLink }}</button>
+              <button v-if="!detailBook.readUrl" class="b3-button b3-button--text" type="button" @click="openLink(detailBook.bookUrl)">{{ i18n.openLink || TEXT.openLink }}</button>
             </div>
           </div>
         </div>
@@ -374,67 +373,17 @@ onUnmounted(() => {
 </script>
 
 <style scoped lang="scss">
-.sr-search{position:relative;display:flex;flex-direction:column;height:100%;overflow:hidden;background:var(--b3-theme-background)}
-.sr-btn-icon{display:inline-flex;align-items:center;justify-content:center;width:28px;min-width:28px;max-width:28px;height:28px;min-height:28px;max-height:28px;flex:0 0 28px;padding:0!important;line-height:1;background:transparent;color:var(--b3-theme-on-surface);opacity:.5;border-radius:4px;border:none;box-sizing:border-box;cursor:pointer;overflow:hidden;
-  svg{width:14px;height:14px;flex:0 0 14px}
-  &:hover{opacity:1;background:var(--b3-theme-surface)}
-  &:active{opacity:1;color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest)}
-}
-.sr-btn-primary{height:32px;padding:0 14px;background:var(--b3-theme-primary);color:var(--b3-theme-on-primary);border-radius:4px;font-size:12px;font-weight:500;border:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;box-sizing:border-box;white-space:nowrap;cursor:pointer;
-  svg{width:14px;height:14px;flex:0 0 14px}
-  &:hover{transform:translateY(-1px);box-shadow:0 2px 6px #0003}
-  &.active{opacity:.5;pointer-events:none}
-}
-.sr-manage-panel{position:absolute;top:44px;left:8px;right:8px;max-height:calc(100% - 56px);overflow:auto;padding:12px;box-sizing:border-box;background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:10px;box-shadow:0 8px 24px #0002;z-index:20}
-.sr-modal__head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--b3-border-color);font-size:13px;font-weight:600}
-.sr-modal__body{display:flex;flex-direction:column;gap:12px;padding-top:12px;box-sizing:border-box}
-.sr-icon-btn{display:flex;align-items:center;justify-content:center;width:28px;height:28px;flex:0 0 auto;cursor:pointer;svg{width:14px;height:14px}}
-.sr-manage-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
-.sr-manage-head>div{flex:1 1 auto;min-width:0}
-.sr-manage-title,.sr-manage-subtitle{font-size:13px;font-weight:600}
-.sr-manage-head small{display:block;font-size:11px;opacity:.65;line-height:1.45}
-.sr-manage-group{margin-top:12px;padding-top:12px;border-top:1px solid var(--b3-border-color)}
-.sr-manage-item{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+.sr-manage-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0}
 .sr-manage-info{min-width:0;div{font-size:12px;font-weight:500}small{display:block;font-size:11px;opacity:.6;margin-top:2px}}
-.sr-manage-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.sr-edit-group{background:var(--b3-theme-background);border:1px solid var(--b3-border-color);border-radius:10px;padding:12px}
-.sr-field{display:flex;flex-direction:column;gap:4px;margin-top:10px;min-width:0;label{font-size:12px;font-weight:500}input,textarea,select{width:100%;min-width:0;box-sizing:border-box}}
-.sr-grid-two{display:grid;grid-template-columns:1fr;gap:10px}
-.sr-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
-.sr-text-btn{padding:4px 8px;border:none;background:transparent;border-radius:6px;font-size:12px;color:var(--b3-theme-on-surface);cursor:pointer;&:hover{background:var(--b3-list-hover)}&.danger{color:var(--b3-theme-error)}}
-.bs-view{min-height:0;height:100%;padding:0;box-sizing:border-box}
-.bs-list{display:flex;flex-direction:column;gap:6px;overflow:auto;scrollbar-gutter:stable;padding:8px 0 8px 8px;box-sizing:border-box;margin:0;background:transparent}
-.bs-list :deep(.b3-list-item){margin:0}
-.bs-row{position:relative;display:flex;align-items:stretch;gap:10px;min-height:98px;padding:0 12px 0 0;border:1px solid color-mix(in srgb,var(--b3-border-color) 92%, transparent);border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,var(--b3-theme-background) 96%, white),var(--b3-theme-background));box-sizing:border-box;overflow:hidden;content-visibility:auto;contain-intrinsic-size:100px}
-.bs-row__cover{position:relative;overflow:hidden;background:var(--b3-theme-surface-lighter);box-shadow:inset 0 0 0 1px var(--b3-border-color);align-self:stretch;flex:0 0 auto;width:64px;margin:2px;border-right:1px solid color-mix(in srgb,var(--b3-border-color) 88%, transparent);border-radius:8px}
-.bs-row__cover img{display:block;width:100%;height:100%;object-fit:cover;background:inherit;animation:bs-cover-fade .18s ease}
-.bs-row__main{display:flex;flex:1;flex-direction:column;justify-content:flex-start;gap:5px;min-width:0;padding:10px 0 9px}
-.bs-row__head{display:flex;align-items:flex-start;gap:8px;min-width:0}
-.bs-row__title,.bs-row__author{color:var(--b3-theme-on-surface);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bs-row__title{flex:1;min-width:0;font-size:13px;line-height:1.3;font-weight:600;letter-spacing:0}
-.bs-row__progress{flex:0 0 auto;padding-top:1px;font-size:11px;line-height:1.2;color:var(--b3-theme-on-surface-variant);font-variant-numeric:tabular-nums}
-.bs-row__author{font-size:11px;line-height:1.25;color:var(--b3-theme-on-surface-variant);min-height:14px}
-.bs-tags{display:flex;flex-wrap:nowrap;gap:4px;min-height:16px;overflow:hidden}
-.bs-tag{display:inline-flex;align-items:center;max-width:78px;padding:0 6px;height:16px;border-radius:5px;border:1px solid var(--bs-tag-border);background:var(--bs-tag-bg);color:var(--bs-tag-color);font-size:9px;font-weight:500;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box;position:relative;flex:0 0 auto}
-.bs-tags.is-stacked{gap:0}
-.bs-tags.is-stacked .bs-tag{margin-right:-10px;transition:margin-right .15s ease,max-width .15s ease;z-index:1}
-.bs-tags.is-stacked .bs-tag:hover{max-width:160px;margin-right:4px;overflow:visible;text-overflow:clip;z-index:2}
-.bs-tag--type,.bs-tag--state{background:var(--b3-list-hover);border-color:color-mix(in srgb,var(--b3-border-color) 90%, transparent)}
-.bs-tag--type{color:var(--b3-theme-on-surface-variant)}
-.bs-tag--reading{color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest);border-color:color-mix(in srgb,var(--b3-theme-primary) 24%,transparent)}
-.bs-row__meta{display:flex;flex-wrap:nowrap;gap:4px;margin-top:auto;font-size:10px;line-height:1.2;color:var(--b3-theme-on-surface-variant);white-space:nowrap;overflow:hidden}
-.sr-status{display:flex;align-items:center;justify-content:center;gap:8px;padding:16px;background:var(--b3-theme-surface);border-radius:6px;margin:0 0 8px;font-size:12px;opacity:.7}
-.sr-placeholder{padding:40px;text-align:center;opacity:.5;font-size:12px}
-.fade-enter-active,.fade-leave-active{transition:opacity .15s}
-.fade-enter-from,.fade-leave-to{opacity:0}
-.sr-detail-panel{background:var(--b3-theme-surface)}
+.sr-manage-actions{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.sr-field{display:flex;flex-direction:column;gap:4px;min-width:0;label{font-size:12px;color:var(--b3-theme-on-surface-variant)}input,textarea,select{width:100%;min-width:0;box-sizing:border-box}}
+.sr-text-btn{padding:3px 6px;border:none;background:transparent;border-radius:var(--b3-border-radius,4px);font-size:12px;color:var(--b3-theme-on-surface);cursor:pointer;&:hover{background:var(--b3-list-hover)}&.danger{color:var(--b3-theme-error)}}
+.bs-row__cover{box-shadow:inset 0 0 0 1px var(--b3-border-color)}
+.sr-status,.sr-placeholder{padding:24px;text-align:center;font-size:12px;color:var(--b3-theme-on-surface-variant);opacity:.65}
 .sr-detail-summary{display:flex;align-items:flex-start;gap:12px;min-width:0}
-.sr-panel-cover{width:124px;height:176px;flex:0 0 124px;overflow:hidden;border-radius:var(--b3-border-radius);background:var(--b3-theme-background);object-fit:cover}
-.sr-detail-main{flex:1;min-width:0;h2{font-size:16px;font-weight:600;line-height:1.25;margin:0 0 6px;overflow-wrap:anywhere}.sr-meta{font-size:12px;opacity:.6;margin:0 0 10px;overflow-wrap:anywhere}}
-.sr-tags{display:flex;gap:6px;margin-bottom:4px;flex-wrap:wrap;span{padding:2px 8px;background:var(--b3-theme-background);border-radius:8px;font-size:10px}}
-.sr-form-item{display:flex;flex-direction:column;gap:4px;padding:0 0 12px;border-bottom:1px solid var(--b3-border-color);font-size:12px}
-.sr-intro-full{line-height:1.5;opacity:.7;font-size:12px;overflow-wrap:anywhere}
-.sr-actions-full{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--b3-border-color);min-width:0;button{width:100%;min-width:0}}
-@keyframes bs-cover-fade{from{opacity:0}to{opacity:1}}
+.sr-panel-cover{flex:0 0 112px;object-fit:cover}
+.sr-detail-main{flex:1;min-width:0;h2{font-size:15px;font-weight:600;line-height:1.3;margin:0 0 4px;overflow-wrap:anywhere}.sr-meta{font-size:12px;color:var(--b3-theme-on-surface-variant);margin:0 0 8px;overflow-wrap:anywhere}}
+.sr-intro-full{line-height:1.5;color:var(--b3-theme-on-surface-variant);font-size:12px;overflow-wrap:anywhere}
+.sr-actions-full{display:flex;flex-direction:column;gap:6px;min-width:0;button{width:100%;min-width:0}}
 @media (max-width:420px){.sr-detail-summary{flex-direction:column}.sr-panel-cover{margin:0 auto}}
 </style>
