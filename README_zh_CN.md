@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.14-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.15-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.15 (2026-12-22)
+
+### 优化
+
+- **会员体验与安全性升级**：全新的本地会员凭证校验，支持离线正常使用；扫码绑定后在小程序开通会员将自动生效，换设备或续费后自动同步，打开设置页即时显示不卡顿，网络同步更稳定；升级提示直接显示所需会员等级并可一键跳转会员卡片。
+- **侧边栏设置页精简与统一**：重构会员卡片为极简原生风格，统一所有设置项的标题层级、紧凑间距、开关、滑块与输入框样式，更好适配思源原生及第三方主题。
+
+### 修复
+
+- **补齐会员权限校验**：统一补齐整页书架（详细统计、批量操作、书籍编辑、新建分组）、PDF 翻译与快捷发送、语音朗读的权限校验，修复无权限修改自定义主题后未自动恢复的问题。
 
 ## v3.2.14 (2026-12-22)
 

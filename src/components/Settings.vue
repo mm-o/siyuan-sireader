@@ -57,8 +57,8 @@ const removingFont = ref<string|null>(null)
 const removingBackground = ref<string|null>(null)
 const quickDoc = useDocSearch(), insertDoc = useDocSearch()
 const {notebooks,load:loadNotebooks} = useNotebooks()
-const {license,userAvatar,qr,loading:loadingLicense,processing,load:loadLicense,bind:bindLicense,cancelBind:cancelLicenseBind,recover:recoverLicense,can,showUpgrade} = useLicense(props.i18n)
-const licenseMedia = computed(() => getLicenseMedia(license.value, userAvatar.value, props.i18n))
+const {license,status:licenseStatus,userAvatar,qr,processing,waitingPayment,bind:bindLicense,cancelBind:cancelLicenseBind,recover:recoverLicense,can,showUpgrade} = useLicense(props.i18n)
+const licenseMedia = computed(() => getLicenseMedia(license.value, userAvatar.value || '', props.i18n, licenseStatus.value, waitingPayment.value))
 const ttsFields = computed(() => [...ttsItems, ...ttsOptions.map(item => ({ ...item, desc: ttsI18nKey(item.key,'Desc') }))])
 const linkFormatPresetOptions = Object.keys(LINK_FORMAT_PRESETS) as (keyof typeof LINK_FORMAT_PRESETS)[]
 const linkFormatPresetValue = computed(() => Object.values(LINK_FORMAT_PRESETS).includes(settings.value.linkFormat as any) ? settings.value.linkFormat : '')
@@ -422,20 +422,28 @@ const toggleAllOverride = (group: string, value: boolean) => {
 }
 const setFont = (f?:FontFileInfo) => (settings.value.textSettings.fontFamily=f?'custom':'inherit',settings.value.textSettings.customFont=f?{fontFamily:f.displayName,fontFile:f.name}:{fontFamily:'',fontFile:''},f?debouncedSave():save())
 const pickFont = (f:FontFileInfo) => { loadFont(f); setFont(f) }
-const saveTheme = () => { if (!can.value('reader-theme')) return settings.value.theme='default', showUpgrade('主题配色'); save() }
+const saveTheme = () => { if (!can.value('reader-theme')) return settings.value.theme='default', showUpgrade('reader-theme'); save() }
 const openPage = (url:string) => window.open(url,'_blank')
 // 帮助与会员说明的文档地址（docs/site 下的工具页与会员页，静态站要求尾斜杠）
 const DOCS = 'https://docs.745201.xyz/docs/sireader'
 const dictHelpUrl = `${DOCS}/tools/`
 const openMembershipInfo = () => openPage(`${DOCS}/features-and-access/`)
 
+const CUSTOM_TTS_FIELDS = [
+  { key: 'baseUrl', label: '接口地址', placeholder: 'http://127.0.0.1:8880/v1' },
+  { key: 'apiKey', label: 'API 密钥（可选）', placeholder: '本地服务留空', type: 'password' },
+  { key: 'model', label: '模型名称', placeholder: 'kokoro / tts-1' },
+  { key: 'voice', label: '音色（逗号分隔）', placeholder: 'zf_xiaoxiao,zm_yunxi' },
+] as const
+
 // 打开授权面板
 ;(window as any)._openLicenseContent = () => {
   openGroups.value.license = true
   setTimeout(() => {
-    licenseRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    licenseRef.value?.classList.add('license-highlight')
-    setTimeout(() => licenseRef.value?.classList.remove('license-highlight'), 2000)
+    const el = (licenseRef.value as any)?.$el || licenseRef.value
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el?.classList.add('license-highlight')
+    setTimeout(() => el?.classList.remove('license-highlight'), 2000)
   }, 50)
 }
 
@@ -445,307 +453,247 @@ onMounted(() => {
   bookshelfManager.init()
   loadingDict.value = true
   offlineDictManager.init(plugin).then(refreshDicts).finally(() => loadingDict.value=false)
-  loadLicense()
 })
 onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnnotationTagPresets))
 </script>
 
 <template>
   <div class="fn__flex-1 bs-tree" @pointerdown.stop @click.stop @input.stop @change.stop @contextmenu.prevent.stop>
-        <ul ref="licenseRef" class="b3-list b3-list--background" data-name="license">
-          <SectionTitle :title="i18n.membership || '会员订阅'" :icon="settingSectionIcon('root', 'license')" :open="isOpen('license')" @toggle="toggleAccordion('license')">
-            <span class="fn__space"></span>
-            <span class="b3-list-item__action ariaLabel" data-position="west" data-tooltip-encoding="none" :aria-label="i18n.usageTitle || '使用说明'" @click.stop="openMembershipInfo"><svg><use xlink:href="#iconHelp"></use></svg></span>
-          </SectionTitle>
-          <template v-if="isOpen('license')">
-            <SettingRows v-if="loadingLicense" :rows="[]" :loading="true" :i18n="i18n" />
-            <li v-else class="b3-list-item sr-license-card">
-              <span class="b3-list-item__toggle fn__hidden"></span>
-              <div class="fn__flex-1 fn__flex sr-license-info" style="gap:12px;align-items:flex-start">
-                <div class="fn__flex-center">
-                  <div style="position:relative;width:48px;height:48px;display:inline-block;overflow:visible">
-                    <img v-if="licenseMedia.avatar" :src="licenseMedia.avatar" loading="lazy" style="width:48px;height:48px;border-radius:50%;object-fit:cover;display:block">
-                    <svg v-else style="width:48px;height:48px"><use :xlink:href="licenseMedia.icon"></use></svg>
-                    <svg style="position:absolute;right:-2px;bottom:-2px;width:18px;height:18px"><use :xlink:href="licenseMedia.icon"></use></svg>
-                  </div>
-                </div>
-                <div class="fn__flex-1 fn__flex-column">
-                  <div class="fn__flex-1">
-                    <strong>{{ licenseMedia.title }}</strong>
-                    <div v-for="line in licenseMedia.lines" :key="line" class="ft__smaller ft__on-surface">{{ line }}</div>
-                  </div>
-                </div>
-              </div>
-              <span class="fn__space fn__hidden"></span>
-              <div class="fn__flex sr-license-actions">
-                <button class="b3-button b3-button--outline" :disabled="processing" @click.stop="bindLicense"><svg><use xlink:href="#lucide-qr-code"></use></svg>{{ license ? (i18n.scanQr || 'Scan to Recover') : (i18n.scanQr || 'Scan QR Code') }}</button>
-                <button class="b3-button b3-button--text" :disabled="processing" @click.stop="recoverLicense"><svg><use xlink:href="#lucide-refresh-cw"></use></svg>{{ i18n.recoverLicense || 'Recover License' }}</button>
-              </div>
-            </li>
-            <li v-if="qr" class="b3-list-item sr-license-qr">
-              <div class="sr-license-qr-frame">
-                <div v-if="!qr.data" class="sr-license-qr-loading">{{ i18n.loadingQr || 'Loading QR code...' }}</div>
-                <img v-else :src="qr.data" :alt="i18n.membershipQr || 'Membership QR code'">
-              </div>
-              <span class="ft__secondary">{{ license ? (i18n.recoverLicense || 'Scan to automatically recover membership') : (i18n.scanQr || 'Scan to bind and sync membership') }}</span>
-              <button class="b3-button b3-button--text" @click.stop="cancelLicenseBind">{{ i18n.cancel || 'Cancel' }}</button>
-            </li>
-          </template>
-        </ul>
+    <SettingSection ref="licenseRef" name="license" :title="i18n.membership || '会员订阅'" :icon="settingSectionIcon('root', 'license')" :open="isOpen('license')" @toggle="toggleAccordion('license')">
+      <template #action>
+        <span class="b3-list-item__action ariaLabel" data-position="west" data-tooltip-encoding="none" :aria-label="i18n.usageTitle || '使用说明'" @click.stop="openMembershipInfo"><svg><use xlink:href="#iconHelp"></use></svg></span>
+      </template>
+      <li class="sr-vip">
+        <div class="sr-vip-row">
+          <img v-if="licenseMedia.avatar" class="sr-vip-avatar" :src="licenseMedia.avatar" loading="lazy" alt="">
+          <svg v-else class="sr-vip-avatar"><use :xlink:href="licenseMedia.icon"></use></svg>
+          <div class="sr-vip-info">
+            <strong>{{ licenseMedia.title }}</strong>
+            <span>{{ licenseMedia.sub }}</span>
+          </div>
+        </div>
+        <div class="sr-vip-actions">
+          <button v-if="licenseStatus !== 'unauthenticated'" type="button" class="b3-button b3-button--outline" :disabled="processing" @click.stop="bindLicense">
+            <svg><use xlink:href="#lucide-qr-code"></use></svg>{{ license ? (i18n.rebindQr || '重新扫码') : (i18n.scanQr || '扫码绑定') }}
+          </button>
+          <button type="button" class="b3-button b3-button--text" :disabled="processing" @click.stop="recoverLicense">
+            <svg><use xlink:href="#lucide-refresh-cw"></use></svg>{{ i18n.syncLicense || '同步权益' }}
+          </button>
+          <button v-if="waitingPayment" type="button" class="b3-button b3-button--text" @click.stop="cancelLicenseBind">{{ i18n.cancel || '取消' }}</button>
+        </div>
+        <div v-if="qr" class="sr-license-qr">
+          <div class="sr-license-qr-frame">
+            <div v-if="!qr.data" class="sr-license-qr-loading">{{ i18n.loadingQr || '加载中…' }}</div>
+            <img v-else :src="qr.data" :alt="i18n.membershipQr || 'Membership QR code'">
+          </div>
+          <button type="button" class="b3-button b3-button--text" @click.stop="cancelLicenseBind">{{ i18n.cancel || '取消' }}</button>
+        </div>
+      </li>
+    </SettingSection>
 
-        <SettingSection :title="i18n.interfaceLayout || '界面布局'" :icon="settingSectionIcon('root', 'interface')" :open="isOpen('interface')" @toggle="toggleAccordion('interface')">
-            <SettingItem
-              v-for="item in interfaceItems"
-              :key="item.key"
-              :item="item"
-              :model-value="settings[item.key]"
-              :label="i18n[item.key] || item.key"
-              :hint="i18n[item.key + 'Desc'] || ''"
-              :i18n="i18n"
-              @change="value => (settings[item.key] = value, save())"
-              @input="value => (settings[item.key] = value, debouncedSave())"
-            />
-            <SectionTitle :title="i18n.navConfig || '导航配置'" :icon="settingSectionIcon('sub', 'navItems')" :open="isSubOpen('navItems')" @toggle="toggleSub('navItems')" />
-            <template v-if="isSubOpen('navItems')">
-              <SettingRows :rows="navRows" :i18n="i18n" />
-            </template>
-            <SectionTitle :title="i18n.bookshelfConfig || '书架配置'" icon="#lucide-library-big" :open="isSubOpen('bookshelfConfig')" @toggle="toggleSub('bookshelfConfig')" />
-            <template v-if="isSubOpen('bookshelfConfig')">
-              <SettingRows :rows="bookshelfRows" :i18n="i18n" />
-            </template>
-            <SectionTitle :title="i18n.docAssetExclude || '文档链接入库排除'" :icon="settingSectionIcon('sub', 'docAssetExclude')" :open="isSubOpen('docAssetExclude')" @toggle="toggleSub('docAssetExclude')" />
-            <template v-if="isSubOpen('docAssetExclude')">
-              <li v-for="field in docAssetExcludeFields" :key="field.key" class="b3-list-item b3-list-item--hide-action">
-                <span class="b3-list-item__toggle fn__hidden"></span>
-                <div class="fn__flex-1">
-                  <span class="b3-list-item__text ariaLabel" :aria-label="field.hint">{{ field.label }}</span>
-                  <textarea :value="field.value" class="b3-text-field sr-textarea-control" rows="2" :placeholder="field.placeholder" @input="field.set(($event.target as HTMLTextAreaElement).value)"></textarea>
-                </div>
-              </li>
-              <li v-for="[p, label] in DOC_PATHS" :key="p" class="b3-list-item b3-list-item--hide-action">
-                <span class="b3-list-item__toggle fn__hidden"></span>
-                <span class="b3-list-item__text ariaLabel" :aria-label="p">{{ i18n[label] || p }}</span>
-                <span class="fn__space"></span>
-                <label class="fn__flex-center"><input type="checkbox" class="b3-switch" :checked="docPathChecked(p)" @change="toggleDocPath(p, ($event.target as HTMLInputElement).checked)"></label>
-              </li>
-              <li class="b3-list-item b3-list-item--hide-action">
-                <span class="b3-list-item__toggle fn__hidden"></span>
-                <div class="fn__flex-1">
-                  <input :value="docAssetExcludeTest" class="b3-text-field" :placeholder="i18n.docAssetExcludeTest || '测试链接或文件名'" @input="docAssetExcludeTest = ($event.target as HTMLInputElement).value">
-                  <div v-if="docAssetExcludeTest.trim()" class="ft__smaller" :class="docAssetExcludeTestMatched ? 'ft__error' : 'ft__on-surface'">{{ docAssetExcludeTestMatched ? (i18n.docAssetExcludeMatched || '匹配：不会加入书架') : (i18n.docAssetExcludeNotMatched || '不匹配：会加入书架') }}</div>
-                </div>
-              </li>
-            </template>
-        </SettingSection>
+    <SettingSection :title="i18n.interfaceLayout || '界面布局'" :icon="settingSectionIcon('root', 'interface')" :open="isOpen('interface')" @toggle="toggleAccordion('interface')">
+      <SettingItem
+        v-for="item in interfaceItems"
+        :key="item.key"
+        :item="item"
+        :model-value="settings[item.key]"
+        :label="i18n[item.key] || item.key"
+        :hint="i18n[item.key + 'Desc'] || ''"
+        :i18n="i18n"
+        @change="value => (settings[item.key] = value, save())"
+        @input="value => (settings[item.key] = value, debouncedSave())"
+      />
+      <SectionTitle :title="i18n.navConfig || '导航配置'" :icon="settingSectionIcon('sub', 'navItems')" :open="isSubOpen('navItems')" @toggle="toggleSub('navItems')" />
+      <SettingRows v-if="isSubOpen('navItems')" :rows="navRows" :i18n="i18n" />
+      <SectionTitle :title="i18n.bookshelfConfig || '书架配置'" icon="#lucide-library-big" :open="isSubOpen('bookshelfConfig')" @toggle="toggleSub('bookshelfConfig')" />
+      <SettingRows v-if="isSubOpen('bookshelfConfig')" :rows="bookshelfRows" :i18n="i18n" />
+      <SectionTitle :title="i18n.docAssetExclude || '文档链接入库排除'" :icon="settingSectionIcon('sub', 'docAssetExclude')" :open="isSubOpen('docAssetExclude')" @toggle="toggleSub('docAssetExclude')" />
+      <template v-if="isSubOpen('docAssetExclude')">
+        <SettingItem v-for="field in docAssetExcludeFields" :key="field.key" :item="{ type: 'textarea', rows: 2, placeholder: field.placeholder }" :model-value="field.value" :label="field.label" :hint="field.hint" @input="field.set" />
+        <SettingItem v-for="[p, label] in DOC_PATHS" :key="p" :item="{ type: 'checkbox' }" :model-value="docPathChecked(p)" :label="i18n[label] || p" :hint="p" @change="v => toggleDocPath(p, v)" />
+        <SettingItem :item="{ type: 'text', stacked: true, placeholder: i18n.docAssetExcludeTest || '测试链接或文件名' }" :model-value="docAssetExcludeTest" @input="v => (docAssetExcludeTest = v)">
+          <span v-if="docAssetExcludeTest.trim()" class="ft__smaller" :class="docAssetExcludeTestMatched ? 'ft__error' : 'ft__on-surface'">{{ docAssetExcludeTestMatched ? (i18n.docAssetExcludeMatched || '匹配：不会加入书架') : (i18n.docAssetExcludeNotMatched || '不匹配：会加入书架') }}</span>
+        </SettingItem>
+      </template>
+    </SettingSection>
 
-        <SettingSection :title="i18n.readingTheme || '阅读主题'" :icon="settingSectionIcon('root', 'theme')" :open="isOpen('theme')" @toggle="toggleAccordion('theme')">
-            <SettingItem :item="presetThemeItem" :model-value="settings.theme" :label="i18n.presetTheme || '预设主题'" :hint="i18n.presetThemeDesc || ''" :i18n="i18n" @change="value => (settings.theme = value, saveTheme())" />
-            <template v-if="settings.theme === 'custom'">
-              <SettingItem
-                v-for="item in themeItems"
-                :key="item.key"
-                :item="item"
-                :model-value="settings.customTheme[item.key]"
-                :label="i18n[item.label] || item.label"
-                :hint="i18n[item.label + 'Desc'] || i18n[item.key + 'Desc'] || ''"
-                :i18n="i18n"
-                @change="value => (settings.customTheme[item.key] = value, can('reader-theme') ? save() : showUpgrade('reader-theme'))"
-              />
-            </template>
-            <SectionTitle :title="i18n.bgImage || '背景图片'" icon="#lucide-image" :open="isSubOpen('backgroundImage')" @toggle="toggleSub('backgroundImage')" />
-            <template v-if="isSubOpen('backgroundImage')">
-              <input id="sr-bg-input" ref="bgInput" type="file" accept="image/*" class="fn__none" @change="uploadBgImage">
-              <SettingRows :rows="bgNoneRows" :i18n="i18n" />
-              <SettingRows :rows="bgImageRows" :i18n="i18n" />
-            </template>
-        </SettingSection>
+    <SettingSection :title="i18n.readingTheme || '阅读主题'" :icon="settingSectionIcon('root', 'theme')" :open="isOpen('theme')" @toggle="toggleAccordion('theme')">
+      <SettingItem :item="presetThemeItem" :model-value="settings.theme" :label="i18n.presetTheme || '预设主题'" :hint="i18n.presetThemeDesc || ''" :i18n="i18n" @change="value => (settings.theme = value, saveTheme())" />
+      <template v-if="settings.theme === 'custom'">
+        <SettingItem
+          v-for="item in themeItems"
+          :key="item.key"
+          :item="item"
+          :model-value="settings.customTheme[item.key]"
+          :label="i18n[item.label] || item.label"
+          :hint="i18n[item.label + 'Desc'] || i18n[item.key + 'Desc'] || ''"
+          :i18n="i18n"
+          @change="value => (can('reader-theme') ? (settings.customTheme[item.key] = value, save()) : showUpgrade('reader-theme'))"
+        />
+      </template>
+      <SectionTitle :title="i18n.bgImage || '背景图片'" icon="#lucide-image" :open="isSubOpen('backgroundImage')" @toggle="toggleSub('backgroundImage')" />
+      <template v-if="isSubOpen('backgroundImage')">
+        <input id="sr-bg-input" ref="bgInput" type="file" accept="image/*" class="fn__none" @change="uploadBgImage">
+        <SettingRows :rows="bgNoneRows" :i18n="i18n" />
+        <SettingRows :rows="bgImageRows" :i18n="i18n" />
+      </template>
+    </SettingSection>
 
-        <SettingSection v-for="group in appearanceGroups" :key="group.title" :title="i18n[group.title] || group.title" :icon="settingSectionIcon('appearance', group.title)" :open="isOpen(group.title)" @toggle="toggleAccordion(group.title)">
-            <SettingItem
-              v-if="OVERRIDE_KEYS[group.title]"
-              :item="{ key: `overrideAll_${group.title}`, type: 'checkbox' }"
-              :model-value="isAllOverrideOn(group.title)"
-              :label="i18n[group.title === 'textSettings' ? 'overrideAllText' : 'overrideAllParagraph'] || (group.title === 'textSettings' ? '全部覆写文本样式' : '全部覆写段落样式')"
-              :hint="i18n[group.title === 'textSettings' ? 'overrideAllTextDesc' : 'overrideAllParagraphDesc'] || ''"
-              :i18n="i18n"
-              @change="value => toggleAllOverride(group.title, value)"
-            />
-            <SettingItem
-              v-for="item in group.items"
-              :key="item.key"
-              :item="item"
-              :model-value="settings[group.title][item.key] ?? (item.type === 'checkbox' ? false : undefined)"
-              :label="i18n[item.key] || item.key"
-              :hint="i18n[item.key + 'Desc'] || ''"
-              :i18n="i18n"
-              @change="value => (settings[group.title][item.key] = value, item.type === 'checkbox' ? save() : debouncedSave())"
-              @input="value => (settings[group.title][item.key] = value, debouncedSave())"
-            />
-            <SettingItem v-if="group.title === 'textSettings'" :item="{key:'overrideFont',type:'checkbox'}" :model-value="settings.textSettings.overrideFont || false" :label="i18n.overrideFont || 'Override book font'" :hint="i18n.overrideFontDesc || ''" :i18n="i18n" @change="value => (settings.textSettings.overrideFont = value, save())" />
-            <template v-if="group.title === 'textSettings'">
-              <SectionTitle :title="i18n.customFont || '自定义字体'" :icon="settingSectionIcon('sub', 'customFont')" :open="isSubOpen('customFont')" @toggle="toggleSub('customFont')" />
-              <template v-if="isSubOpen('customFont')">
-                <input id="sr-font-input" ref="fontInput" type="file" multiple accept=".ttf,.otf,.woff,.woff2" class="fn__none" @change="handleFontUpload">
-                <SettingRows :rows="fontGuideRows" :i18n="i18n" />
-                <SectionTitle :title="i18n.localFonts || '本机字体'" icon="#lucide-monitor" :open="isSubOpen('localFonts')" @toggle="toggleSub('localFonts')" />
-                <template v-if="isSubOpen('localFonts')"><SettingRows :rows="localFontRows" :loading="isLoadingFonts" :empty="i18n.noLocalFonts || '未读取到本机字体'" :i18n="i18n" /></template>
-                <SectionTitle :title="i18n.importedFonts || '导入字体'" icon="#lucide-upload" :open="isSubOpen('importedFonts')" @toggle="toggleSub('importedFonts')" />
-                <template v-if="isSubOpen('importedFonts')"><SettingRows :rows="managedFontRows" :loading="isLoadingFonts" :empty="i18n.noCustomFonts || '暂无导入字体'" :i18n="i18n" /></template>
-              </template>
-            </template>
-        </SettingSection>
-
-        <SettingSection :title="i18n.dictionaryTools || '词典翻译'" :icon="settingSectionIcon('root', 'dictionary')" :open="isOpen('dictionary')" @toggle="toggleAccordion('dictionary')">
-            <input ref="fileInput" type="file" multiple accept=".mdx,.mdd,.css,.ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
-            <input ref="folderInput" type="file" multiple webkitdirectory directory accept=".mdx,.mdd,.css,.ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
-            <SettingItem :item="{key:'translationAutoOnSelection',type:'checkbox'}" :model-value="settings.translation.autoOnSelection" :label="i18n.translationAutoOnSelection || '划词自动翻译'" :hint="i18n.translationAutoOnSelectionDesc || '选中文本后直接打开翻译面板'" :i18n="i18n" @change="value => (settings.translation.autoOnSelection = value, save())" />
-            <SettingItem :item="{key:'translationEngine',opts:translateEngines,labels:translateEngineLabels}" :model-value="settings.translation.engine" :label="i18n.translationEngine || '默认翻译引擎'" :i18n="i18n" @change="value => (settings.translation.engine = value, save())" />
-            <SettingRows v-if="loadingDict" :rows="[]" :loading="true" :i18n="i18n" />
-            <template v-else>
-              <template v-for="section in dictSections" :key="section.key">
-                <SectionTitle :title="section.title" :icon="settingSectionIcon('dictionary', section.key)" :open="isSubOpen(section.key)" @toggle="toggleSub(section.key)" />
-                <template v-if="isSubOpen(section.key)">
-                  <SettingRows v-if="section.extra" :rows="dictAddRows" :i18n="i18n" />
-                  <SettingRows v-if="section.items.length || section.empty" :rows="dictRows(section)" :empty="section.empty" :i18n="i18n" />
-                </template>
-              </template>
-            </template>
-        </SettingSection>
-
-        <SettingSection v-for="section in noteSections" :key="section.key" :title="section.title" :icon="settingSectionIcon('root', section.icon)" :open="isOpen(section.key)" @toggle="toggleAccordion(section.key)">
-            <li v-for="field in section.fields" :key="field.key" class="b3-list-item b3-list-item--hide-action sr-note-row">
-              <span class="b3-list-item__toggle fn__hidden"></span>
-              <div class="sr-note-row__body">
-                <span class="b3-list-item__text" :class="{ ariaLabel: !!field.hint }" :aria-label="field.hint || undefined">{{ field.label }}</span>
-                <SettingRows v-if="field.docs?.length" :rows="docRows(field)" :i18n="i18n" />
-                <input v-if="field.type === 'search'" :value="field.input" class="b3-text-field sr-note-control" :placeholder="i18n?.searchDocPlaceholder || '按回车搜索'" @input="field.setInput(($event.target as HTMLInputElement).value); ($event.target as HTMLInputElement).value.trim() && field.search()" @keyup.enter="field.search()">
-                <textarea v-else-if="field.type === 'textarea'" :value="field.value" class="b3-text-field sr-note-control" :rows="field.rows || 4" :placeholder="field.placeholder || ''" @input="field.set(($event.target as HTMLTextAreaElement).value)"></textarea>
-                <select v-else-if="field.type === 'select'" :value="field.value" class="b3-select sr-note-control" @change="field.set(($event.target as HTMLSelectElement).value)">
-                  <option v-if="field.empty" value="">{{ field.empty }}</option>
-                  <option v-for="opt in (field.options || [])" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-                </select>
-                <SettingRows v-if="field.results?.length" :rows="docResultRows(field)" :i18n="i18n" />
-              </div>
-              <label v-if="field.type === 'checkbox'" class="fn__flex-center"><input :checked="field.value" type="checkbox" class="b3-switch" @change="field.set(($event.target as HTMLInputElement).checked)"></label>
-            </li>
-        </SettingSection>
-
-        <SettingSection :title="i18n.ttsSettings || '语音朗读'" :icon="settingSectionIcon('root', 'tts')" :open="isOpen('tts')" @toggle="toggleAccordion('tts')">
-            <template v-if="settings.tts">
-              <SettingItem
-                v-for="item in ttsFields"
-                :key="item.key"
-                :item="item"
-                :model-value="settings.tts[item.key]"
-                :label="i18n[ttsI18nKey(item.key)] || item.key"
-                :hint="item.desc && i18n[item.desc] ? i18n[item.desc] : ''"
-                :i18n="i18n"
-                @change="value => (settings.tts[item.key] = value, save())"
-                @input="value => (settings.tts[item.key] = value, debouncedSave())"
-              />
-              <template v-for="section in voiceSections" :key="section.key">
-                <SectionTitle :title="section.title" :icon="settingSectionIcon('voice', section.key)" :open="isSubOpen(section.key)" :aria-label="section.hint || ''" @toggle="toggleSub(section.key)" />
-                <template v-if="isSubOpen(section.key)">
-                  <li v-if="section.key === 'ttsVoices' && ttsVoices.length" class="sr-voice-filter">
-                    <button
-                      v-for="f in ONLINE_VOICE_FILTERS"
-                      :key="f.id"
-                      type="button"
-                      class="sr-voice-chip"
-                      :class="{ active: onlineLangFilter === f.id }"
-                      @click="onlineLangFilter = f.id"
-                    >{{ f.label }}</button>
-                  </li>
-                  <SettingRows :rows="section.rows" :empty="section.empty" :load-label="section.loadLabel" :loading="loadingTTS" :i18n="i18n" @load="!loadingTTS && loadTTS()" />
-                </template>
-              </template>
-              <SectionTitle title="自定义神经语音（本地 / OpenAI 兼容）" :icon="settingSectionIcon('voice', 'ttsCustom')" :open="isSubOpen('ttsCustom')" aria-label="直连本机 CosyVoice2 / Fish-Speech / Kokoro-FastAPI / IndexTTS2 或云端兼容接口" @toggle="toggleSub('ttsCustom')" />
-              <template v-if="isSubOpen('ttsCustom')">
-                <li class="b3-list-item sr-setting-row">
-                  <span class="b3-list-item__text">接口地址</span>
-                  <input class="b3-text-field sr-custom-tts-input" :value="settings.tts.customApi?.baseUrl || ''" placeholder="http://127.0.0.1:8880/v1" @input="updateCustomTTS('baseUrl', ($event.target as HTMLInputElement).value)">
-                </li>
-                <li class="b3-list-item sr-setting-row">
-                  <span class="b3-list-item__text">API 密钥（可选）</span>
-                  <input class="b3-text-field sr-custom-tts-input" type="password" :value="settings.tts.customApi?.apiKey || ''" placeholder="本地服务留空" @input="updateCustomTTS('apiKey', ($event.target as HTMLInputElement).value)">
-                </li>
-                <li class="b3-list-item sr-setting-row">
-                  <span class="b3-list-item__text">模型名称</span>
-                  <input class="b3-text-field sr-custom-tts-input" :value="settings.tts.customApi?.model || ''" placeholder="kokoro / tts-1" @input="updateCustomTTS('model', ($event.target as HTMLInputElement).value)">
-                </li>
-                <li class="b3-list-item sr-setting-row">
-                  <span class="b3-list-item__text">音色（逗号分隔）</span>
-                  <input class="b3-text-field sr-custom-tts-input" :value="settings.tts.customApi?.voice || ''" placeholder="zf_xiaoxiao,zm_yunxi" @input="updateCustomTTS('voice', ($event.target as HTMLInputElement).value)">
-                </li>
-                <li class="b3-list-item sr-setting-row">
-                  <span class="b3-list-item__text">保存后会在“我的语音”中显示</span>
-                  <button class="b3-button b3-button--outline" @click="activateCustomTTS">设为当前语音</button>
-                </li>
-              </template>
-              <SectionTitle :title="i18n.ttsOfflinePack || '离线神经模型'" :icon="settingSectionIcon('voice', 'ttsOffline')" :open="isSubOpen('ttsOffline')" aria-label="一键国内加速下载或手动导入离线 TTS 模型" @toggle="toggleSub('ttsOffline')" />
-              <template v-if="isSubOpen('ttsOffline')">
-                <li class="fn__none"><input id="sr-tts-model-folder" type="file" multiple webkitdirectory directory @change="importOfflineTTS"><input ref="ttsModelArchiveInput" type="file" accept=".tar.bz2,application/x-bzip2" @change="event => importOfflineTTS(event, true)"></li>
-                <SettingRows :rows="runtimeRow" :i18n="i18n" />
-                <SettingRows :rows="offlineTTSRows" />
-              </template>
-            </template>
-            <SettingRows v-else :rows="[]" :empty="i18n.ttsNotConfigured || '语音未配置'" :i18n="i18n" />
-        </SettingSection>
-
-      <div class="sr-settings-actions">
-        <template v-if="resetConfirm">
-          <button class="b3-button b3-button--cancel" @click="resetConfirm = false">{{ i18n.cancel || '取消' }}</button>
-          <button class="b3-button" @click="handleReset">{{ i18n.confirm || '确认' }}</button>
+    <SettingSection v-for="group in appearanceGroups" :key="group.title" :title="i18n[group.title] || group.title" :icon="settingSectionIcon('appearance', group.title)" :open="isOpen(group.title)" @toggle="toggleAccordion(group.title)">
+      <SettingItem
+        v-if="OVERRIDE_KEYS[group.title]"
+        :item="{ key: `overrideAll_${group.title}`, type: 'checkbox' }"
+        :model-value="isAllOverrideOn(group.title)"
+        :label="i18n[group.title === 'textSettings' ? 'overrideAllText' : 'overrideAllParagraph'] || (group.title === 'textSettings' ? '全部覆写文本样式' : '全部覆写段落样式')"
+        :hint="i18n[group.title === 'textSettings' ? 'overrideAllTextDesc' : 'overrideAllParagraphDesc'] || ''"
+        :i18n="i18n"
+        @change="value => toggleAllOverride(group.title, value)"
+      />
+      <SettingItem
+        v-for="item in group.items"
+        :key="item.key"
+        :item="item"
+        :model-value="settings[group.title][item.key] ?? (item.type === 'checkbox' ? false : undefined)"
+        :label="i18n[item.key] || item.key"
+        :hint="i18n[item.key + 'Desc'] || ''"
+        :i18n="i18n"
+        @change="value => (settings[group.title][item.key] = value, item.type === 'checkbox' ? save() : debouncedSave())"
+        @input="value => (settings[group.title][item.key] = value, debouncedSave())"
+      />
+      <template v-if="group.title === 'textSettings'">
+        <SettingItem :item="{key:'overrideFont',type:'checkbox'}" :model-value="settings.textSettings.overrideFont || false" :label="i18n.overrideFont || 'Override book font'" :hint="i18n.overrideFontDesc || ''" :i18n="i18n" @change="value => (settings.textSettings.overrideFont = value, save())" />
+        <SectionTitle :title="i18n.customFont || '自定义字体'" :icon="settingSectionIcon('sub', 'customFont')" :open="isSubOpen('customFont')" @toggle="toggleSub('customFont')" />
+        <template v-if="isSubOpen('customFont')">
+          <input id="sr-font-input" ref="fontInput" type="file" multiple accept=".ttf,.otf,.woff,.woff2" class="fn__none" @change="handleFontUpload">
+          <SettingRows :rows="fontGuideRows" :i18n="i18n" />
+          <SectionTitle :title="i18n.localFonts || '本机字体'" icon="#lucide-monitor" :open="isSubOpen('localFonts')" @toggle="toggleSub('localFonts')" />
+          <SettingRows v-if="isSubOpen('localFonts')" :rows="localFontRows" :loading="isLoadingFonts" :empty="i18n.noLocalFonts || '未读取到本机字体'" :i18n="i18n" />
+          <SectionTitle :title="i18n.importedFonts || '导入字体'" icon="#lucide-upload" :open="isSubOpen('importedFonts')" @toggle="toggleSub('importedFonts')" />
+          <SettingRows v-if="isSubOpen('importedFonts')" :rows="managedFontRows" :loading="isLoadingFonts" :empty="i18n.noCustomFonts || '暂无导入字体'" :i18n="i18n" />
         </template>
-        <button v-else class="b3-button" @click="handleReset">{{ i18n.resetDefault || '恢复默认' }}</button>
-        <button class="b3-button b3-button--outline" @click="exportDiagnosticLog">{{ i18n.exportDiagnostics || 'Export Diagnostic Logs' }}</button>
-      </div>
+      </template>
+    </SettingSection>
+
+    <SettingSection :title="i18n.dictionaryTools || '词典翻译'" :icon="settingSectionIcon('root', 'dictionary')" :open="isOpen('dictionary')" @toggle="toggleAccordion('dictionary')">
+      <input ref="fileInput" type="file" multiple accept=".mdx,.mdd,.css,.ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
+      <input ref="folderInput" type="file" multiple webkitdirectory directory accept=".mdx,.mdd,.css,.ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
+      <SettingItem :item="{key:'translationAutoOnSelection',type:'checkbox'}" :model-value="settings.translation.autoOnSelection" :label="i18n.translationAutoOnSelection || '划词自动翻译'" :hint="i18n.translationAutoOnSelectionDesc || '选中文本后直接打开翻译面板'" :i18n="i18n" @change="value => (settings.translation.autoOnSelection = value, save())" />
+      <SettingItem :item="{key:'translationEngine',opts:translateEngines,labels:translateEngineLabels}" :model-value="settings.translation.engine" :label="i18n.translationEngine || '默认翻译引擎'" :i18n="i18n" @change="value => (settings.translation.engine = value, save())" />
+      <SettingRows v-if="loadingDict" :rows="[]" :loading="true" :i18n="i18n" />
+      <template v-else v-for="section in dictSections" :key="section.key">
+        <SectionTitle :title="section.title" :icon="settingSectionIcon('dictionary', section.key)" :open="isSubOpen(section.key)" @toggle="toggleSub(section.key)" />
+        <template v-if="isSubOpen(section.key)">
+          <SettingRows v-if="section.extra" :rows="dictAddRows" :i18n="i18n" />
+          <SettingRows v-if="section.items.length || section.empty" :rows="dictRows(section)" :empty="section.empty" :i18n="i18n" />
+        </template>
+      </template>
+    </SettingSection>
+
+    <SettingSection v-for="section in noteSections" :key="section.key" :title="section.title" :icon="settingSectionIcon('root', section.icon)" :open="isOpen(section.key)" @toggle="toggleAccordion(section.key)">
+      <SettingItem
+        v-for="field in section.fields"
+        :key="field.key"
+        :item="{ ...field, stacked: field.type !== 'checkbox', placeholder: field.type === 'search' ? (i18n?.searchDocPlaceholder || '按回车搜索') : (field.placeholder || '') }"
+        :model-value="field.type === 'search' ? field.input : field.value"
+        :label="field.label"
+        :hint="field.hint || ''"
+        @input="v => field.type === 'search' ? (field.setInput(v), v.trim() && field.search()) : field.set(v)"
+        @change="v => field.type !== 'search' && field.set(v)"
+        @enter="field.search?.()"
+      >
+        <template v-if="field.docs?.length" #before><SettingRows :rows="docRows(field)" :i18n="i18n" /></template>
+        <SettingRows v-if="field.results?.length" :rows="docResultRows(field)" :i18n="i18n" />
+      </SettingItem>
+    </SettingSection>
+
+    <SettingSection :title="i18n.ttsSettings || '语音朗读'" :icon="settingSectionIcon('root', 'tts')" :open="isOpen('tts')" @toggle="toggleAccordion('tts')">
+      <template v-if="settings.tts">
+        <SettingItem
+          v-for="item in ttsFields"
+          :key="item.key"
+          :item="item"
+          :model-value="settings.tts[item.key]"
+          :label="i18n[ttsI18nKey(item.key)] || item.key"
+          :hint="item.desc && i18n[item.desc] ? i18n[item.desc] : ''"
+          :i18n="i18n"
+          @change="value => (settings.tts[item.key] = value, save())"
+          @input="value => (settings.tts[item.key] = value, debouncedSave())"
+        />
+        <template v-for="section in voiceSections" :key="section.key">
+          <SectionTitle :title="section.title" :icon="settingSectionIcon('voice', section.key)" :open="isSubOpen(section.key)" :aria-label="section.hint || ''" @toggle="toggleSub(section.key)" />
+          <template v-if="isSubOpen(section.key)">
+            <li v-if="section.key === 'ttsVoices' && ttsVoices.length" class="sr-voice-filter">
+              <button v-for="f in ONLINE_VOICE_FILTERS" :key="f.id" type="button" class="sr-voice-chip" :class="{ active: onlineLangFilter === f.id }" @click="onlineLangFilter = f.id">{{ f.label }}</button>
+            </li>
+            <SettingRows :rows="section.rows" :empty="section.empty" :load-label="section.loadLabel" :loading="loadingTTS" :i18n="i18n" @load="!loadingTTS && loadTTS()" />
+          </template>
+        </template>
+        <SectionTitle title="自定义神经语音（本地 / OpenAI 兼容）" :icon="settingSectionIcon('voice', 'ttsCustom')" :open="isSubOpen('ttsCustom')" aria-label="直连本机 CosyVoice2 / Fish-Speech / Kokoro-FastAPI / IndexTTS2 或云端兼容接口" @toggle="toggleSub('ttsCustom')" />
+        <template v-if="isSubOpen('ttsCustom')">
+          <SettingItem v-for="f in CUSTOM_TTS_FIELDS" :key="f.key" :item="{ type: (f as any).type || 'text', placeholder: f.placeholder, wide: true }" :model-value="settings.tts.customApi?.[f.key] || ''" :label="f.label" @input="v => updateCustomTTS(f.key, v)" />
+          <li class="b3-list-item b3-list-item--hide-action">
+            <span class="b3-list-item__text">保存后会在“我的语音”中显示</span>
+            <button class="b3-button b3-button--outline" @click="activateCustomTTS">设为当前语音</button>
+          </li>
+        </template>
+        <SectionTitle :title="i18n.ttsOfflinePack || '离线神经模型'" :icon="settingSectionIcon('voice', 'ttsOffline')" :open="isSubOpen('ttsOffline')" aria-label="一键国内加速下载或手动导入离线 TTS 模型" @toggle="toggleSub('ttsOffline')" />
+        <template v-if="isSubOpen('ttsOffline')">
+          <input id="sr-tts-model-folder" type="file" multiple webkitdirectory directory class="fn__none" @change="importOfflineTTS">
+          <input ref="ttsModelArchiveInput" type="file" accept=".tar.bz2,application/x-bzip2" class="fn__none" @change="event => importOfflineTTS(event, true)">
+          <SettingRows :rows="runtimeRow" :i18n="i18n" />
+          <SettingRows :rows="offlineTTSRows" />
+        </template>
+      </template>
+      <SettingRows v-else :rows="[]" :empty="i18n.ttsNotConfigured || '语音未配置'" :i18n="i18n" />
+    </SettingSection>
+
+    <div class="sr-settings-actions">
+      <template v-if="resetConfirm">
+        <button class="b3-button b3-button--cancel" @click="resetConfirm = false">{{ i18n.cancel || '取消' }}</button>
+        <button class="b3-button" @click="handleReset">{{ i18n.confirm || '确认' }}</button>
+      </template>
+      <button v-else class="b3-button" @click="handleReset">{{ i18n.resetDefault || '恢复默认' }}</button>
+      <button class="b3-button b3-button--outline" @click="exportDiagnosticLog">{{ i18n.exportDiagnostics || 'Export Diagnostic Logs' }}</button>
+    </div>
   </div>
 </template>
 
 <style scoped lang="scss">
-.bs-tree{display:flex;flex-direction:column;gap:6px;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:8px 0 8px 8px;box-sizing:border-box;--bs-tree-border:color-mix(in srgb,var(--b3-border-color) 65%,transparent);--b3-list-hover:color-mix(in srgb,var(--b3-theme-primary) 12%,transparent)}
-.bs-tree :deep(ul){padding:0;list-style:none}
-.bs-tree :deep(.b3-list){margin:0;background:transparent}
-.sr-custom-tts-input{width:170px;max-width:58%;height:26px;font-size:12px}
-.sr-voice-filter{display:flex;flex-wrap:wrap;gap:4px;padding:4px 8px 6px}
-.sr-voice-chip{border:1px solid var(--b3-border-color);border-radius:10px;padding:2px 8px;font-size:11px;background:transparent;color:var(--b3-theme-on-surface-light);cursor:pointer}
-.sr-voice-chip.active{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary);color:var(--b3-theme-on-primary)}
-.bs-tree :deep(.b3-list-item){overflow:visible}
-.bs-tree :deep(.sr-section-title){margin:0;border-radius:var(--b3-border-radius)}
-.bs-tree :deep(.b3-list-item--hide-action + .b3-list-item--hide-action){border-top:1px solid var(--b3-border-color)}
-.bs-tree :deep(.b3-list-item--hide-action:last-child){padding-bottom:6px}
-.bs-tree :deep(.b3-list-item__text),.bs-tree :deep(.b3-text-field){min-width:0}
-.bs-tree :deep(.b3-list-item__meta){min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bs-tree :deep(.sr-resource-grid){display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;padding:8px}
-.bs-tree :deep(.sr-resource-tile){position:relative;aspect-ratio:4/3;min-width:0;overflow:hidden;border:1px solid var(--b3-border-color);border-radius:var(--b3-border-radius);background:var(--b3-theme-surface);cursor:pointer}
+.bs-tree{display:flex;flex-direction:column;gap:6px;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;padding:6px;box-sizing:border-box}
+.bs-tree > :deep(ul.b3-list){flex:0 0 auto;margin:0;padding:0;list-style:none;border:1px solid var(--b3-border-color);border-radius:var(--b3-border-radius);overflow:hidden}
+.bs-tree :deep(.b3-list-item){margin:0;border-radius:0;gap:6px;min-height:28px;line-height:1.35;overflow:visible}
+.bs-tree :deep(.b3-list-item:not(.sr-section-title)){padding:3px 10px}
+.bs-tree :deep(.b3-list-item + .b3-list-item),.bs-tree :deep(.b3-list-item + .sr-vip),.bs-tree :deep(.b3-list-item + .sr-voice-filter),.bs-tree :deep(.b3-list-item + .sr-resource-grid){border-top:1px solid color-mix(in srgb,var(--b3-border-color) 55%,transparent)}
+.bs-tree :deep(.sr-section-title){padding:4px 8px;font-size:12.5px;font-weight:600}
+.bs-tree :deep(.sr-section-title:not(:first-child)){font-size:12px;font-weight:500;color:var(--b3-theme-on-surface-light);background:color-mix(in srgb,var(--b3-theme-on-surface) 3%,transparent)}
+.bs-tree :deep(.sr-section-title > .b3-list-item__toggle){padding:0 2px 0 0}
+.bs-tree :deep(.sr-section-title > svg.b3-list-item__graphic){width:14px;height:14px;flex:0 0 14px;margin:0}
+.bs-tree :deep(.b3-list-item__text){flex:1;min-width:0;font-size:12px}
+.bs-tree :deep(.b3-list-item__meta){min-width:0;max-width:42%;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bs-tree :deep(.b3-switch),.bs-tree :deep(.b3-slider){flex:0 0 auto}
+.bs-tree :deep(.sr-col){flex-direction:column;align-items:stretch;gap:4px;padding:6px 10px}
+.bs-tree :deep(.sr-full){width:100%;box-sizing:border-box;resize:vertical}
+.bs-tree :deep(.sr-control){width:104px;flex:0 0 auto}
+.bs-tree :deep(.sr-control-wide){width:148px;max-width:56%;flex:0 1 auto}
+.bs-tree :deep(.sr-color){width:40px;height:22px;padding:0;border:none;background:transparent;cursor:pointer}
+.bs-tree :deep(.sr-resource-grid){display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;padding:6px}
+.bs-tree :deep(.sr-resource-tile){position:relative;aspect-ratio:4/3;min-width:0;overflow:hidden;border:1px solid var(--b3-border-color);border-radius:var(--b3-border-radius);cursor:pointer}
 .bs-tree :deep(.sr-resource-tile--active){border-color:var(--b3-theme-primary);box-shadow:0 0 0 1px var(--b3-theme-primary)}
 .bs-tree :deep(.sr-resource-preview){display:block;width:100%;height:100%;object-fit:cover}
 .bs-tree :deep(.sr-resource-actions){position:absolute;right:4px;bottom:4px;display:flex;gap:2px;padding:2px;border-radius:4px;background:color-mix(in srgb,var(--b3-theme-background) 80%,transparent)}
 .bs-tree :deep(.sr-resource-actions .b3-list-item__action){display:flex;margin:0}
-.bs-tree :deep(.b3-text-field){width:100%;max-width:100%;box-sizing:border-box}
-.sr-textarea-control{width:100%;margin-top:6px;resize:vertical}
-.bs-tree :deep(ul.b3-list.b3-list--background){border:1px solid var(--bs-tree-border);border-radius:var(--b3-border-radius)}
-.bs-tree :deep(.sr-section-title > svg.b3-list-item__graphic){width:14px;height:14px;flex:0 0 14px;color:var(--b3-theme-on-surface);opacity:.86;stroke-width:1.8;shape-rendering:geometricPrecision}
-.bs-tree :deep(.sr-section-title:hover > svg.b3-list-item__graphic){color:inherit;opacity:1}
-.sr-control{width:80px}
-/* 笔记插入 / 标注与同步的统一行：标题在上、控件占满一行；开关靠右，说明走 tooltip */
-.bs-tree :deep(.sr-note-row){align-items:center}
-.bs-tree :deep(.sr-note-row__body){flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-.bs-tree :deep(.sr-note-control){width:100%;box-sizing:border-box;resize:vertical}
-.bs-tree :deep(.sr-note-row .b3-list){margin:0}
-.sr-settings-actions{display:flex;justify-content:center;align-items:center;gap:8px;padding:8px 0 0}
-.sr-license-actions{align-self:center;gap:4px;flex-wrap:wrap;justify-content:flex-end}
-.sr-license-card{display:flex;flex-direction:column;align-items:stretch;gap:10px}
-.sr-license-info{width:100%;align-items:flex-start}
-.sr-license-actions .b3-button{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.sr-license-actions svg{width:14px;height:14px}
-.sr-license-qr{display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 12px 12px!important}
-.sr-license-qr-frame{display:flex;align-items:center;justify-content:center;width:220px;height:220px;overflow:hidden;border-radius:12px;background:var(--b3-theme-surface)}.sr-license-qr-frame img,.sr-license-qr-loading{display:block;width:100%;height:100%;object-fit:contain}.sr-license-qr-loading{display:flex;align-items:center;justify-content:center;color:var(--b3-theme-on-surface-light)}
-.bs-tree :deep(input[type="color"].sr-control){height:24px;padding:0;border:none;background:transparent}
+.sr-voice-filter{display:flex;flex-wrap:wrap;gap:4px;padding:5px 10px;list-style:none}
+.sr-voice-chip{border:1px solid var(--b3-border-color);border-radius:999px;padding:1px 7px;font-size:11px;background:transparent;color:var(--b3-theme-on-surface-light);cursor:pointer}
+.sr-voice-chip.active{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary);color:var(--b3-theme-on-primary)}
+.sr-settings-actions{flex:0 0 auto;display:flex;justify-content:center;gap:6px;padding:2px 0 6px}
+.sr-vip{display:flex;flex-direction:column;gap:6px;padding:8px 10px;list-style:none}
+.sr-vip-row{display:flex;align-items:center;gap:8px;min-width:0}
+.sr-vip-avatar{display:block;width:32px;height:32px;flex:0 0 32px;border-radius:50%;object-fit:cover}
+.sr-vip-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.sr-vip-info strong{font-size:12.5px;line-height:1.3}.sr-vip-info span{font-size:11.5px;color:var(--b3-theme-on-surface-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr-vip-actions{display:flex;gap:6px;flex-wrap:wrap}.sr-vip-actions .b3-button{display:inline-flex;align-items:center;gap:4px}.sr-vip-actions svg{width:13px;height:13px}
+.sr-license-qr{display:flex;flex-direction:column;align-items:center;gap:6px;padding-top:4px}
+.sr-license-qr-frame{display:flex;align-items:center;justify-content:center;width:184px;height:184px;padding:6px;box-sizing:border-box;border-radius:8px;background:#fff}.sr-license-qr-frame img,.sr-license-qr-loading{display:block;width:100%;height:100%;object-fit:contain}.sr-license-qr-loading{display:flex;align-items:center;justify-content:center;font-size:12px;color:#666}
 .license-highlight{animation:license-pulse 2s ease}
-@keyframes license-pulse {
-  0%,100%{box-shadow:0 0 0 0 transparent}
-  50%{box-shadow:0 0 0 4px var(--b3-theme-primary-light)}
-}
+@keyframes license-pulse{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 4px var(--b3-theme-primary-light)}}
 </style>

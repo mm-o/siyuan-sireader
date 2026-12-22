@@ -319,7 +319,7 @@ const removeCustomSource = async (id: string) => {
 }
 const search = async () => {
   if (!keyword.value.trim()) return
-  if (!can.value('book-search')) return showUpgrade('在线搜书')
+  if (!can.value('book-search')) return showUpgrade('book-search')
   searching.value = true
   results.value = []
   try {

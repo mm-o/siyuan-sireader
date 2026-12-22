@@ -457,9 +457,24 @@ export class TTSController {
   public currentText = ref('')
   public status = ref('ready')
 
+  private async resolvePermittedConfig(config: any): Promise<any | null> {
+    const { canUseFeature, guardFeature } = await import('@/core/license')
+    if (!guardFeature('tts')) return null
+    const voice = String(config?.voice || '')
+    const isOfflineOrCustom = Boolean(offlineVoiceModel(voice) || voice.startsWith('custom:'))
+    if (isOfflineOrCustom || canUseFeature('tts-online')) return config
+    const localVoices = await loadLocalVoices().catch(() => [])
+    if (voice && localVoices.some(v => v.name === voice)) return config
+    if (localVoices.length) return { ...config, voice: localVoices[0].name }
+    guardFeature('tts-online')
+    return null
+  }
+
   async speak(text: string, config: any, title = '选中文本') {
     const content = cleanText(text || '')
     if (!config?.enabled || !content) return
+    const permitted = await this.resolvePermittedConfig(config)
+    if (!permitted) return
     this.stop()
     const operation = ++this.operation
     this.title.value = title
@@ -470,7 +485,7 @@ export class TTSController {
       p.textContent = content
       doc.body.appendChild(p)
       const player = new EdgeTTSPlayer(doc, {
-        ...config,
+        ...permitted,
         autoTurnPage: false,
         onBlock: (sentence: string) => { this.currentText.value = sentence },
         onStatus: (nextStatus: string) => { this.status.value = nextStatus },
@@ -487,6 +502,8 @@ export class TTSController {
   async toggle(getReader: () => any, config: any, selection?: { text: string; range?: Range }, title = '朗读中') {
     if (!config?.enabled) return
     if (this.isActive.value) return this.togglePause()
+    const permitted = await this.resolvePermittedConfig(config)
+    if (!permitted) return
     this.stop()
     const operation = ++this.operation
     try {
@@ -501,7 +518,7 @@ export class TTSController {
       const startRange = customSource ? undefined : (selection?.range || (renderer && doc && this.getVisibleRange(renderer, doc, location)))
       this.title.value = title
       const player = new EdgeTTSPlayer(customSource || view || doc, {
-        ...config,
+        ...permitted,
         onBlock: (sentence: string) => { this.currentText.value = sentence },
         onStatus: (nextStatus: string) => { this.status.value = nextStatus },
       }, startRange)

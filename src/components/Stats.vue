@@ -262,7 +262,7 @@ const getDays=(m:number)=>{
 
 const switchView=()=>calView.value=calView.value==='year'?'month':'year'
 
-const handleViewDetail=()=>{if(!can.value('reader-stats'))return showUpgrade('阅读统计');showDetail.value=true}
+const handleViewDetail=()=>{if(!can.value('reader-stats'))return showUpgrade('reader-stats');showDetail.value=true}
 
 // 统一刷新方法
 const refresh=()=>now.value=Date.now()

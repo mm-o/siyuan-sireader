@@ -64,7 +64,8 @@
     </header>
 
     <StatPanel
-      v-model:open="statOpen"
+      :open="statOpen"
+      @update:open="handleToggleStat"
       :i18n="props.i18n"
       :stats="stats"
       :books="books"
@@ -555,6 +556,7 @@ import {
   type Book, type BookFormat, type GroupConfig,
 } from '@/bookshelf/bookshelf'
 import { computeReadingSummary, formatBookProgress, getBookCoverUrl, hueOf, matchBookQuery, pad } from '@/bookshelf/shared'
+import { guardFeature } from '@/core/license'
 import { countIRDue, countIRToday, createDefaultIRState, getIRQueue, normalizeIRState, pickNextIRBook, startIRSession, type IRMode } from '@/core/incrementalReading'
 import { addWereadBookToLocal, fetchWereadOverview, getWereadApiKey, getWereadReadUrl, openWereadBook, saveWereadApiKey, searchWereadBooks, wereadBookIdOf } from '@/weread/agent'
 import { syncWereadBook, syncWereadBooks } from '@/weread/sync'
@@ -610,6 +612,10 @@ const groups = ref<GroupConfig[]>([])
 const groupCounts = ref<Record<string, number>>({})
 const activeGroup = ref('')
 const statOpen = ref(false)
+const handleToggleStat = (next: boolean) => {
+  if (next && !guardFeature('reader-stats')) return
+  statOpen.value = next
+}
 const keyword = ref('')
 const statusFilter = ref<'' | 'reading' | 'unread' | 'finished'>('')
 const formatFilter = ref<BookFormat[]>([])
@@ -850,6 +856,7 @@ const activeGroupName = computed(() => {
 })
 
 const openCreateGroup = () => {
+  if (!guardFeature('folder-group')) return
   groupDialog.value = { mode: 'create', id: '', name: `${t('newGroup', '新建分组')} ${groups.value.length + 1}` }
 }
 const openRenameGroup = (g: GroupConfig) => {
@@ -1015,6 +1022,7 @@ const step = (dir: number) => {
 }
 
 const toggleBatch = () => {
+  if (!batchOn.value && !guardFeature('batch-operation')) return
   batchOn.value = !batchOn.value
   if (!batchOn.value) selected.value = []
 }
@@ -1029,6 +1037,7 @@ const selectAll = () => { selected.value = sorted.value.map(b => b.url) }
 
 const onBookOpen = (book: Book, e?: MouseEvent) => {
   if (batchOn.value || (e && (e.ctrlKey || e.metaKey || e.shiftKey))) {
+    if (!batchOn.value && !guardFeature('batch-operation')) return
     toggleSelect(book)
     return
   }
@@ -1299,6 +1308,7 @@ const openDetail = (book: Book | null) => {
 
 const openEdit = (book: Book | null) => {
   if (!book) return
+  if (!guardFeature('book-edit')) return
   editBook.value = book
   editForm.value = {
     title: book.title || '',

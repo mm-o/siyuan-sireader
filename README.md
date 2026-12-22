@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.14-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.15-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,17 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.15 (2026-12-22)
+
+### Improved
+
+- **Upgraded membership activation & security**: stronger offline license verification tied to your SiYuan account; completing checkout in the Mini Program after scanning now activates automatically without manual recovery, and switching devices or renewing syncs seamlessly in the background with faster, more reliable network sync; upgrade prompts now show the exact tier required and jump straight to the membership card.
+- **Cleaner, unified settings sidebar**: redesigned the membership card in a minimal native style and unified section titles, compact spacing, switches, sliders, and inputs across the settings panel for better consistency with native and third-party SiYuan themes.
+
+### Fixed
+
+- **Consistent membership access checks**: aligned access checks across the full-page bookshelf (detailed stats, batch actions, book editing, new groups), PDF translation and quick-send, and read-aloud voices; fixed custom theme changes not reverting when membership is required.
 
 ## v3.2.14 (2026-12-22)
 

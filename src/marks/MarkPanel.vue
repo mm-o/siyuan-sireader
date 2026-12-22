@@ -531,7 +531,7 @@ const searchSendDocs = async () => {
 }
 const handleSendToDoc = async (docId: string) => {
   if (readOnly.value) return
-  if (props.can && !props.can('quick-send')) return props.showUpgrade?.('快捷发送')
+  if (props.can && !props.can('quick-send')) return props.showUpgrade?.('quick-send')
   if (!docId) return
   const mark = state.selection ? await addSelectionMark(state.selection.text, props.quickMarkColor, props.quickMarkStyle) : state.currentMark
   if (mark) await (await import('@/marks/copy')).sendMarkToDoc(mark, docId, markExportCtx())
@@ -569,7 +569,7 @@ const handleCopyText = () => {
 }
 const handleSpeak = () => {
   if (!state.selection || !props.ttsController) return
-  if (props.can && !props.can('tts')) return props.showUpgrade?.('TTS朗读')
+  if (props.can && !props.can('tts')) return props.showUpgrade?.('tts')
   props.ttsController.speak(state.selection.text, props.ttsConfig)
   closeMenus()
 }
@@ -580,7 +580,7 @@ const handleDict = async () => {
   closeMenus()
 }
 const handleTranslate = () => {
-  if (props.can && !props.can('translate')) return props.showUpgrade?.('翻译')
+  if (props.can && !props.can('translate')) return props.showUpgrade?.('translate')
   setPanelState('translate')
 }
 const handleEdit = () => {

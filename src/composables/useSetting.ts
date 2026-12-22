@@ -85,7 +85,7 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     finally { loading.value = false }
   }
   const selectVoice = (voice: any) => {
-    if (!voice.isLocal && !voice.isOffline && !voice.isCustom && !can('tts-online')) return showUpgrade('在线语音')
+    if (!voice.isLocal && !voice.isOffline && !voice.isCustom && !can('tts-online')) return showUpgrade('tts-online')
     if (settings.value.tts) {
       settings.value.tts.voice = voice.name
       void save()
@@ -249,29 +249,48 @@ export const SettingSection = defineComponent({
   props: { title: { type: String, required: true }, icon: { type: String, required: true }, open: Boolean, name: String },
   emits: ['toggle'],
   setup: (props, { emit, slots }) => () => h('ul', { class: 'b3-list b3-list--background', 'data-name': props.name || undefined }, [
-    h(SectionTitle, { title: props.title, icon: props.icon, open: props.open, onToggle: () => emit('toggle') }),
+    h(SectionTitle, { title: props.title, icon: props.icon, open: props.open, onToggle: () => emit('toggle') }, slots.action ? { default: slots.action } : undefined),
     props.open ? slots.default?.() : null
   ])
 })
 export const SettingItem = defineComponent({
   props: { item: { type: Object, required: true }, modelValue: [String, Number, Boolean], label: String, hint: String, i18n: Object },
-  emits: ['change', 'input'],
-  setup: (props, { emit }) => {
-    const value = (e: Event) => (e.target as HTMLInputElement).value
+  emits: ['change', 'input', 'enter'],
+  setup: (props, { emit, slots }) => {
+    const val = (e: Event) => (e.target as HTMLInputElement).value
     const checked = (e: Event) => (e.target as HTMLInputElement).checked
     const control = () => {
       const item = props.item as any
-      if (item.opts) return h('select', { value: props.modelValue, class: 'b3-select sr-control', onChange: (e: Event) => emit('change', value(e)) }, item.opts.map((opt: string, i: number) => h('option', { key: opt, value: opt }, item.labels?.[i] ? (props.i18n as any)[item.labels[i]] : (props.i18n as any)[opt])))
-      if (item.type === 'checkbox') return h('label', { class: 'fn__flex-center' }, [h('input', { checked: props.modelValue, type: 'checkbox', class: 'b3-switch', onChange: (e: Event) => emit('change', checked(e)) })])
-      if (item.type === 'color' || item.type === 'text') return h('input', { value: props.modelValue, type: item.type, class: item.type === 'color' ? 'sr-control' : 'b3-text-field sr-control', onChange: (e: Event) => emit('change', value(e)) })
-      return h('input', { value: props.modelValue, type: 'range', class: 'b3-slider sr-control ariaLabel', min: item.min, max: item.max, step: item.step, 'data-position': 'north', 'data-tooltip-encoding': 'none', 'aria-label': `${props.modelValue}${item.unit || ''}`, onInput: (e: Event) => emit('input', Number(value(e))) })
+      const opts = item.options || (item.opts ? item.opts.map((v: string, i: number) => ({ value: v, label: item.labels?.[i] ? (props.i18n as any)?.[item.labels[i]] : ((props.i18n as any)?.[v] || v) })) : null)
+      if (opts) return h('select', { value: props.modelValue, class: ['b3-select', item.stacked ? 'sr-full' : 'sr-control'], onChange: (e: Event) => emit('change', val(e)) }, [
+        item.empty ? h('option', { value: '' }, item.empty) : null,
+        ...opts.map((o: any) => h('option', { key: o.value, value: o.value }, o.label)),
+      ])
+      if (item.type === 'checkbox') return h('input', { checked: props.modelValue, type: 'checkbox', class: 'b3-switch', onChange: (e: Event) => emit('change', checked(e)) })
+      if (item.type === 'textarea') return h('textarea', { value: props.modelValue, class: 'b3-text-field sr-full', rows: item.rows || 3, placeholder: item.placeholder || '', onInput: (e: Event) => emit('input', val(e)) })
+      if (item.type === 'color') return h('input', { value: props.modelValue, type: 'color', class: 'sr-color', onChange: (e: Event) => emit('change', val(e)) })
+      if (item.type === 'text' || item.type === 'password' || item.type === 'search') {
+        return h('input', {
+          value: props.modelValue,
+          type: item.type === 'password' ? 'password' : 'text',
+          class: ['b3-text-field', item.stacked ? 'sr-full' : (item.wide ? 'sr-control-wide' : 'sr-control')],
+          placeholder: item.placeholder || '',
+          onInput: (e: Event) => emit('input', val(e)),
+          onChange: (e: Event) => emit('change', val(e)),
+          onKeyup: (e: KeyboardEvent) => e.key === 'Enter' && emit('enter'),
+        })
+      }
+      return h('input', { value: props.modelValue, type: 'range', class: 'b3-slider sr-control ariaLabel', min: item.min, max: item.max, step: item.step, 'data-position': 'north', 'data-tooltip-encoding': 'none', 'aria-label': `${props.modelValue}${item.unit || ''}`, onInput: (e: Event) => emit('input', Number(val(e))) })
     }
-    return () => h('li', { class: 'b3-list-item b3-list-item--hide-action' }, [
-      h('span', { class: 'b3-list-item__toggle fn__hidden' }),
-      h('span', { class: ['b3-list-item__text', { ariaLabel: !!props.hint }], 'aria-label': props.hint || undefined }, props.label),
-      h('span', { class: 'fn__space' }),
-      control()
-    ])
+    return () => {
+      const stacked = !!(props.item as any).stacked || (props.item as any).type === 'textarea' || (props.item as any).type === 'search'
+      return h('li', { class: ['b3-list-item b3-list-item--hide-action', { 'sr-col': stacked }] }, [
+        props.label ? h('span', { class: ['b3-list-item__text', { ariaLabel: !!props.hint }], 'aria-label': props.hint || undefined }, props.label) : null,
+        slots.before?.(),
+        control(),
+        slots.default?.(),
+      ])
+    }
   }
 })
 export const SettingRows = defineComponent({
@@ -283,22 +302,18 @@ export const SettingRows = defineComponent({
     return () => {
       const rows = props.rows as any[]
       if (props.loading || !rows.length) return h('li', { class: 'b3-list-item b3-list-item--hide-action' }, [
-        h('span', { class: 'b3-list-item__toggle fn__hidden' }),
         h('span', { class: ['b3-list-item__text', { ft__secondary: !props.loadLabel }] }, props.loading ? `${(props.i18n as any)?.loading || '加载中'}...` : (props.loadLabel || props.empty)),
-        props.loadLabel && !props.loading ? h('span', { class: 'fn__space' }) : null,
-        props.loadLabel && !props.loading ? h('span', { class: 'b3-list-item__action ariaLabel', 'data-position': 'west', 'data-tooltip-encoding': 'none', 'aria-label': props.loadLabel, onClick: (e: MouseEvent) => stop(e, () => emit('load')) }, [h('svg', [h('use', { 'xlink:href': '#iconRefresh' })])]) : null
+        props.loadLabel && !props.loading ? actionButton({ key: 'load', title: props.loadLabel, icon: '#iconRefresh', onClick: () => emit('load') }) : null
       ])
       if (rows[0]?.layout === 'grid') return h('li', { class: 'sr-resource-grid' }, rows.map((row: any) => h('div', { key: row.key, class: ['sr-resource-tile', { 'sr-resource-tile--active': row.active }], title: row.text, 'aria-label': row.text, onClick: (e: MouseEvent) => stop(e, row.pick) }, [
         row.graphic,
         h('span', { class: 'sr-resource-actions' }, (row.actions || []).map(actionButton))
       ])))
       return rows.map((row: any) => h('li', { key: row.key, class: ['b3-list-item', { 'b3-list-item--hide-action': !row.alwaysShowActions, 'b3-list-item--focus': row.active }], draggable: row.draggable, onClick: (e: MouseEvent) => stop(e, row.pick), onDragstart: row.dragstart, onDragend: row.dragend, onDragover: row.dragover, onDrop: row.drop }, [
-        h('span', { class: 'b3-list-item__toggle fn__hidden' }),
         row.graphic ? h('span', { class: 'b3-list-item__graphic' }, row.graphic) : null,
         h('span', { class: ['b3-list-item__text', { ariaLabel: !!row.hint }], 'aria-label': row.hint || undefined, style: row.textStyle }, row.text),
-        h('span', { class: 'fn__space' }),
         row.meta ? h('span', { class: ['b3-list-item__meta', { 'ariaLabel': !!row.metaTitle }], 'data-position': 'west', 'data-tooltip-encoding': 'none', 'aria-label': row.metaTitle || undefined }, row.meta) : null,
-        row.checkbox !== undefined ? h('label', { class: 'fn__flex-center', onClick: (e: MouseEvent) => e.stopPropagation() }, [h('input', { type: 'checkbox', class: 'b3-switch', checked: row.checkbox, disabled: row.disabled, onChange: (e: Event) => row.onCheck?.((e.target as HTMLInputElement).checked) })]) : null,
+        row.checkbox !== undefined ? h('input', { type: 'checkbox', class: 'b3-switch', checked: row.checkbox, disabled: row.disabled, onClick: (e: MouseEvent) => e.stopPropagation(), onChange: (e: Event) => row.onCheck?.((e.target as HTMLInputElement).checked) }) : null,
         ...(row.actions || []).filter((a: any) => a.show !== false).map(actionButton),
         row.action ? actionButton({ key: 'action', title: row.actionTitle, icon: row.actionIcon, disabled: row.actionDisabled, onClick: row.action }) : null
       ]))
@@ -340,24 +355,28 @@ export const setCustomBackgroundFromInput = async (settings: ReaderSettings, e: 
   try { await setCustomBackgroundImage(settings, file); return true }
   finally { input.value = '' }
 }
-export const licenseIcon = (type?: string) => ({ lifetime: '#iconLicenseLifetime', annual: '#iconLicenseAnnual', monthly: '#iconLicenseMonthly', trial: '#iconLicenseTrial' } as Record<string, string>)[type || ''] || '#iconLicenseTrial'
-export const licenseTypeText = (type: string | undefined, i18n: any) => {
-  if (type === 'free') return i18n?.basicVersion || '基础版'
-  const key = type === 'lifetime' ? 'lifetimeVersion' : type === 'annual' ? 'annualVersion' : type === 'monthly' ? 'monthlyVersion' : 'trialVersion'
-  return i18n?.[key] || ({ lifetime: '永久会员', annual: '年付会员', monthly: '月付会员', trial: '体验会员' } as Record<string, string>)[type || ''] || '会员'
+const LICENSE_ICONS: Record<string, string> = { lifetime: '#iconLicenseLifetime', annual: '#iconLicenseAnnual', monthly: '#iconLicenseMonthly', trial: '#iconLicenseTrial' }
+const LICENSE_TYPES: Record<string, [string, string]> = {
+  free: ['basicVersion', '基础版'], trial: ['trialVersion', '体验会员'],
+  monthly: ['monthlyVersion', '月付会员'], annual: ['annualVersion', '年付会员'], lifetime: ['lifetimeVersion', '永久会员'],
 }
-export const licenseAvatar = (avatar = '') => avatar || ((globalThis as any)?.window?.siyuan?.user?.userAvatarURL || '')
-export const licenseLines = (license: any, i18n: any = {}) => license ? [
-  `${license.userName || '思源用户'} · ID ${license.userId}`,
-  license.type === 'free' ? '开通会员后请点击“恢复权益”同步会员状态' : '',
-  license.expiresAt > 0 ? `${i18n.validUntil || '有效期至'} ${new Date(license.expiresAt).toLocaleDateString()}` : (i18n.permanent || '永久有效'),
-] .filter(Boolean) : ['扫码绑定后自动同步会员权益']
-export const getLicenseMedia = (license: any, avatar: string, i18n: any) => ({
-  avatar: licenseAvatar(avatar),
-  icon: licenseIcon(license?.type),
-  title: license ? licenseTypeText(license.type, i18n) : '思阅会员',
-  lines: licenseLines(license, i18n),
-})
+export const getLicenseMedia = (license: any, avatar: string, i18n: any, status?: string, waitingPayment = false) => {
+  const type = String(license?.type || '')
+  const [key, fallback] = LICENSE_TYPES[type] || ['trialVersion', '会员']
+  const exp = Number(license?.expiresAt || 0)
+  const sub = status === 'unauthenticated' ? '请先在思源「设置 → 账号」登录'
+    : waitingPayment ? '已绑定，等待小程序开通后自动生效…'
+      : !license ? '扫码绑定微信，跨端自动同步'
+        : status === 'expired' ? `${license.userName || license.userId} · 已过期`
+          : status === 'free' ? `${license.userName || license.userId} · 未开通会员`
+            : `${license.userName || license.userId} · ${exp > 0 ? `${i18n?.validUntil || '有效期至'} ${new Date(exp).toLocaleDateString()}` : (i18n?.permanent || '永久有效')}`
+  return {
+    avatar: avatar || ((globalThis as any)?.window?.siyuan?.user?.userAvatarURL || ''),
+    icon: LICENSE_ICONS[type] || '#iconLicenseTrial',
+    title: license ? (i18n?.[key] || fallback) : (status === 'unauthenticated' ? '未登录账号' : '思阅会员'),
+    sub,
+  }
+}
 
 // ===== 字体 =====
 let cachedFonts: FontFileInfo[] | null = null, fontScanTask: Promise<FontFileInfo[]> | null = null, loadedFontKey = '';

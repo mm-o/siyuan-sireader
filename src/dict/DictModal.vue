@@ -127,6 +127,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { openMembershipPanel } from '@/core/license'
 import type { DictCardData } from './online'
 import {
   decodeDictText, getActiveDictTabs, offlineDictManager, queryDictById,
@@ -378,7 +379,7 @@ async function copyVisible() {
   window.setTimeout(() => { copied.value = false }, 1200)
 }
 
-const openLicense = () => (window as any)._openLicense?.()
+const openLicense = () => openMembershipPanel()
 
 onMounted(() => {
   if (word.value) void runQuery()

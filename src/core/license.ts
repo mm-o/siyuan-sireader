@@ -1,488 +1,581 @@
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { showMessage } from 'siyuan'
 import { storageEngine, type StorageKey } from './storage'
 import { diagnosticLog } from './diagnostics'
 import { forwardProxy } from '@/api'
 
+export type LicensePlan = 'free' | 'trial' | 'monthly' | 'annual' | 'lifetime'
+export type LicenseStatus = 'unauthenticated' | 'unbound' | 'free' | 'active' | 'expired'
+
 export interface LicenseInfo {
   userId: string
   userName: string
-  type: string
+  type: LicensePlan
   activatedAt: number
   expiresAt: number
-  features: string[]
-  licenseVersion: number
   lastVerifiedAt: number
-  isValid: boolean
-  source: 'membership'
+  token: string
 }
 
-export interface LicenseResult {
-  success: boolean
-  license?: LicenseInfo
-  message?: string
-  error?: string
+export interface SiyuanUser {
+  userId: string
+  userName: string
+  avatar: string
 }
 
-async function parseBindingSessionResponse(response: Pick<Response, 'ok' | 'status' | 'json'>) {
-  let payload: any
+export const PAID_FEATURES = {
+  'reader-theme': { plan: 'trial', label: '阅读主题' },
+  'reader-stats': { plan: 'trial', label: '详细阅读统计' },
+  'folder-group': { plan: 'trial', label: '分组管理' },
+  'book-edit': { plan: 'trial', label: '书籍编辑' },
+  'batch-operation': { plan: 'trial', label: '批量操作' },
+  'tts': { plan: 'trial', label: '语音朗读' },
+  'translate': { plan: 'trial', label: '划词翻译' },
+  'dict-offline': { plan: 'trial', label: '离线词典' },
+  'dict-advanced': { plan: 'trial', label: '高级在线词典' },
+  'smart-group': { plan: 'monthly', label: '智能分组' },
+  'book-search': { plan: 'monthly', label: '在线搜书' },
+  'tts-online': { plan: 'monthly', label: '在线语音' },
+  'quick-mark': { plan: 'annual', label: '快速标注' },
+  'quick-send': { plan: 'annual', label: '快捷发送' },
+} as const satisfies Record<string, { plan: Exclude<LicensePlan, 'free'>; label: string }>
+
+export type FeatureKey = keyof typeof PAID_FEATURES
+
+const LEVELS: Record<LicensePlan, number> = { free: 0, trial: 1, monthly: 2, annual: 3, lifetime: 4 }
+const PLAN_LABELS: Record<LicensePlan, string> = {
+  free: '基础版', trial: '体验会员', monthly: '月付会员', annual: '年付会员', lifetime: '永久会员',
+}
+
+// 服务端 ECDSA P-256 公钥，用于离线验签，防止本地篡改或跨账号复制许可文件
+export const LICENSE_PUBLIC_JWK: JsonWebKey = {
+  kty: 'EC',
+  crv: 'P-256',
+  x: 'n-9vpzRoScyxc7xN_WaysHyhua__omFkf7fTnwJXYA8',
+  y: 'ijrMPaXS8BIz3T-Pv-G3b7chQjAyoRRBVwITLenIoyc',
+}
+
+const DAY = 24 * 60 * 60 * 1000
+const PAID_REFRESH_MS = 7 * DAY
+const FREE_REFRESH_MS = 6 * 60 * 60 * 1000
+const OFFLINE_GRACE_MS = 14 * DAY
+const AUTO_SYNC_COOLDOWN_MS = 10 * 60 * 1000
+const CLOCK_SKEW_MS = 5 * 60 * 1000
+const PAYMENT_WAIT_MS = 5 * 60 * 1000
+
+const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
+
+const fromBase64Url = (value: string): Uint8Array => {
+  const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4)
+  const bin = atob(padded)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return bytes
+}
+
+const keyCache = new WeakMap<JsonWebKey, Promise<CryptoKey>>()
+const getVerifyKey = (jwk: JsonWebKey) => {
+  let cached = keyCache.get(jwk)
+  if (!cached) {
+    cached = crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'])
+    keyCache.set(jwk, cached)
+  }
+  return cached
+}
+
+export async function verifyLicenseToken(
+  token: unknown,
+  expectedUserId?: string,
+  jwk: JsonWebKey = LICENSE_PUBLIC_JWK,
+  now = Date.now(),
+): Promise<LicenseInfo | null> {
+  if (typeof token !== 'string' || !globalThis.crypto?.subtle) return null
+  const [dataB64, sigB64, extra] = token.split('.')
+  if (!dataB64 || !sigB64 || extra !== undefined) return null
   try {
-    payload = await response.json()
-  }
-  catch {
-    throw new Error('绑定状态响应格式错误')
-  }
-
-  if (!response.ok) {
-    if (response.status === 404 || response.status === 410) return null
-    throw new Error(payload?.message || `绑定状态读取失败（${response.status}）`)
-  }
-
-  const status = String(payload?.status || '').toLowerCase()
-  if (status === 'error') throw new Error(payload.message || '绑定状态读取失败')
-  if (status === 'ready' || status === 'expired') return null
-  if (status === 'bound' && !payload?.binding?.accountId) {
-    throw new Error('绑定状态响应缺少账号信息')
-  }
-  return payload
-}
-
-async function refreshCachedMembership<T>({ cached, refresh, persist, clear, isUsable }: {
-  cached: T | null
-  refresh: () => Promise<T | null>
-  persist: (value: T) => Promise<unknown>
-  clear: () => Promise<unknown>
-  isUsable: (value: T) => boolean
-}): Promise<T | null> {
-  let fresh: T | null
-  try {
-    fresh = await refresh()
-  }
-  catch {
-    return cached && isUsable(cached) ? cached : null
-  }
-
-  if (!fresh) {
-    try {
-      await clear()
+    const sig = fromBase64Url(sigB64)
+    const ok = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      await getVerifyKey(jwk),
+      sig.buffer.slice(sig.byteOffset, sig.byteOffset + sig.byteLength) as ArrayBuffer,
+      new TextEncoder().encode(dataB64),
+    )
+    if (!ok) return null
+    const p = JSON.parse(new TextDecoder().decode(fromBase64Url(dataB64)))
+    const userId = String(p?.sub || '').trim()
+    const type = String(p?.plan || '') as LicensePlan
+    const iat = Number(p?.iat)
+    const exp = Number(p?.exp || 0)
+    const act = Number(p?.act || 0)
+    if (p?.prod !== 'sireader' || !userId || (expectedUserId && userId !== expectedUserId)) return null
+    if (!(type in LEVELS) || !Number.isFinite(iat) || iat <= 0 || iat > now + CLOCK_SKEW_MS) return null
+    if (!Number.isFinite(exp) || exp < 0) return null
+    return {
+      userId,
+      userName: String(p.name || userId),
+      type,
+      activatedAt: Number.isFinite(act) && act > 0 ? act : 0,
+      expiresAt: exp,
+      lastVerifiedAt: iat,
+      token,
     }
-    catch {
-      // Do not revive the cached entitlement when local cleanup itself fails.
-    }
+  } catch {
     return null
   }
-
-  try {
-    await persist(fresh)
-  }
-  catch {
-    // A verified server result remains authoritative even if local persistence fails.
-  }
-  return fresh
 }
 
-const PAID_FEATURES: Record<string, string> = {
-  'reader-theme': 'trial',
-  'reader-stats': 'trial',
-  'quick-mark': 'annual',
-  'quick-send': 'annual',
-  'folder-group': 'trial',
-  'smart-group': 'monthly',
-  'book-edit': 'trial',
-  'batch-operation': 'trial',
-  'doc-assets': 'monthly',
-  'book-search': 'monthly',
-  'tts': 'trial',
-  'tts-online': 'monthly',
-  'translate': 'trial',
-  'dict-offline': 'trial',
-  'dict-advanced': 'trial',
+interface StoredLicense {
+  token: string
+  reportedDay?: string
 }
 
-const LEVELS: Record<string, number> = { free: 0, trial: 1, monthly: 2, annual: 3, lifetime: 4 }
 const usageTasks = new Map<string, Promise<void>>()
 const usageRetryAt = new Map<string, number>()
-const usageReportedDays = new Map<string, string>()
 
 export class LicenseManager {
   static readonly API = import.meta.env.VITE_MEMBERSHIP_API_BASE || 'https://vip.745201.xyz'
   static readonly KEY = 'sireader_license'
-  static readonly REFRESH_INTERVAL = 7 * 24 * 60 * 60 * 1000
-  private static readonly licenseKey: StorageKey<LicenseInfo | null> = { name: LicenseManager.KEY, defaultValue: () => null }
-  private static operationId(label: string) { return `${label}:${Date.now().toString(36)}:${Math.random().toString(36).slice(2)}` }
+  static readonly REFRESH_INTERVAL = PAID_REFRESH_MS
+  static readonly FREE_REFRESH_INTERVAL = FREE_REFRESH_MS
+  static readonly OFFLINE_GRACE = OFFLINE_GRACE_MS
+
+  private static readonly licenseKey: StorageKey<StoredLicense | null> = {
+    name: LicenseManager.KEY,
+    defaultValue: () => null,
+  }
+  private static licenseTask: Promise<LicenseInfo | null> | null = null
+  private static lastAutoSyncAt = 0
+  private static lastReportedDay = ''
+
+  static resetInternalState() {
+    this.licenseTask = null
+    this.lastAutoSyncAt = 0
+    this.lastReportedDay = ''
+  }
+
   private static async requestJson(url: string, init: RequestInit = {}) {
-    const send = () => forwardProxy(url, init.method || 'GET', typeof init.body === 'string' ? init.body : {}, [], 15000, String((init.headers as Record<string, string> | undefined)?.['Content-Type'] || 'application/json'))
-    let result: any
+    const method = init.method || 'GET'
+    const bodyText = typeof init.body === 'string' ? init.body : undefined
+
+    // 浏览器/Electron 优先走原生 fetch（支持系统代理、HTTP/3 与 Happy Eyeballs，避开内核 Go net/http 超时）
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), 6000)
+      try {
+        const res = await fetch(url, {
+          method,
+          headers: bodyText ? { 'Content-Type': 'application/json' } : undefined,
+          body: bodyText,
+          signal: ctrl.signal,
+          cache: 'no-store',
+        })
+        return { ok: res.ok, status: res.status, data: await res.json().catch(() => ({})) }
+      } catch (error) {
+        diagnosticLog('warn', 'license.fetch.fallback', { url: url.replace(/\?.*$/, ''), error: String(error).slice(0, 200) })
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+
+    const send = () => forwardProxy(url, method, bodyText ?? {}, [], 8000, 'application/json')
     const startedAt = Date.now()
+    let result: any
     try {
       result = await send()
-    }
-    catch (error) {
-      // 内核直连被重置（RST）等瞬时故障换一条连接重试一次，新连接常能命中另一条边缘线路；超时类失败不重试，避免启动多等一个 15s
-      diagnosticLog('warn', 'license.request.retry', { url: url.replace(/\?.*$/, ''), error: String(error instanceof Error ? error.message : error).slice(0, 300) })
+    } catch (error) {
+      diagnosticLog('warn', 'license.request.retry', { url: url.replace(/\?.*$/, ''), error: String(error).slice(0, 200) })
       if (Date.now() - startedAt > 3000) throw error
       result = await send()
     }
-    let body: any = {}
-    try { body = typeof result?.body === 'string' ? JSON.parse(result.body || '{}') : result?.body || {} } catch {}
-    return { ok: Number(result?.status) >= 200 && Number(result?.status) < 300, status: Number(result?.status || 0), data: body }
+    let data: any = {}
+    try { data = typeof result?.body === 'string' ? JSON.parse(result.body || '{}') : result?.body || {} } catch {}
+    const status = Number(result?.status || 0)
+    return { ok: status >= 200 && status < 300, status, data }
   }
 
-  static can(feature: string, license: LicenseInfo | null): boolean {
-    const required = PAID_FEATURES[feature]
-    if (!required) return true
-    if (!license || !this.isUsable(license)) return false
-    return (LEVELS[license.type] || 0) >= (LEVELS[required] || 0)
+  static isUsable(license: LicenseInfo, now = Date.now()): boolean {
+    return now - license.lastVerifiedAt <= this.OFFLINE_GRACE && (license.expiresAt === 0 || license.expiresAt > now)
   }
 
-  private static licenseTask: Promise<LicenseInfo | null> | null = null
-  static getLicense(): Promise<LicenseInfo | null> {
-    return this.licenseTask ||= this.readLicense().finally(() => { this.licenseTask = null })
+  static can(feature: string, license: LicenseInfo | null, now = Date.now()): boolean {
+    const rule = (PAID_FEATURES as Record<string, { plan: LicensePlan; label: string }>)[feature]
+    if (!rule) return true
+    return !!license && this.isUsable(license, now) && LEVELS[license.type] >= LEVELS[rule.plan]
   }
 
-  private static async readLicense(): Promise<LicenseInfo | null> {
-    let license: LicenseInfo | null = null
+  static getLicense(force = false): Promise<LicenseInfo | null> {
+    if (force) return this.readLicense(true)
+    return this.licenseTask ||= this.readLicense(false).finally(() => { this.licenseTask = null })
+  }
+
+  private static async loadStored(expectedUserId: string): Promise<{ license: LicenseInfo | null; invalid: boolean }> {
+    const state = await storageEngine.readState(this.licenseKey)
+    const stored = state.found ? state.value : null
+    if (!stored) return { license: null, invalid: false }
+    const license = await verifyLicenseToken((stored as any)?.token, expectedUserId)
+    if (!license) return { license: null, invalid: true }
+    this.lastReportedDay = String((stored as any)?.reportedDay || '')
+    return { license, invalid: false }
+  }
+
+  static async clearStored() {
+    this.lastReportedDay = ''
     try {
-      license = await this.loadStored()
-      if (!license || !this.isUsable(license)) return null
-      if (license.type !== 'free' && Date.now() - license.lastVerifiedAt < this.REFRESH_INTERVAL) {
-        void this.reportUsage(license.userId)
-        return license
+      await storageEngine.transact(this.licenseKey, [{ id: `license-clear:${Date.now().toString(36)}`, type: 'set', path: [], value: null }])
+    } catch {}
+  }
+
+  static async save(license: LicenseInfo, reportedDay = this.lastReportedDay) {
+    this.lastReportedDay = reportedDay
+    const value: StoredLicense = { token: license.token, ...(reportedDay ? { reportedDay } : {}) }
+    await storageEngine.transact(this.licenseKey, [{ id: `license:${Date.now().toString(36)}`, type: 'set', path: [], value }])
+  }
+
+  private static async readLicense(force: boolean, knownUser?: SiyuanUser | null, onLocal?: (v: LicenseInfo | null) => void): Promise<LicenseInfo | null> {
+    const user = knownUser !== undefined ? knownUser : await this.getUser()
+    if (!user) return null
+
+    let cached: LicenseInfo | null = null
+    let invalidStored = false
+    try {
+      const loaded = await this.loadStored(user.userId)
+      cached = loaded.license
+      invalidStored = loaded.invalid
+    } catch {
+      return null
+    }
+
+    const now = Date.now()
+    const usable = !!cached && this.isUsable(cached, now)
+    if (usable) onLocal?.(cached)
+
+    if (!force && usable && cached) {
+      const ttl = cached.type === 'free' ? this.FREE_REFRESH_INTERVAL : this.REFRESH_INTERVAL
+      if (now - cached.lastVerifiedAt < ttl) {
+        if (cached.type !== 'free') void this.reportUsage(cached)
+        return cached
       }
-      return await refreshCachedMembership({
-        cached: license,
-        refresh: () => this.verifyFromServer(),
-        persist: fresh => this.save(fresh),
-        clear: () => storageEngine.transact(this.licenseKey, [
-          { id: this.operationId('license-clear'), type: 'set', path: [], value: null },
-        ]),
-        isUsable: value => this.isUsable(value),
-      })
     }
-    catch {
-      return license && this.isUsable(license) ? license : null
-    }
-  }
 
-  static async recover(): Promise<LicenseResult> {
-    const user = await this.getUser()
-    if (!user) return { success: false, error: '未检测到当前思源账号' }
-    try {
-      const license = await this.verifyFromServer(user)
-      if (!license || license.type === 'free') return { success: false, error: '未检测到有效会员权益' }
-      await this.save(license)
-      return { success: true, license, message: '会员权益已同步' }
+    if (!force && !usable && now - this.lastAutoSyncAt < AUTO_SYNC_COOLDOWN_MS) {
+      if (invalidStored) void this.clearStored()
+      return null
     }
-    catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : '恢复权益失败' }
+    this.lastAutoSyncAt = now
+
+    try {
+      const fresh = await this.verifyFromServer(user)
+      if (!fresh) {
+        await this.clearStored()
+        return null
+      }
+      await this.save(fresh).catch(() => undefined)
+      if (fresh.type !== 'free' && this.isUsable(fresh)) void this.reportUsage(fresh)
+      return fresh
+    } catch {
+      if (invalidStored) void this.clearStored()
+      return usable ? cached : null
     }
   }
 
   static async verifyFromServer(user?: { userId: string; userName: string }): Promise<LicenseInfo | null> {
     const account = user || await this.getUser()
     if (!account) return null
-    const response = await this.requestJson(`${this.API}/state?account=${encodeURIComponent(account.userId)}`)
-    if (!response.ok) {
-      if (response.status === 404) return null
-      throw new Error(response.data?.message || response.data?.error || `会员信息读取失败（${response.status}）`)
+    const res = await this.requestJson(`${this.API}/state?account=${encodeURIComponent(account.userId)}`)
+    if (!res.ok) {
+      if (res.status === 404) return null
+      throw new Error(res.data?.message || res.data?.error || `会员信息读取失败（${res.status}）`)
     }
-    if (!Array.isArray(response.data) && !Array.isArray(response.data?.memberships) && !Array.isArray(response.data?.data?.memberships)) throw new Error('会员服务响应格式错误')
-    const license = this.fromMemberships(response.data, account)
-    if (license && license.type !== 'free' && this.isUsable(license)) void this.reportUsage(account.userId)
-    return license
+    if (!res.data?.binding?.accountId) return null
+    if (!globalThis.crypto?.subtle) throw new Error('当前处于非安全 HTTP 环境，请通过 localhost 或 HTTPS 访问以校验会员凭证')
+    const verified = await verifyLicenseToken(res.data?.tokens?.sireader, account.userId)
+    if (!verified) throw new Error('会员凭证校验失败，请稍后重试')
+    return verified
   }
 
-  private static reportUsage(userId: string): Promise<void> {
-    const accountId = String(userId || '').trim()
-    if (!accountId) return Promise.resolve()
+  static reportUsage(license: LicenseInfo): Promise<void> {
+    const accountId = license.userId.trim()
+    if (!accountId || license.type === 'free') return Promise.resolve()
     const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
-    const key = `sireader:${accountId}`
-    const storageKey: StorageKey<string> = {
-      name: `plugin_usage_report_day:sireader:${encodeURIComponent(accountId)}`,
-      defaultValue: () => '',
-    }
-    if (usageReportedDays.get(key) === day) return Promise.resolve()
-    const existing = usageTasks.get(key)
+    if (this.lastReportedDay === day) return Promise.resolve()
+    const existing = usageTasks.get(accountId)
     if (existing) return existing
-    const retryAt = usageRetryAt.get(key) || 0
-    if (retryAt > Date.now()) return Promise.resolve()
-    usageRetryAt.delete(key)
+    if ((usageRetryAt.get(accountId) || 0) > Date.now()) return Promise.resolve()
+    usageRetryAt.delete(accountId)
 
     const task = (async () => {
-      const reportedDay = await storageEngine.read(storageKey).catch(() => '')
-      if (reportedDay === day) {
-        usageReportedDays.set(key, day)
-        return
-      }
-      const response = await this.requestJson(`${this.API}/report`, {
+      const res = await this.requestJson(`${this.API}/report`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: accountId, product: 'sireader' }),
       })
-      if (!response.ok || response.data?.success !== true || response.data?.skipped === true) throw new Error('插件统计上报失败')
-      usageReportedDays.set(key, day)
-      await storageEngine.transact(storageKey, [{ id: this.operationId('usage-day'), type: 'set', path: [], value: day }]).catch(() => undefined)
+      if (!res.ok || res.data?.success !== true) throw new Error('report failed')
+      await this.save(license, day).catch(() => undefined)
     })().catch(() => {
-      usageRetryAt.set(key, Date.now() + 60_000)
-    }).finally(() => usageTasks.delete(key))
-    usageTasks.set(key, task)
+      usageRetryAt.set(accountId, Date.now() + 60_000)
+    }).finally(() => usageTasks.delete(accountId))
+    usageTasks.set(accountId, task)
     return task
   }
 
-  static async createMiniProgramBindingQr(account?: { userId?: string; userName?: string }) {
-    const user = account?.userId
-      ? { userId: String(account.userId), userName: String(account.userName || '思源账号') }
-      : await this.getUser()
-    if (!user?.userId) throw new Error('未检测到当前思源账号')
+  static async verifyBindingSession(token: string, expectedUserId?: string): Promise<LicenseInfo | null> {
+    const res = await this.requestJson(`${this.API}/bind/${encodeURIComponent(token)}`)
+    const payload = res.data
+    if (!res.ok) {
+      if (res.status === 404 || res.status === 410) return null
+      throw new Error(payload?.message || `绑定状态读取失败（${res.status}）`)
+    }
+    const status = String(payload?.status || '').toLowerCase()
+    if (status === 'error') throw new Error(payload?.message || '绑定状态读取失败')
+    if (status !== 'bound') return null
 
-    const response = await this.requestJson(`${this.API}/bind`, {
+    const boundId = String(payload?.binding?.accountId || '')
+    if (!boundId) throw new Error('绑定状态响应缺少账号信息')
+    if (!globalThis.crypto?.subtle) throw new Error('当前处于非安全 HTTP 环境，请通过 localhost 或 HTTPS 访问以校验会员凭证')
+    const verified = await verifyLicenseToken(payload?.tokens?.sireader, expectedUserId || boundId)
+    if (!verified) throw new Error('绑定凭证校验失败，请重试')
+    return verified
+  }
+
+  static async bind(signal?: AbortSignal, onQr?: (qr: { data: string; expiresAt: string }) => void): Promise<LicenseInfo | null> {
+    const user = await this.getUser()
+    if (!user?.userId) throw new Error('未检测到当前思源账号，请先在思源设置中登录账号')
+    const res = await this.requestJson(`${this.API}/bind`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ accountId: user.userId, accountName: user.userName, source: '思阅插件' }),
     })
-    const payload = response.data
-    if (!response.ok || !payload.token) throw new Error(payload.message || `绑定二维码生成失败（${response.status}）`)
-
-    // 小程序码接口直接返回图片，交给浏览器原生加载，避免读取和转码大图片。
-    return { data: `${this.API}/bind/${encodeURIComponent(payload.token)}/code`, token: payload.token as string, expiresAt: payload.expiresAt || '' }
-  }
-
-  static async bind(account?: { userId?: string; userName?: string }, signal?: AbortSignal, onQr?: (qr: { data: string; expiresAt: string }) => void) {
-    const session = await this.createMiniProgramBindingQr(account)
+    if (!res.ok || !res.data?.token) throw new Error(res.data?.message || `绑定二维码生成失败（${res.status}）`)
     if (signal?.aborted) return null
-    onQr?.({ data: session.data, expiresAt: session.expiresAt })
-    return this.waitForBinding(session.token, session.expiresAt, signal)
-  }
 
-  static async verifyBindingSession(token: string): Promise<LicenseInfo | null> {
-    const response = await this.requestJson(`${this.API}/bind/${encodeURIComponent(token)}`)
-    const data = await parseBindingSessionResponse({
-      ok: response.ok,
-      status: response.status,
-      json: async () => response.data,
-    })
-    if (!data?.binding?.accountId) return null
-    const binding = data.binding || data.data?.binding
-    if (!binding?.accountId) return null
-    const license = this.fromMemberships(data, {
-      userId: String(binding.accountId),
-      userName: String(binding.accountName || '思源账号'),
-    }) || this.normalizeLicense({ userId: String(binding.accountId), userName: String(binding.accountName || '思源账号'), type: 'free', activatedAt: 0, expiresAt: 0, features: [], licenseVersion: 1, lastVerifiedAt: Date.now() })
-    if (license.type !== 'free' && this.isUsable(license)) void this.reportUsage(license.userId)
-    return license
-  }
+    const token = String(res.data.token)
+    const expiresAt = String(res.data.expiresAt || '')
+    onQr?.({ data: `${this.API}/bind/${encodeURIComponent(token)}/code`, expiresAt })
 
-  static async waitForBinding(token: string, expiresAt = '', signal?: AbortSignal): Promise<LicenseInfo | null> {
-    const deadline = Date.parse(expiresAt) || Date.now() + 10 * 60 * 1000
+    const deadline = Date.parse(expiresAt) || Date.now() + 5 * 60 * 1000
     let delay = 1500
     while (Date.now() < deadline && !signal?.aborted) {
-      const license = await this.verifyBindingSession(token)
+      const license = await this.verifyBindingSession(token, user.userId)
       if (license) return license
-      await new Promise<void>(resolve => setTimeout(resolve, delay))
-      delay = Math.min(5000, delay + 750)
+      await sleep(delay)
+      delay = Math.min(4000, delay + 500)
     }
     return null
   }
 
-  static async save(license: LicenseInfo) {
-    await storageEngine.transact(this.licenseKey, [{ id: this.operationId('license'), type: 'set', path: [], value: this.normalizeLicense(license) }])
-  }
-
-  static async getUserAvatar(): Promise<string | null> {
-    const cached = (globalThis as any)?.window?.siyuan?.user?.userAvatarURL
-    if (cached) return String(cached)
+  static async getUser(): Promise<SiyuanUser | null> {
+    const pick = (u: any): SiyuanUser | null => u?.userId
+      ? { userId: String(u.userId), userName: String(u.userName || u.userNickname || u.name || u.userId), avatar: String(u.userAvatarURL || '') }
+      : null
+    const cached = pick((globalThis as any)?.window?.siyuan?.user)
+    if (cached) return cached
     try {
-      const response = await fetch('/api/setting/getCloudUser', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
-      })
-      const payload = await response.json().catch(() => ({})) as any
-      return response.ok && payload.code === 0 && payload.data?.userAvatarURL ? String(payload.data.userAvatarURL) : null
-    }
-    catch {
-      return null
-    }
-  }
-
-  static async getUser(): Promise<{ userId: string; userName: string } | null> {
-    const cached = (globalThis as any)?.window?.siyuan?.user
-    if (cached?.userId) return {
-      userId: String(cached.userId),
-      userName: String(cached.userName || cached.userNickname || cached.userId),
-    }
+      const res = await fetch('/api/system/getConf')
+      const p = await res.json().catch(() => ({})) as any
+      const user = pick(p.data?.user || p.data?.account || p.data?.conf?.user || p.user)
+      if (res.ok && user) return user
+    } catch {}
     try {
-      const response = await fetch('/api/system/getConf')
-      const payload = await response.json().catch(() => ({})) as any
-      const user = payload.data?.user || payload.data?.account || payload.data?.conf?.user || payload.user
-      if (response.ok && user?.userId) return {
-        userId: String(user.userId),
-        userName: String(user.userName || user.userNickname || user.name || user.userId),
-      }
-    }
-    catch { /* continue to the cloud-account fallback */ }
-    try {
-      const response = await fetch('/api/setting/getCloudUser', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
-      })
-      const payload = await response.json().catch(() => ({})) as any
-      const user = payload.data
-      return response.ok && payload.code === 0 && user?.userId
-        ? { userId: String(user.userId), userName: String(user.userName || user.userNickname || user.userId) }
-        : null
-    }
-    catch {
-      return null
-    }
+      const res = await fetch('/api/setting/getCloudUser', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      const p = await res.json().catch(() => ({})) as any
+      if (res.ok && p.code === 0) return pick(p.data)
+    } catch {}
+    return null
   }
 
-  static normalizeLicense(payload: Partial<LicenseInfo> & { userId: string; type: string }): LicenseInfo {
-    const expiresAt = this.toTimestamp(payload.expiresAt)
-    return {
-      userId: String(payload.userId || ''),
-      userName: String(payload.userName || ''),
-      type: String(payload.type || ''),
-      activatedAt: this.toTimestamp(payload.activatedAt),
-      expiresAt,
-      features: Array.isArray(payload.features) ? payload.features : [],
-      licenseVersion: Number(payload.licenseVersion || 1),
-      lastVerifiedAt: Number(payload.lastVerifiedAt || Date.now()),
-      isValid: expiresAt <= 0 || expiresAt > Date.now(),
-      source: 'membership',
-    }
+  static syncForStore(force: boolean, user: SiyuanUser, onLocal: (v: LicenseInfo | null) => void) {
+    return this.readLicense(force, user, onLocal)
   }
-
-  private static async loadStored(): Promise<LicenseInfo | null> {
-    const state = await storageEngine.readState(this.licenseKey)
-    const stored: any = state.found ? state.value : null
-    // v1.3.9~v2.2.x 把授权包在 { version: 2, license, lastReport } 里，升级后旧文件仍在磁盘上
-    const raw: any = stored?.version === 2 && stored.license && typeof stored.license === 'object' && !stored.userId ? stored.license : stored
-    if (!raw || typeof raw !== 'object' || raw.encrypted || !raw.userId || !raw.type) return null
-    const license = this.normalizeLicense(raw)
-    if (raw !== stored) void this.save(license).catch(() => undefined)
-    return license
-  }
-
-  private static fromMemberships(data: any, account: { userId: string; userName: string }): LicenseInfo | null {
-    const memberships = Array.isArray(data)
-      ? data
-      : Array.isArray(data.memberships) ? data.memberships : Array.isArray(data.data?.memberships) ? data.data.memberships : []
-    const item = memberships.filter((membership: any) => {
-      if (String(membership?.product || '').toLowerCase() !== 'sireader') return false
-      const status = String(membership?.status || '').toLowerCase()
-      return status === 'active'
-    }).sort((a: any, b: any) => {
-      const rank = (value: any) => ({ trial: 1, monthly: 2, annual: 3, lifetime: 4 }[String(value?.plan || value?.type || '').toLowerCase()] || 0)
-      const rankDiff = rank(b) - rank(a)
-      if (rankDiff) return rankDiff
-      const expiry = (value: any) => Number(value?.expiresAt ?? value?.expires_at ?? 0)
-      const aExpiry = expiry(a); const bExpiry = expiry(b)
-      if (aExpiry === 0 && bExpiry !== 0) return -1
-      if (bExpiry === 0 && aExpiry !== 0) return 1
-      return bExpiry - aExpiry
-    })[0]
-    if (!item) {
-      const binding = data.binding || data.data?.binding
-      return binding?.accountId ? this.normalizeLicense({ userId: account.userId, userName: String(binding.accountName || account.userName), type: 'free', activatedAt: 0, expiresAt: 0, features: [], licenseVersion: 1, lastVerifiedAt: Date.now() }) : null
-    }
-
-    const binding = data.binding || data.data?.binding
-    return this.normalizeLicense({
-      userId: account.userId,
-      userName: String(binding?.accountName || account.userName),
-      type: String(item.plan || item.type || 'monthly'),
-      activatedAt: this.toTimestamp(item.activatedAt ?? item.activated_at),
-      expiresAt: this.toTimestamp(item.expiresAt ?? item.expires_at),
-      features: Array.isArray(item.features) ? item.features : [],
-      licenseVersion: Number(item.licenseVersion || item.license_version || 1),
-      lastVerifiedAt: Date.now(),
-    })
-  }
-
-  private static isUsable(license: LicenseInfo): boolean {
-    return license.expiresAt <= 0 || license.expiresAt > Date.now()
-  }
-
-  private static toTimestamp(value: unknown): number {
-    if (value == null || value === '') return 0
-    const numeric = Number(value)
-    if (Number.isFinite(numeric)) return numeric
-    const parsed = Date.parse(String(value))
-    return Number.isFinite(parsed) ? parsed : 0
-  }
-
 }
 
-export function useLicense(_i18n?: any) {
-  const license = ref<LicenseInfo | null>(null)
-  const userAvatar = ref<string | null>(null)
-  const qr = ref<{ data: string; expiresAt: string } | null>(null)
-  const loading = ref(false)
-  const processing = ref(false)
-  let bindingAbort: AbortController | null = null
+// ===== 全局单例响应式 Store =====
+const licenseRef = ref<LicenseInfo | null>(null)
+const accountRef = ref<SiyuanUser | null>(null)
+const userAvatarRef = computed(() => accountRef.value?.avatar || null)
+const qrRef = ref<{ data: string; expiresAt: string } | null>(null)
+const processingRef = ref(false)
+const waitingPaymentRef = ref(false)
 
-  const updateLicense = async (value: LicenseInfo | null) => {
-    license.value = value
-    userAvatar.value = value ? await LicenseManager.getUserAvatar() : null
-  }
-  const load = async () => {
-    loading.value = true
-    try { await updateLicense(await LicenseManager.getLicense()) }
-    finally { loading.value = false }
-  }
-  const cancelBind = () => {
-    bindingAbort?.abort()
-    bindingAbort = null
-    qr.value = null
-    processing.value = false
-  }
-  const bind = async () => {
-    cancelBind()
-    const controller = new AbortController()
-    bindingAbort = controller
-    processing.value = true
-    qr.value = { data: '', expiresAt: '' }
-    try {
-      const synced = await LicenseManager.bind(undefined, controller.signal, value => { qr.value = value })
-      if (controller.signal.aborted) return
-      qr.value = null
-      if (!synced) return showMessage('绑定二维码已失效，请重新生成', 3000, 'error')
-      await LicenseManager.save(synced)
-      window.dispatchEvent(new CustomEvent('sireader:license-updated'))
-      await updateLicense(synced)
-      showMessage(synced.type !== 'free' ? '绑定成功，会员权益已同步' : '账号已绑定，当前为基础版', 2500, 'info')
-    }
-    catch (error) {
-      if (!controller.signal.aborted) {
-        qr.value = null
-        const message = error instanceof TypeError ? '会员服务连接失败，请检查网络后重试' : error instanceof Error ? error.message : '扫码绑定失败'
-        showMessage(message, 3000, 'error')
+let initialized = false
+let bindingAbort: AbortController | null = null
+let paymentAbort: AbortController | null = null
+let lastVisibilitySyncAt = 0
+
+export const licenseStatus = computed<LicenseStatus>(() => {
+  if (!accountRef.value) return 'unauthenticated'
+  if (!licenseRef.value) return 'unbound'
+  if (licenseRef.value.type === 'free') return 'free'
+  return LicenseManager.isUsable(licenseRef.value) ? 'active' : 'expired'
+})
+
+const canRef = computed(() => (feature: string) => LicenseManager.can(feature, licenseRef.value))
+
+function stopWaitingPayment() {
+  paymentAbort?.abort()
+  paymentAbort = null
+  waitingPaymentRef.value = false
+}
+
+async function waitForPayment(account: { userId: string; userName: string }) {
+  stopWaitingPayment()
+  const ctrl = new AbortController()
+  paymentAbort = ctrl
+  waitingPaymentRef.value = true
+  const deadline = Date.now() + PAYMENT_WAIT_MS
+  try {
+    while (Date.now() < deadline && !ctrl.signal.aborted) {
+      await sleep(3500)
+      if (ctrl.signal.aborted) return
+      const fresh = await LicenseManager.verifyFromServer(account).catch(() => null)
+      if (fresh && fresh.type !== 'free' && LicenseManager.isUsable(fresh)) {
+        await LicenseManager.save(fresh).catch(() => undefined)
+        licenseRef.value = fresh
+        showMessage(`已开通${PLAN_LABELS[fresh.type]}，权益已生效`, 3000, 'info')
+        return
       }
     }
-    finally {
-      if (bindingAbort === controller) {
-        bindingAbort = null
-        processing.value = false
-      }
+  } finally {
+    if (paymentAbort === ctrl) {
+      paymentAbort = null
+      waitingPaymentRef.value = false
     }
   }
-  const recover = async () => {
-    processing.value = true
-    try {
-      const result = await LicenseManager.recover()
-      if (!result.success || !result.license) return showMessage(result.error || '未检测到有效会员权益', 3000, 'error')
-      window.dispatchEvent(new CustomEvent('sireader:license-updated'))
-      showMessage(result.message || '会员权益已同步', 2500, 'info')
-    }
-    finally { processing.value = false }
+}
+
+export async function loadLicenseState(force = false) {
+  const user = await LicenseManager.getUser()
+  accountRef.value = user
+  if (!user) {
+    licenseRef.value = null
+    return null
   }
-  window.addEventListener('sireader:license-updated', load)
-  onScopeDispose(() => window.removeEventListener('sireader:license-updated', load))
-  const can = computed(() => (feature: string) => LicenseManager.can(feature, license.value))
-  const showUpgrade = (featureName: string) => showMessage(
-    `${featureName}需要相应会员权限<div style="margin-top:12px;text-align:right"><button class="b3-button b3-button--text" onclick="window._openLicenseContent?.()">查看会员</button></div>`,
+  processingRef.value = true
+  try {
+    const current = await LicenseManager.syncForStore(force, user, local => { licenseRef.value = local })
+    licenseRef.value = current
+    return current
+  } finally {
+    processingRef.value = false
+  }
+}
+
+const cancelBind = () => {
+  bindingAbort?.abort()
+  bindingAbort = null
+  qrRef.value = null
+  processingRef.value = false
+  stopWaitingPayment()
+}
+
+const bind = async () => {
+  cancelBind()
+  const ctrl = new AbortController()
+  bindingAbort = ctrl
+  processingRef.value = true
+  qrRef.value = { data: '', expiresAt: '' }
+  try {
+    const synced = await LicenseManager.bind(ctrl.signal, value => { qrRef.value = value })
+    if (ctrl.signal.aborted) return
+    qrRef.value = null
+    if (!synced) return showMessage('绑定二维码已失效，请重新生成', 3000, 'error')
+    await LicenseManager.save(synced)
+    accountRef.value = { userId: synced.userId, userName: synced.userName, avatar: accountRef.value?.avatar || '' }
+    licenseRef.value = synced
+    if (synced.type !== 'free') {
+      showMessage(`绑定成功，已同步${PLAN_LABELS[synced.type]}`, 2500, 'info')
+    } else {
+      showMessage('账号已绑定，在小程序开通会员后将自动生效', 3500, 'info')
+      void waitForPayment({ userId: synced.userId, userName: synced.userName })
+    }
+  } catch (error) {
+    if (!ctrl.signal.aborted) {
+      qrRef.value = null
+      showMessage(error instanceof TypeError ? '会员服务连接失败，请检查网络后重试' : (error instanceof Error ? error.message : '扫码绑定失败'), 3000, 'error')
+    }
+  } finally {
+    if (bindingAbort === ctrl) {
+      bindingAbort = null
+      processingRef.value = false
+    }
+  }
+}
+
+const recover = async () => {
+  stopWaitingPayment()
+  processingRef.value = true
+  try {
+    const user = await LicenseManager.getUser()
+    accountRef.value = user
+    if (!user) return showMessage('未检测到当前思源账号，请先在思源设置中登录账号', 3000, 'error')
+    const synced = await LicenseManager.verifyFromServer(user)
+    if (!synced) {
+      await LicenseManager.clearStored()
+      licenseRef.value = null
+      return showMessage('当前账号尚未绑定小程序，请先扫码绑定', 3000, 'error')
+    }
+    await LicenseManager.save(synced)
+    licenseRef.value = synced
+    if (synced.type === 'free') return showMessage('账号已绑定，当前为基础版', 2500, 'info')
+    void LicenseManager.reportUsage(synced)
+    showMessage('会员权益已同步', 2500, 'info')
+  } catch (error) {
+    showMessage(error instanceof Error ? error.message : '同步权益失败', 3000, 'error')
+  } finally {
+    processingRef.value = false
+  }
+}
+
+export function openMembershipPanel() {
+  const win = window as any
+  if (typeof win._sy_plugin_sample?.openSetting === 'function') win._sy_plugin_sample.openSetting(true)
+  else win._openLicense?.()
+}
+
+export function showUpgradePrompt(featureOrLabel: string, customLabel?: string) {
+  const rule = (PAID_FEATURES as Record<string, { plan: LicensePlan; label: string }>)[featureOrLabel]
+  const name = customLabel || rule?.label || featureOrLabel
+  const requirement = rule ? `需要${PLAN_LABELS[rule.plan]}及以上权限` : '需要相应会员权限'
+  showMessage(
+    `「${name}」${requirement}<div style="margin-top:12px;text-align:right"><button class="b3-button b3-button--text" onclick="(window._sy_plugin_sample?.openSetting?.(true) ?? window._openLicense?.())">查看会员</button></div>`,
     0,
     'info',
   )
-  onScopeDispose(cancelBind)
-  load()
-  return { license, userAvatar, qr, loading, processing, load, bind, cancelBind, recover, can, showUpgrade }
+}
+
+export const canUseFeature = (feature: string) => LicenseManager.can(feature, licenseRef.value)
+
+export function guardFeature(feature: FeatureKey | string, customLabel?: string): boolean {
+  if (canUseFeature(feature)) return true
+  showUpgradePrompt(feature, customLabel)
+  return false
+}
+
+const sharedStore = {
+  license: licenseRef,
+  account: accountRef,
+  status: licenseStatus,
+  userAvatar: userAvatarRef,
+  qr: qrRef,
+  processing: processingRef,
+  waitingPayment: waitingPaymentRef,
+  bind,
+  cancelBind,
+  recover,
+  can: canRef,
+  guard: guardFeature,
+  showUpgrade: showUpgradePrompt,
+}
+
+export function useLicense(_i18n?: any) {
+  if (!initialized) {
+    initialized = true
+    void loadLicenseState(false)
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || licenseStatus.value === 'active') return
+        if (Date.now() - lastVisibilitySyncAt < 15_000) return
+        lastVisibilitySyncAt = Date.now()
+        void loadLicenseState(true)
+      })
+    }
+  }
+  return sharedStore
 }

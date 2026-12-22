@@ -267,7 +267,7 @@ const submitProgressJump=async()=>{
   try{await reader?.goToFraction(fraction)}catch{showMessage(i18n.value.jumpFailed || 'Jump failed',1500,'error')}
 }
 const toggleTTS = () => {
-  if (!can.value('tts')) return showUpgrade(i18n.value.ttsReading || 'Read aloud')
+  if (!can.value('tts')) return showUpgrade('tts')
   window.dispatchEvent(new CustomEvent('tts:toggle-mini', { detail: { open: true } }))
   if (isEmbedPdfMode.value) {
     return ttsController.toggle(() => embedPdfReaderRef.value, currentSettings.value?.tts, undefined, getBookName())
@@ -610,7 +610,7 @@ const handlePrev=(distance?:number)=>flipPage('prev',distance)
 const handleNext=(distance?:number)=>flipPage('next',distance)
 const searchInputRef=ref<HTMLInputElement>()
 const toggleSearch=()=>{showSearch.value=!showSearch.value;showSearch.value&&(showQuickMark.value=quickMarkMode.value=false,setTimeout(()=>searchInputRef.value?.focus(),100))}
-const toggleQuickMark=()=>{if(!can.value('quick-mark'))return showUpgrade(i18n.value.quickMark || 'Quick annotation');showQuickMark.value=!showQuickMark.value;showQuickMark.value&&(showSearch.value=false);quickMarkMode.value=showQuickMark.value}
+const toggleQuickMark=()=>{if(!can.value('quick-mark'))return showUpgrade('quick-mark');showQuickMark.value=!showQuickMark.value;showQuickMark.value&&(showSearch.value=false);quickMarkMode.value=showQuickMark.value}
 const syncSearchNav=(r:any)=>{if(r)searchCurrentIndex.value=reader.searchManager.getCurrentIndex()}
 const handleSearch=async()=>{
   if(!searchQuery.value.trim())return

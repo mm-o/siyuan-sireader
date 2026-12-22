@@ -426,7 +426,7 @@ const confirmDeleteText = computed(() => confirmDelete.value?.type === 'batch'
 
 const createGroupDraft = (type: GroupType): GroupConfig => ({ id: `group_${Date.now()}`, name: '', icon: type === 'smart' ? '⚡' : '📁', order: groups.value.length, type, coverMode: 'default', cover: '', rules: createDefaultGroupRules() })
 const startEditGroup = (g?: GroupConfig, type: GroupType = 'folder') => {
-  if (!g && !can.value(type === 'smart' ? 'smart-group' : 'folder-group')) return showUpgrade(type === 'smart' ? '智能分组' : '分组')
+  if (!g && !can.value(type === 'smart' ? 'smart-group' : 'folder-group')) return showUpgrade(type === 'smart' ? 'smart-group' : 'folder-group')
   editingGroup.value = g ? { ...g, coverMode: g.coverMode === 'custom' || g.coverMode === 'books' ? g.coverMode : 'default', cover: g.cover || '', rules: g.rules || createDefaultGroupRules() } : createGroupDraft(type)
   modalMode.value = 'manage'
 }
@@ -557,7 +557,7 @@ const openBookPanel = async (mode: 'detail' | 'edit', book: Book, opts: { bindOn
   if (mode === 'edit') {
     // 绑定文档免费：没有「书籍编辑」权益时只放开绑定这一项，其它字段不展示。
     const member = can.value('book-edit')
-    if (!member && !opts.bindOnly) return showUpgrade('书籍编辑')
+    if (!member && !opts.bindOnly) return showUpgrade('book-edit')
     editBindOnly.value = !member
     editingBook.value = panelBook.value.url
     resetEditForm()
@@ -643,7 +643,7 @@ const showContextMenu = (book: Book, e: MouseEvent) => {
 }
 
 const batchOp = async (op: 'rate' | 'status' | 'remove' | 'tags' | 'groups', value?: number | BookStatus) => {
-  if (!can.value('batch-operation')) return showUpgrade('批量操作')
+  if (!can.value('batch-operation')) return showUpgrade('batch-operation')
   const urls = selectedBookUrls.value
   if (!urls.length) return
   const done = async (res: any, action: string) => { batchMode.value = null; await refresh(); showResult(res.success, res.failed, `${action} ${res.success} 本`); if (!res.failed) exitSelection() }
@@ -667,7 +667,7 @@ const batchClearList = async (kind: 'tags' | 'groups', text: string, ok: string)
 }
 const completeSelectedData = async () => {
   if (!selectedCount.value) return
-  if (!can.value('batch-operation')) return showUpgrade('批量操作')
+  if (!can.value('batch-operation')) return showUpgrade('batch-operation')
   if (completingData.value) return
   completingData.value = true
   completionProgress.value = { done: 0, total: selectedBookUrls.value.length }

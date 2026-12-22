@@ -11,10 +11,10 @@ describe('license QR presentation', () => {
     expect(source).toContain('sr-license-qr-frame')
     expect(source).toContain('<img v-else :src="qr.data"')
   })
-  it('renders a bound free account as a basic plan instead of an unbound state', () => {
-    expect(licenseSource).toContain("type: 'free'")
-    expect(settingSource).toContain("type === 'free'")
+  it('renders a bound free account as a basic plan and supports payment auto-wait', () => {
+    expect(licenseSource).toContain('verifyLicenseToken')
+    expect(licenseSource).toContain('waitingPayment')
+    expect(settingSource).toContain("free: ['basicVersion', '基础版']")
     expect(settingSource).toContain('基础版')
-    expect(licenseSource).toContain("license.type !== 'free'")
   })
 })

@@ -1,4 +1,4 @@
-import { LicenseManager } from '@/core/license'
+import { guardFeature } from '@/core/license'
 import pluginInfo from '@/../plugin.json'
 import { inlineLinkText, sendMarkToDoc } from '@/marks/copy'
 import type { InitOptions, ThemeConfig } from '@embedpdf/viewer'
@@ -128,7 +128,7 @@ export async function capturePdfAnnotationImage(render: any, annotation: any, in
 }
 
 export const sendPdfMarkToDoc = async (mark: any, docId: string, ctx: any) => {
-  if (!LicenseManager.can('quick-send', await LicenseManager.getLicense())) return ctx.showMsg?.('快捷发送需要升级会员', 'info')
+  if (!guardFeature('quick-send')) return
   return sendMarkToDoc(mark, docId, { ...ctx, isPdf: true })
 }
 
@@ -357,6 +357,7 @@ export function downloadPdfData(blob: Blob, name: string) {
 
 export async function openPdfTranslation(text: string, i18n?: any, onAddToAnnotation?: (translation: string) => Promise<void>) {
   if (!text.trim()) return
+  if (!guardFeature('translate')) return
   const [{ createApp }, { Dialog }, { default: Translate }] = await Promise.all([
     import('vue'),
     import('siyuan'),
