@@ -188,25 +188,29 @@ ${linkPresetBlocks}
 const LEVEL_TEXT = { free: '免费', trial: '体验会员', monthly: '月付会员', annual: '年付会员', lifetime: '永久会员' }
 const FEATURE_LABEL = {
   'reader-theme': '阅读主题与自定义主题',
-  'reader-stats': '详细阅读统计',
+  'reader-stats': '详细阅读统计（侧边栏与整页书架）',
   'quick-mark': '快速标注',
-  'quick-send': '快捷发送',
-  'folder-group': '手动分组',
+  'quick-send': '快捷发送（EPUB / PDF）',
+  'folder-group': '手动分组（侧边栏与整页书架）',
   'smart-group': '智能分组',
-  'book-edit': '书籍编辑',
-  'batch-operation': '批量操作',
-  'doc-assets': '文档 assets 同步',
+  'book-edit': '书籍编辑（侧边栏与整页书架）',
+  'batch-operation': '批量操作（侧边栏与整页书架）',
   'book-search': '在线搜书',
-  tts: '朗读',
+  tts: '语音朗读（EPUB / PDF，含本机语音）',
   'tts-online': '在线语音',
-  translate: '翻译',
+  translate: '划词翻译（EPUB / PDF）',
   'dict-offline': '离线词典',
-  'dict-advanced': '高级词典',
+  'dict-advanced': '高级在线词典',
 }
 const LEVEL_RANK = { trial: 1, monthly: 2, annual: 3, lifetime: 4 }
+const featureLevel = value => (typeof value === 'string' ? value : value?.plan || '')
 const featureRows = Object.entries(paidFeatures)
-  .sort((a, b) => (LEVEL_RANK[a[1]] - LEVEL_RANK[b[1]]) || a[0].localeCompare(b[0]))
-  .map(([key, level]) => `| ${FEATURE_LABEL[key] || key} | \`${key}\` | ${LEVEL_TEXT[level] || level} |`)
+  .sort((a, b) => (LEVEL_RANK[featureLevel(a[1])] - LEVEL_RANK[featureLevel(b[1])]) || a[0].localeCompare(b[0]))
+  .map(([key, value]) => {
+    const level = featureLevel(value)
+    const label = FEATURE_LABEL[key] || value?.label || key
+    return `| ${label} | \`${key}\` | ${LEVEL_TEXT[level] || level} |`
+  })
 const freeRows = [
   '| 基础阅读（EPUB/PDF/TXT/在线） | — | 免费 |',
   '| 普通标注与书签 | — | 免费 |',
