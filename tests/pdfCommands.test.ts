@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { PDF_SHORTCUT_COMMANDS, pdfViewerCommand } from '../src/utils/keyboard'
 import { legacyPdfDraft, pdfAnnotationRecord } from '../src/pdf/actions'
 
+vi.mock('siyuan', () => ({ Dialog: vi.fn() }))
 vi.mock('@/core/license', () => ({ LicenseManager: {} }))
 vi.mock('@/marks/copy', () => ({ inlineLinkText: (text: string) => text, sendMarkToDoc: vi.fn() }))
 

@@ -1,3 +1,4 @@
+import { Dialog } from 'siyuan'
 import { guardFeature } from '@/core/license'
 import pluginInfo from '@/../plugin.json'
 import { inlineLinkText, sendMarkToDoc } from '@/marks/copy'
@@ -358,9 +359,8 @@ export function downloadPdfData(blob: Blob, name: string) {
 export async function openPdfTranslation(text: string, i18n?: any, onAddToAnnotation?: (translation: string) => Promise<void>) {
   if (!text.trim()) return
   if (!guardFeature('translate')) return
-  const [{ createApp }, { Dialog }, { default: Translate }] = await Promise.all([
+  const [{ createApp }, { default: Translate }] = await Promise.all([
     import('vue'),
-    import('siyuan'),
     import('@/components/Translate.vue'),
   ])
   let app: ReturnType<typeof createApp>

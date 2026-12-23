@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { reactive } from 'vue'
 
+vi.mock('siyuan', () => ({ Dialog: vi.fn() }))
 vi.mock('@/api', () => ({ readDir: vi.fn(), putFile: vi.fn(), removeFile: vi.fn() }))
 vi.mock('@/main', () => ({ usePlugin: vi.fn() }))
 vi.mock('@/core/diagnostics', () => ({ diagnosticLog: vi.fn() }))

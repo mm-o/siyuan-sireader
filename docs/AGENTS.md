@@ -177,7 +177,7 @@ Notes:
 #    package.json  -> "version": "X.Y.Z"
 #    plugin.json   -> "version": "X.Y.Z"
 
-# 2. 写更新日志（三处）
+# 2. 写更新日志（三处，面向最终用户：用清晰自然的产品语言描述变化与影响，严禁出现函数名、变量名、文件路径、报错堆栈等代码细节）
 #    CHANGELOG.md        追加 "## vX.Y.Z (YYYY-MM-DD)" 段落
 #    README_zh_CN.md     在 "## 最新更新" 后插入同一段落
 #    README.md           英文版同一段落
