@@ -1,16 +1,14 @@
 <template>
-  <Teleport to="body">
-    <div v-if="open" class="fc-overlay" @click="close" />
-    <div
-      v-if="open"
-      class="fc-popup"
-      :style="panelStyle"
-      role="dialog"
-      @click.stop
-      @keydown="onKeydown"
-    >
-      <header class="fc-head">
-        <div class="fc-seg" role="tablist">
+  <GlassPopup
+    :open="open"
+    class="fc-popup"
+    :style="panelStyle"
+    role="dialog"
+    @close="close"
+    @keydown="onKeydown"
+  >
+      <header class="fc-head sr-drag-handle">
+        <div class="sr-seg" role="tablist">
           <button v-for="k in KINDS" :key="k.id" type="button" :class="{ on: kind === k.id }" @click="kind = k.id">
             {{ k.label }}
           </button>
@@ -19,7 +17,7 @@
           <button
             v-if="onToggleMaskCb"
             type="button"
-            class="fc-ico-btn"
+            class="sr-btn--icon"
             :class="{ on: !isMasked }"
             :title="isMasked ? '透视原文答案' : '恢复原文遮罩'"
             @click="handleToggleMask"
@@ -29,7 +27,7 @@
           <button
             v-if="editingBlockId"
             type="button"
-            class="fc-ico-btn"
+            class="sr-btn--icon"
             title="在思源中打开闪卡块"
             @click="openBlockInSiYuan"
           >
@@ -38,7 +36,7 @@
           <button
             v-if="onDeleteCb"
             type="button"
-            class="fc-ico-btn is-danger"
+            class="sr-btn--icon is-danger"
             title="删除闪卡标记"
             @click="handleDelete"
           >
@@ -47,7 +45,7 @@
           <button
             v-if="kind === 'cloze' && hasCloze"
             type="button"
-            class="fc-ico-btn"
+            class="sr-btn--icon"
             title="重置全部挖空"
             @click="clearCloze"
           >
@@ -56,14 +54,14 @@
           <button
             v-if="!editingBlockId"
             type="button"
-            class="fc-ico-btn"
+            class="sr-btn--icon"
             :class="{ on: optionsOpen }"
             title="目标文档、卡包与回链设置"
             @click="optionsOpen = !optionsOpen"
           >
             <svg><use xlink:href="#lucide-sliders-horizontal" /></svg>
           </button>
-          <button type="button" class="fc-ico-btn" title="关闭 (Esc)" @click="close">
+          <button type="button" class="sr-btn--icon" title="关闭 (Esc)" @click="close">
             <svg><use xlink:href="#iconClose" /></svg>
           </button>
         </div>
@@ -118,7 +116,7 @@
         <div v-if="optionsOpen" class="fc-opts">
           <div class="fc-opt-row">
             <span>回链</span>
-            <div class="fc-seg fc-seg--sm">
+            <div class="sr-seg fc-seg--sm">
               <button type="button" :class="{ on: linkStyle === 'minimal' }" @click="linkStyle = 'minimal'">极简 🔖</button>
               <button type="button" :class="{ on: linkStyle === 'short' }" @click="linkStyle = 'short'">短书名</button>
               <button type="button" :class="{ on: linkStyle === 'none' }" @click="linkStyle = 'none'">不附</button>
@@ -155,17 +153,16 @@
         </div>
       </div>
 
-      <footer class="fc-foot">
+      <footer class="sr-glass-foot">
         <span class="fc-doc-mini" :title="docName || FLASHCARD_INBOX_TITLE" @click="optionsOpen = !optionsOpen">
           <svg><use xlink:href="#iconFile" /></svg>{{ docName || FLASHCARD_INBOX_TITLE }}
         </span>
         <span class="fc-sp" />
-        <button type="button" class="fc-submit" :disabled="submitting" @click="submit">
+        <button type="button" class="sr-btn sr-btn--solid" :disabled="submitting" @click="submit">
           {{ submitting ? '保存中…' : (editingBlockId ? '保存更新' : '生成闪卡') }}
         </button>
       </footer>
-    </div>
-  </Teleport>
+  </GlassPopup>
 </template>
 
 <script setup lang="ts">
@@ -173,6 +170,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
 import { DEFAULT_RIFF_DECK_ID, searchDocs } from '@/api'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
+import GlassPopup from '@/components/ui/GlassPopup.vue'
+import { computeAnchorPosition } from '@/utils/glassPopover'
 import {
   FLASHCARD_INBOX_TITLE,
   FLASHCARD_STUDIO_EVENT,
@@ -251,14 +250,8 @@ const backInputRef = ref<HTMLTextAreaElement | null>(null)
 const excerptInputRef = ref<HTMLTextAreaElement | null>(null)
 
 const panelStyle = computed(() => {
-  const w = 340
-  const h = 320
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 1200
-  const vh = typeof window !== 'undefined' ? window.innerHeight : 800
-  const a = anchor.value
-  const left = a ? Math.max(12, Math.min(vw - w - 12, a.x - w / 2)) : Math.max(12, (vw - w) / 2)
-  const top = a ? (a.y + h + 24 < vh ? a.y + 12 : Math.max(12, a.y - h - 12)) : Math.max(24, vh * 0.22)
-  return { left: `${Math.round(left)}px`, top: `${Math.round(top)}px` }
+  const { left, top } = computeAnchorPosition(anchor.value, 308, 300, { pad: 12, gap: 12, align: 'center' })
+  return { left: `${left}px`, top: `${top}px`, width: 'min(308px, calc(100vw - 20px))', gap: '6px', padding: '9px 10px' }
 })
 
 const quickPrompts = computed(() => {
@@ -477,39 +470,12 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.fc-overlay { position: fixed; inset: 0; z-index: 10001; background: transparent; }
-.fc-popup {
-  position: fixed; z-index: 10002; width: 340px; max-width: calc(100vw - 24px); max-height: calc(100vh - 28px);
-  display: flex; flex-direction: column; gap: 7px; padding: 8px; box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--b3-border-color) 92%, transparent);
-  border-radius: 8px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--b3-theme-background) 96%, white), var(--b3-theme-background));
-  color: var(--b3-theme-on-surface);
-  box-shadow: 0 10px 28px #0002, 0 2px 8px #0001;
-}
 .fc-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.fc-seg {
-  display: inline-flex; gap: 2px; padding: 2px; border-radius: 6px;
-  background: var(--b3-theme-surface); border: 1px solid var(--b3-border-color);
-}
-.fc-seg button {
-  height: 21px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent;
-  color: var(--b3-theme-on-surface-variant); font: inherit; font-size: 11px; cursor: pointer;
-}
-.fc-seg button.on { background: var(--b3-theme-primary); color: var(--b3-theme-on-primary, #fff); font-weight: 500; }
 .fc-seg--sm { flex: 1; }
 .fc-seg--sm button { flex: 1; height: 20px; padding: 0 4px; font-size: 10.5px; }
-
 .fc-head-actions { display: flex; align-items: center; gap: 2px; }
-.fc-ico-btn {
-  width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent;
-  color: var(--b3-theme-on-surface-variant); cursor: pointer; display: grid; place-items: center;
-}
-.fc-ico-btn:hover, .fc-ico-btn.on { background: var(--b3-list-hover); color: var(--b3-theme-primary); }
-.fc-ico-btn.is-danger:hover { color: var(--b3-theme-error, #d23f31); }
-.fc-ico-btn svg { width: 13px; height: 13px; }
-
-.fc-main { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+.fc-main { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; scrollbar-width: none; }
+.fc-main::-webkit-scrollbar { display: none; }
 .fc-input { width: 100%; box-sizing: border-box; font-size: 12px; height: 26px; }
 .fc-note { font-size: 11.5px; }
 .fc-ta { width: 100%; box-sizing: border-box; resize: vertical; font-size: 12.5px; line-height: 1.6; font-family: inherit; padding: 6px 8px; }
@@ -529,8 +495,8 @@ onBeforeUnmount(() => {
 
 .fc-front-row { display: flex; align-items: center; gap: 5px; }
 .fc-chip-btn {
-  flex: 0 0 auto; height: 26px; padding: 0 7px; border: 1px solid var(--b3-border-color); border-radius: 5px;
-  background: var(--b3-theme-surface); color: var(--b3-theme-on-surface-variant);
+  flex: 0 0 auto; height: 26px; padding: 0 9px; border: 1px solid color-mix(in srgb, var(--b3-border-color) 68%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--b3-theme-background) 55%, transparent); color: var(--b3-theme-on-surface-variant);
   font: inherit; font-size: 10.5px; cursor: pointer;
 }
 .fc-chip-btn:hover { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
@@ -566,7 +532,6 @@ onBeforeUnmount(() => {
 .fc-check { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--b3-theme-on-surface-variant); padding-left: 34px; cursor: pointer; }
 .fc-check input { margin: 0; accent-color: var(--b3-theme-primary); }
 
-.fc-foot { display: flex; align-items: center; gap: 6px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--b3-border-color) 65%, transparent); }
 .fc-doc-mini {
   display: inline-flex; align-items: center; gap: 4px; max-width: 170px;
   font-size: 10.5px; color: var(--b3-theme-on-surface-variant); cursor: pointer;
@@ -575,10 +540,4 @@ onBeforeUnmount(() => {
 .fc-doc-mini:hover { color: var(--b3-theme-primary); }
 .fc-doc-mini svg { width: 11px; height: 11px; flex: 0 0 auto; }
 .fc-sp { flex: 1; }
-.fc-submit {
-  height: 25px; padding: 0 11px; border: 0; border-radius: 5px; cursor: pointer;
-  background: var(--b3-theme-primary); color: var(--b3-theme-on-primary, #fff);
-  font: inherit; font-size: 11.5px; font-weight: 500;
-}
-.fc-submit:disabled { opacity: .6; cursor: default; }
 </style>

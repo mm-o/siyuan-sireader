@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.16-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.17-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,21 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.17 (2026-12-26)
+
+### Added
+
+- **Universal hover quick lookup (all languages)**:
+  - Hold a modifier key (default `Alt`) and hover over any word in EPUB / TXT or PDF readers to view a compact frosted-glass capsule definition popover right beside the word, with offline-dictionary priority, audio pronunciation, one-click copy, and pressing `D` or clicking Expand to open the full dictionary.
+  - Both EPUB and PDF reuse native double-click word selection and native highlight styling, switch the cursor to a pointer while holding the trigger key, and include anti-accidental switch delays without interfering with normal selection or annotation shortcuts.
+- **Dictionary preference controls**: added Hover Quick Lookup toggle, Hover Trigger Key (`Alt` / `Ctrl` / `Shift` / direct hover), and Default Dictionary selection under Settings → Dictionary & Translation, along with a larger session lookup cache.
+
+### Improved
+
+- **Unified frosted-glass capsule floating windows**:
+  - Redesigned the hover lookup capsule, full dictionary, EPUB / PDF translation, flashcard, and annotation menus/cards into a single compact frosted-glass capsule experience with adaptive sizing, hidden scrollbars, smooth drag-to-move, and `Esc` dismissal.
+  - Upgraded dictionary and translation into non-blocking draggable floating windows (unifying EPUB and PDF translation), and removed the redundant auto-translate-on-selection option for a cleaner, faster workflow.
 
 ## v3.2.16 (2026-12-24)
 

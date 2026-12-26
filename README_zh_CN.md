@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.2.16-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.17-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,21 @@
 ---
 
 ## 📝 最新更新
+
+## v3.2.17 (2026-12-26)
+
+### 新增
+
+- **全格式悬停快捷取词（支持全语言）**：
+  - 在 EPUB / TXT 与 PDF 阅读界面中，按住修饰键（默认 `Alt`）并将鼠标悬停在任意语种词语上，即可在词旁弹出小巧磨砂胶囊释义气泡，支持离线词典优先、发音朗读、一键复制，以及点击「详」或按 `D` 展开完整词典。
+  - EPUB 与 PDF 均直接复用各自原生双击同源选词能力与原生选中高亮样式，按住触发键时鼠标自动切换为手型指针，内置防误触切换延迟，不干扰正常划词与标注快捷键。
+- **词典偏好设置增强**：在「设置 → 词典翻译」新增「悬停快捷取词」开关、「取词触发键」（支持 `Alt` / `Ctrl` / `Shift` / 无需按键直接悬停）与「默认词典」选择，并扩大词典会话缓存容量。
+
+### 优化
+
+- **全套阅读弹窗统一为磨砂胶囊浮窗体系**：
+  - 统一重构悬停释义胶囊、完整词典、EPUB / PDF 翻译、闪卡与标注浮条/卡片为同一套磨砂玻璃胶囊风格，尺寸更小巧自适应，隐藏冗余滚动条，全部支持自由拖拽移动与 `Esc` 关闭。
+  - 词典与翻译升级为非阻塞可拖拽浮窗（EPUB 与 PDF 翻译体验完全统一），移除与悬停查词重复的「划词自动翻译」选项，整体更简洁高效。
 
 ## v3.2.16 (2026-12-24)
 

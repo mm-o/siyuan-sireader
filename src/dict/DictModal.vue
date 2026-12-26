@@ -3,15 +3,15 @@
     <!-- 顶部栏：历史导航 + 可编辑搜词 + 联想下拉 + 视图切换 + 复制 -->
     <header class="dm-head">
       <div class="dm-nav">
-        <button type="button" class="dm-icon-btn" :disabled="histIdx <= 0" title="后退" @click="goHistory(-1)">
+        <button type="button" class="sr-btn--icon" :disabled="histIdx <= 0" title="后退" @click="goHistory(-1)">
           <svg><use xlink:href="#iconLeft" /></svg>
         </button>
-        <button type="button" class="dm-icon-btn" :disabled="histIdx >= history.length - 1" title="前进" @click="goHistory(1)">
+        <button type="button" class="sr-btn--icon" :disabled="histIdx >= history.length - 1" title="前进" @click="goHistory(1)">
           <svg><use xlink:href="#iconRight" /></svg>
         </button>
       </div>
 
-      <div class="dm-search">
+      <div class="dm-search sr-field sr-glass-pill">
         <svg class="dm-search-ic"><use xlink:href="#iconSearch" /></svg>
         <input
           ref="inputRef"
@@ -25,7 +25,7 @@
         <button v-if="draft" type="button" class="dm-clear" @click="draft = ''; suggestions = []">
           <svg><use xlink:href="#iconClose" /></svg>
         </button>
-        <div v-if="suggestions.length" class="dm-suggest">
+        <div v-if="suggestions.length" class="dm-suggest sr-glass">
           <button
             v-for="s in suggestions"
             :key="s"
@@ -36,18 +36,18 @@
         </div>
       </div>
 
-      <div class="dm-mode" role="group" aria-label="视图模式">
+      <div class="sr-seg" role="group" aria-label="视图模式">
         <button type="button" :class="{ on: viewMode === 'single' }" title="单本切换" @click="setViewMode('single')">单本</button>
         <button type="button" :class="{ on: viewMode === 'all' }" title="多词典聚合" @click="setViewMode('all')">聚合</button>
       </div>
 
-      <button type="button" class="dm-act" :class="{ ok: copied }" @click="copyVisible">
+      <button type="button" class="sr-btn" :class="{ 'sr-btn--ok': copied }" @click="copyVisible">
         {{ copied ? '已复制' : '复制' }}
       </button>
     </header>
 
     <!-- 单本模式：横向胶囊词典切换栏 -->
-    <nav v-if="viewMode === 'single'" class="dm-tabs">
+    <nav v-if="viewMode === 'single'" class="dm-tabs sr-scroll-clean">
       <button
         v-for="tab in tabs"
         :key="tab.id"
@@ -63,7 +63,7 @@
     </nav>
 
     <!-- 内容区 -->
-    <main ref="bodyRef" class="dm-body">
+    <main ref="bodyRef" class="dm-body sr-scroll-clean">
       <!-- 模式 1：单本视图 -->
       <template v-if="viewMode === 'single'">
         <div v-if="singleState.loading" class="dm-empty"><span class="dm-spin" /><span>查询中…</span></div>
@@ -130,7 +130,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { openMembershipPanel } from '@/core/license'
 import type { DictCardData } from './online'
 import {
-  decodeDictText, getActiveDictTabs, offlineDictManager, queryDictById,
+  DICT_POS_COLOR, getActiveDictTabs, mountMdxEntry, offlineDictManager, queryDictById,
   type DictLookupResult, type DictTabMeta, type MdxEntryData,
 } from './service'
 
@@ -138,7 +138,10 @@ const props = defineProps<{ initialWord: string }>()
 
 const VIEW_MODE_KEY = 'sireader:dict:view-mode'
 const tabs = ref<DictTabMeta[]>(getActiveDictTabs())
-const activeId = ref(tabs.value[0]?.id || 'youdao')
+const preferredDict = (window as any).__sireader_settings?.translation?.defaultDict
+const activeId = ref(
+  (preferredDict && preferredDict !== 'auto' && tabs.value.some(t => t.id === preferredDict) ? preferredDict : tabs.value[0]?.id) || 'youdao',
+)
 const viewMode = ref<'single' | 'all'>((() => {
   try { return localStorage.getItem(VIEW_MODE_KEY) === 'all' ? 'all' : 'single' } catch { return 'single' }
 })())
@@ -168,10 +171,6 @@ const sortedAggItems = computed(() => {
 // ===== Shadow DOM MDX 渲染与 Blob 生命周期管理 =====
 const blobUrls: string[] = []
 const clearBlobs = () => { while (blobUrls.length) URL.revokeObjectURL(blobUrls.pop()!) }
-const mimeByExt = (n: string) => ({
-  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp',
-  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
-} as Record<string, string>)[n.toLowerCase().split('.').pop() || ''] || 'application/octet-stream'
 
 // 零权重 :where(...) 通用专业词典骨架：完整保留词典自带 CSS（外部 / .mdd / 内联），无自定义样式时自动呈现出版级词典排版
 const MDX_BASE_CSS = `:host{display:block;color:var(--b3-theme-on-background,#24292f);font-family:var(--b3-font-family,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);font-size:14.5px;line-height:1.78;word-break:break-word}
@@ -199,67 +198,10 @@ const MDX_BASE_CSS = `:host{display:block;color:var(--b3-theme-on-background,#24
 :where(.mdx-entry font[color="gray"],.mdx-entry font[color="grey"]){color:var(--b3-theme-on-surface-variant,#6b7280);font-size:12.5px}
 :where(.mdx-entry font[color="dodgerblue"]){color:var(--b3-theme-primary,#2563eb);font-weight:500}`
 
-const mountedHosts = new WeakMap<HTMLElement, string>()
-function mountMdx(el: HTMLElement | null, entry: MdxEntryData) {
-  if (!el) return
-  const sig = `${entry.word}::${entry.html.length}`
-  if (mountedHosts.get(el) === sig) return
-  mountedHosts.set(el, sig)
-  const shadow = el.shadowRoot || el.attachShadow({ mode: 'open' })
-  shadow.innerHTML = `<style>${MDX_BASE_CSS}</style>${entry.css ? `<style>${entry.css}</style>` : ''}<div class="mdx-entry">${entry.html}</div>`
-  shadow.querySelectorAll('link[rel="stylesheet"][href]').forEach(link => {
-    const href = link.getAttribute('href') || ''
-    link.remove()
-    if (!href || /^(https?:|data:|blob:)/i.test(href) || !entry.mdd) return
-    void entry.mdd.lookupResource(href).then((b: Uint8Array | null) => {
-      if (!b) return
-      const s = document.createElement('style')
-      s.textContent = decodeDictText(b)
-      shadow.insertBefore(s, shadow.lastElementChild)
-    }).catch(() => {})
-  })
-  if (entry.mdd) {
-    shadow.querySelectorAll('img[src]').forEach(img => {
-      const src = img.getAttribute('src') || ''
-      if (!src || /^(https?:|data:|blob:)/i.test(src)) return
-      void entry.mdd.lookupResource(src).then((b: Uint8Array | null) => {
-        if (!b) return
-        const u = URL.createObjectURL(new Blob([b.slice(0)], { type: mimeByExt(src) }))
-        blobUrls.push(u)
-        img.setAttribute('src', u)
-      }).catch(() => {})
-    })
-  }
-  if (!(shadow as any).__bound) {
-    ;(shadow as any).__bound = true
-    shadow.addEventListener('click', async e => {
-      const a = (e.target as HTMLElement)?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (!a) return
-      const href = a.getAttribute('href') || ''
-      if (href.startsWith('entry://')) {
-        e.preventDefault()
-        const target = decodeURIComponent(href.slice(8).split('#')[0]).trim()
-        if (target) submitWord(target)
-      } else if (href.startsWith('sound://') && entry.mdd) {
-        e.preventDefault()
-        const key = decodeURIComponent(href.slice(8))
-        const b = await entry.mdd.lookupResource(key).catch(() => null)
-        if (b) {
-          const u = URL.createObjectURL(new Blob([b.slice(0)], { type: mimeByExt(key) }))
-          blobUrls.push(u)
-          void new Audio(u).play().catch(() => {})
-        }
-      }
-    })
-  }
-}
+const mountMdx = (el: HTMLElement | null, entry: MdxEntryData) =>
+  mountMdxEntry(el, entry, { baseCss: MDX_BASE_CSS, blobUrls, onEntry: submitWord, loadImages: true })
 
 // ===== 结构化词典卡片渲染 =====
-const POS_COLOR: Record<string, string> = {
-  n: '#2563eb', noun: '#2563eb', v: '#059669', verb: '#059669', vt: '#047857', vi: '#0d9488',
-  a: '#d97706', adj: '#d97706', ad: '#ea580c', adv: '#ea580c', prep: '#7c3aed', conj: '#9333ea',
-  pron: '#db2777', int: '#dc2626', art: '#4f46e5',
-}
 const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
 function renderCardHtml(d: DictCardData) {
@@ -276,7 +218,7 @@ function renderCardHtml(d: DictCardData) {
     else groups.push({ pos: m.pos, items: [m.text] })
   }
   const meanings = groups.map(g => {
-    const c = POS_COLOR[g.pos.toLowerCase()] || 'var(--b3-theme-primary)'
+    const c = DICT_POS_COLOR[g.pos.toLowerCase()] || 'var(--b3-theme-primary)'
     const rows = g.items.map((txt, i) => `<div class="dm-def-row">${g.items.length > 1 ? `<span class="dm-def-num">${i + 1}.</span>` : ''}<span>${esc(txt)}</span></div>`).join('')
     return `<div class="dm-pos-group">${g.pos ? `<div class="dm-pos-bar"><span class="dm-pos" style="background:${c}">${esc(g.pos)}</span></div>` : ''}<div class="dm-def-list">${rows}</div></div>`
   }).join('')
@@ -389,39 +331,25 @@ onBeforeUnmount(() => { window.clearTimeout(suggestTimer); clearBlobs() })
 </script>
 
 <style scoped>
-.dm-root { display: flex; flex-direction: column; height: 100%; border-radius: inherit; overflow: hidden; background: var(--b3-theme-background); color: var(--b3-theme-on-background); font-family: var(--b3-font-family); }
-.dm-head { display: flex; align-items: center; gap: 6px; padding: 10px 14px 8px; border-bottom: 1px solid var(--b3-border-color); flex: 0 0 auto; }
+.dm-root { display: flex; flex-direction: column; height: 100%; overflow: hidden; background: transparent; color: var(--b3-theme-on-background); font-family: var(--b3-font-family); }
+.dm-head { display: flex; align-items: center; gap: 5px; padding: 7px 12px; border-bottom: 1px solid color-mix(in srgb, var(--b3-border-color) 50%, transparent); flex: 0 0 auto; }
 .dm-nav { display: flex; gap: 2px; }
-.dm-icon-btn { width: 28px; height: 28px; border: 1px solid var(--b3-border-color); border-radius: 7px; background: var(--b3-theme-surface); color: var(--b3-theme-on-surface-variant); display: grid; place-items: center; cursor: pointer; transition: all .15s; }
-.dm-icon-btn svg { width: 13px; height: 13px; }
-.dm-icon-btn:hover:not(:disabled) { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
-.dm-icon-btn:disabled { opacity: .35; cursor: default; }
-
-.dm-search { position: relative; flex: 1; min-width: 0; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: 8px; background: var(--b3-theme-surface); border: 1px solid var(--b3-border-color); transition: border-color .15s; }
-.dm-search:focus-within { border-color: var(--b3-theme-primary); }
-.dm-search-ic { width: 13px; height: 13px; opacity: .55; flex: 0 0 auto; }
-.dm-search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--b3-theme-on-background); font: inherit; font-size: 13.5px; font-weight: 600; }
+.dm-search { position: relative; flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 10px; transition: border-color .15s; }
+.dm-search-ic { width: 12px; height: 12px; opacity: .55; flex: 0 0 auto; }
+.dm-search input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--b3-theme-on-background); font: inherit; font-size: 13px; font-weight: 600; }
 .dm-clear { border: 0; background: transparent; padding: 0; color: var(--b3-theme-on-surface-variant); cursor: pointer; display: grid; place-items: center; }
 .dm-clear svg { width: 11px; height: 11px; }
-.dm-suggest { position: absolute; left: 0; right: 0; top: 34px; z-index: 20; background: var(--b3-theme-background); border: 1px solid var(--b3-border-color); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .18); padding: 4px; display: flex; flex-direction: column; gap: 2px; }
-.dm-suggest-item { border: 0; background: transparent; text-align: left; padding: 5px 9px; border-radius: 5px; font: inherit; font-size: 13px; color: var(--b3-theme-on-background); cursor: pointer; }
-.dm-suggest-item:hover { background: var(--b3-list-hover); color: var(--b3-theme-primary); }
+.dm-suggest { position: absolute; left: 0; right: 0; top: 32px; z-index: 20; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.dm-suggest-item { border: 0; background: transparent; text-align: left; padding: 5px 10px; border-radius: 999px; font: inherit; font-size: 12.5px; color: var(--b3-theme-on-background); cursor: pointer; }
+.dm-suggest-item:hover { background: color-mix(in srgb, var(--b3-theme-primary) 12%, transparent); color: var(--b3-theme-primary); }
 
-.dm-mode { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--b3-theme-surface); border: 1px solid var(--b3-border-color); gap: 2px; flex: 0 0 auto; }
-.dm-mode button { height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--b3-theme-on-surface-variant); font: inherit; font-size: 11.5px; cursor: pointer; transition: all .15s; }
-.dm-mode button.on { background: var(--b3-theme-background); color: var(--b3-theme-primary); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .08); }
+.dm-tabs { display: flex; align-items: center; gap: 4px; padding: 5px 12px; overflow-x: auto; border-bottom: 1px solid color-mix(in srgb, var(--b3-border-color) 55%, transparent); background: transparent; flex: 0 0 auto; }
+.dm-tab { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; border: 0; background: transparent; color: var(--b3-theme-on-surface-variant); font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; flex: 0 0 auto; transition: all .15s; }
+.dm-tab:hover { background: color-mix(in srgb, var(--b3-theme-primary) 10%, transparent); color: var(--b3-theme-on-background); }
+.dm-tab.is-active { background: var(--b3-theme-primary); color: var(--b3-theme-on-primary, #fff); font-weight: 600; box-shadow: 0 2px 8px color-mix(in srgb, var(--b3-theme-primary) 30%, transparent); }
+.dm-tab svg, .dm-tab img { width: 12px; height: 12px; border-radius: 2px; flex: 0 0 auto; }
 
-.dm-act { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--b3-border-color); background: var(--b3-theme-surface); color: var(--b3-theme-on-surface-variant); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; transition: all .15s; }
-.dm-act:hover, .dm-act.ok { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
-
-.dm-tabs { display: flex; align-items: center; gap: 5px; padding: 7px 14px; overflow-x: auto; border-bottom: 1px solid var(--b3-border-color); background: var(--b3-theme-surface); flex: 0 0 auto; scrollbar-width: none; }
-.dm-tabs::-webkit-scrollbar { display: none; }
-.dm-tab { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 999px; border: 0; background: transparent; color: var(--b3-theme-on-surface-variant); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; flex: 0 0 auto; transition: all .15s; }
-.dm-tab:hover { background: var(--b3-list-hover); color: var(--b3-theme-on-background); }
-.dm-tab.is-active { background: var(--b3-theme-primary); color: var(--b3-theme-on-primary, #fff); font-weight: 600; box-shadow: 0 2px 6px color-mix(in srgb, var(--b3-theme-primary) 28%, transparent); }
-.dm-tab svg, .dm-tab img { width: 13px; height: 13px; border-radius: 2px; flex: 0 0 auto; }
-
-.dm-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; }
+.dm-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px; }
 .dm-iframe { width: 100%; height: 100%; min-height: 460px; border: 0; border-radius: 8px; }
 .dm-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 220px; color: var(--b3-theme-on-surface-variant); font-size: 13px; text-align: center; }
 .dm-empty-title { font-size: 15px; font-weight: 600; color: var(--b3-theme-on-background); }
@@ -458,7 +386,7 @@ onBeforeUnmount(() => { window.clearTimeout(suggestTimer); clearBlobs() })
 .dm-card :deep(.dm-sec) { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
 .dm-card :deep(.dm-pos-group) { display: flex; flex-direction: column; gap: 5px; }
 .dm-card :deep(.dm-pos-bar) { display: flex; align-items: center; }
-.dm-card :deep(.dm-pos) { display: inline-block; padding: 1px 8px; border-radius: 5px; color: #fff; font-size: 11.5px; font-weight: 700; line-height: 1.5; letter-spacing: .2px; }
+.dm-card :deep(.dm-pos) { display: inline-block; padding: 1px 8px; border-radius: 999px; color: #fff; font-size: 11px; font-weight: 700; line-height: 1.5; letter-spacing: .2px; }
 .dm-card :deep(.dm-def-list) { display: flex; flex-direction: column; gap: 5px; padding-left: 2px; }
 .dm-card :deep(.dm-def-row) { display: flex; align-items: baseline; gap: 6px; line-height: 1.72; font-size: 14.5px; color: var(--b3-theme-on-background); }
 .dm-card :deep(.dm-def-num) { flex: 0 0 auto; font-size: 12px; font-weight: 700; color: var(--b3-theme-primary); min-width: 16px; }

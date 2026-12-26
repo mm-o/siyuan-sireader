@@ -92,7 +92,7 @@ import { Menu, showMessage } from 'siyuan'
 import type { Plugin } from 'siyuan'
 import type { ReaderSettings } from '@/composables/useSetting'
 import { settingsManager } from '@/composables/useSetting'
-import { openDict as openDictDialog } from '@/dict'
+import { hoverDictController, openDict as openDictDialog } from '@/dict'
 import { createReader, type FoliateReader } from '@/epub/reader'
 import { setActiveReader, clearActiveReader } from '@/epub/helpers'
 import { COLORS, STYLES, createMarkManager, type MarkManager } from '@/marks/MarkManager'
@@ -705,6 +705,7 @@ onMounted(()=>{init();window.addEventListener('pointerdown',onSplitPointerDown,t
   document.addEventListener('fullscreenchange',onFullscreenChange)
   onUnmounted(()=>document.removeEventListener('fullscreenchange',onFullscreenChange));if(!isPdfBook.value){footerTimer=window.setInterval(syncReadingProgress,60000);const getBattery=(navigator as any).getBattery;if(typeof getBattery==='function')void getBattery.call(navigator).then((value:any)=>{battery.value=value;syncReadingProgress()}).catch(()=>{})}containerRef.value?.focus();events.forEach(([e,h])=>window.addEventListener(e,h as any));window.addEventListener('keydown',handleKeydown);window.addEventListener('unhandledrejection',suppressError);window.addEventListener('blur',handleWindowBlur);window.addEventListener('focus',handleWindowFocus);document.addEventListener('visibilitychange',handleVisibilityChange);setupTabObserver();const c=containerRef.value;c&&(c.addEventListener('focusin',handleFocusIn),c.addEventListener('focusout',handleFocusOut));dispatchReaderLifecycle('open',getBookUrl());syncReaderFocus(true)})
 onBeforeUnmount(()=>{
+  hoverDictController.hide()
   if(footerTimer)window.clearInterval(footerTimer)
   if (isThisActiveReader()) ttsController.destroy()
   void trackPending((async()=>{

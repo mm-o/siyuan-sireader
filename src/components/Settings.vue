@@ -64,6 +64,11 @@ const linkFormatPresetOptions = Object.keys(LINK_FORMAT_PRESETS) as (keyof typeo
 const linkFormatPresetValue = computed(() => Object.values(LINK_FORMAT_PRESETS).includes(settings.value.linkFormat as any) ? settings.value.linkFormat : '')
 const translateEngines = Object.keys(translators)
 const translateEngineLabels = translateEngines.map(key => `translationEngine${key.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join('')}`)
+const defaultDictOptions = computed(() => [
+  { value: 'auto', label: props.i18n.defaultDictAuto || '自动（离线优先）' },
+  ...offlineDicts.value.filter(d => d.enabled).map(d => ({ value: `offline:${d.id}`, label: `${d.name}（${props.i18n.offline || '离线'}）` })),
+  ...onlineDicts.value.filter(d => d.enabled && !d.url).map(d => ({ value: d.id, label: d.name })),
+])
 const themeItems = computed(() => customThemeItems.filter(item => item.key !== 'bgImg'))
 const presetThemeItem = computed(() => ({
   key: 'theme',
@@ -577,8 +582,10 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
     <SettingSection :title="i18n.dictionaryTools || '词典翻译'" :icon="settingSectionIcon('root', 'dictionary')" :open="isOpen('dictionary')" @toggle="toggleAccordion('dictionary')">
       <input ref="fileInput" type="file" multiple accept=".mdx,.mdd,.css,.ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
       <input ref="folderInput" type="file" multiple webkitdirectory directory accept=".mdx,.mdd,.css,.ifo,.idx,.dict,.dict.dz,.dz,.index,.syn" class="fn__none" @change="handleUpload">
-      <SettingItem :item="{key:'translationAutoOnSelection',type:'checkbox'}" :model-value="settings.translation.autoOnSelection" :label="i18n.translationAutoOnSelection || '划词自动翻译'" :hint="i18n.translationAutoOnSelectionDesc || '选中文本后直接打开翻译面板'" :i18n="i18n" @change="value => (settings.translation.autoOnSelection = value, save())" />
+      <SettingItem :item="{key:'hoverDict',type:'checkbox'}" :model-value="settings.translation.hoverDict !== false" :label="i18n.hoverDict || '悬停快捷取词'" :hint="i18n.hoverDictDesc || '按住修饰键并将鼠标悬停在词语上即可快速查词'" :i18n="i18n" @change="value => (settings.translation.hoverDict = value, save())" />
+      <SettingItem v-if="settings.translation.hoverDict !== false" :item="{key:'hoverDictKey',opts:['alt','ctrl','shift','none'],labels:['hoverDictKeyAlt','hoverDictKeyCtrl','hoverDictKeyShift','hoverDictKeyNone']}" :model-value="settings.translation.hoverDictKey || 'alt'" :label="i18n.hoverDictKey || '取词触发键'" :hint="i18n.hoverDictKeyDesc || '阅读时按住该键悬停单词即可取词，按 D 展开完整词典'" :i18n="i18n" @change="value => (settings.translation.hoverDictKey = value, save())" />
       <SettingItem :item="{key:'translationEngine',opts:translateEngines,labels:translateEngineLabels}" :model-value="settings.translation.engine" :label="i18n.translationEngine || '默认翻译引擎'" :i18n="i18n" @change="value => (settings.translation.engine = value, save())" />
+      <SettingItem :item="{key:'defaultDict',type:'select',options:defaultDictOptions}" :model-value="settings.translation.defaultDict || 'auto'" :label="i18n.defaultDict || '默认词典'" :hint="i18n.defaultDictDesc || '悬停取词、划词查词及词典弹窗优先使用的词典'" :i18n="i18n" @change="value => (settings.translation.defaultDict = value, save())" />
       <SettingRows v-if="loadingDict" :rows="[]" :loading="true" :i18n="i18n" />
       <template v-else v-for="section in dictSections" :key="section.key">
         <SectionTitle :title="section.title" :icon="settingSectionIcon('dictionary', section.key)" :open="isSubOpen(section.key)" @toggle="toggleSub(section.key)" />

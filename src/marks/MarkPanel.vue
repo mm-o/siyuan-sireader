@@ -1,33 +1,33 @@
 ﻿<template>
   <Teleport to="body">
-    <div v-if="state.showMenu || state.showPanel || state.showSendMenu" class="mark-overlay" @click="closeAll" />
+    <div v-if="state.showMenu || state.showPanel || state.showSendMenu" class="sr-glass-overlay mark-overlay" @click="closeAll" />
 
-    <div v-if="state.showMenu" class="mark-menu" :style="menuPosition" @click.stop>
-      <button
-        v-for="item in selectionMenuItems"
-        :key="item.id"
-        class="ariaLabel"
-        data-position="south"
-        data-tooltip-encoding="none"
-        :aria-label="item.label"
-        @pointerdown="item.pointerDown && ($event.stopPropagation(), $event.preventDefault(), item.run())"
-        @click.stop="item.run()"
-      ><svg><use :xlink:href="item.icon" /></svg><kbd class="mark-kbd">{{ item.key }}</kbd></button>
-    </div>
+    <Transition name="sr-glass-pop">
+      <div v-if="state.showMenu" class="mark-menu sr-glass sr-glass-pill" :style="menuPosition" @click.stop>
+        <button
+          v-for="item in selectionMenuItems"
+          :key="item.id"
+          class="ariaLabel"
+          data-position="south"
+          data-tooltip-encoding="none"
+          :aria-label="item.label"
+          @pointerdown="item.pointerDown && ($event.stopPropagation(), $event.preventDefault(), item.run())"
+          @click.stop="item.run()"
+        ><svg><use :xlink:href="item.icon" /></svg><kbd class="mark-kbd">{{ item.key }}</kbd></button>
+      </div>
+    </Transition>
 
     <!-- 发送到文档菜单 -->
-    <div v-if="state.showSendMenu" class="mark-menu send-menu" :style="sendMenuPosition" @click.stop>
+    <div v-if="state.showSendMenu" class="mark-menu send-menu sr-glass sr-scroll-clean" :style="sendMenuPosition" @click.stop>
       <button v-for="doc in quickDocs" :key="doc.id" class="send-item" @click="() => handleSendToDoc(doc.id)">{{ doc.name }}</button>
       <input v-model="sendSearch" class="b3-text-field send-input" :placeholder="i18n?.searchDocPlaceholder || '搜索文档...'" @input="searchSendDocs" />
       <div v-if="!sendDocs.length" class="send-empty">{{ sendSearch ? '无结果' : '输入关键词搜索' }}</div>
       <button v-for="doc in sendDocs" :key="doc.id" class="send-item" @click="() => handleSendToDoc(doc.path?.split('/').pop()?.replace('.sy', '') || doc.id)">{{ doc.hPath || doc.content || '无标题' }}</button>
     </div>
 
-    <div v-if="state.showPanel" v-motion :initial="{ opacity: 0, y: 4 }" :enter="{ opacity: 1, y: 0 }" class="sr-popup sr-popup-panel" :style="cardPosition" @click.stop>
-      <div class="sr-main">
-        <Translate v-if="state.panel === 'translate'" :text="state.selection?.text || ''" :i18n="i18n" />
+    <div v-if="state.showPanel" v-motion :initial="{ opacity: 0, y: 4 }" :enter="{ opacity: 1, y: 0 }" class="sr-popup sr-popup-panel sr-glass" :style="cardPosition" @click.stop @pointerdown="onPanelDrag">
+      <div class="sr-main sr-scroll-clean">
         <MarkCard
-          v-else
           ref="markCardRef"
           :time="formatDateTime(state.currentMark?.timestamp || Date.now())"
           :tags="displayTags"
@@ -59,12 +59,12 @@
           <template #actions>
             <div class="sr-icon-actions">
               <template v-if="!state.isEditing">
-                <button type="button" @click.stop="handleCopyMark" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><svg><use xlink:href="#iconCopy" /></svg></button>
-                <button v-if="state.currentMark?.blockId" type="button" @click.stop="handleOpenBlock" @mouseenter="handleShowFloat" @mouseleave="hideFloat" class="ariaLabel" data-position="north" data-tooltip-encoding="none" aria-label="打开块"><svg><use xlink:href="#iconRef" /></svg></button>
-                <button v-else-if="!readOnly" type="button" @click.stop="handleImport" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.import || '导入'"><svg><use xlink:href="#iconDownload" /></svg></button>
-                <button v-if="!readOnly" type="button" @click.stop="handleDelete" class="ariaLabel is-danger" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.delete || '删除'"><svg><use xlink:href="#iconTrashcan" /></svg></button>
+                <button type="button" @click.stop="handleCopyMark" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><svg><use xlink:href="#iconCopy" /></svg></button>
+                <button v-if="state.currentMark?.blockId" type="button" @click.stop="handleOpenBlock" @mouseenter="handleShowFloat" @mouseleave="hideFloat" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" aria-label="打开块"><svg><use xlink:href="#iconRef" /></svg></button>
+                <button v-else-if="!readOnly" type="button" @click.stop="handleImport" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.import || '导入'"><svg><use xlink:href="#iconDownload" /></svg></button>
+                <button v-if="!readOnly" type="button" @click.stop="handleDelete" class="sr-btn--icon is-danger ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.delete || '删除'"><svg><use xlink:href="#iconTrashcan" /></svg></button>
               </template>
-              <button type="button" @click.stop="closeAll" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.close || '关闭'"><svg><use xlink:href="#iconClose" /></svg></button>
+              <button type="button" @click.stop="closeAll" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.close || '关闭'"><svg><use xlink:href="#iconClose" /></svg></button>
             </div>
           </template>
         </MarkCard>
@@ -83,8 +83,8 @@ import { hideFloat, openBlock, showFloat } from '@/marks/copy'
 import { jump } from '@/utils/jump'
 import { isMobile } from '@/utils/mobile'
 import { MARK_ACTION_KEYS, type MarkShortcutActionName } from '@/utils/keyboard'
+import { startGlassDrag } from '@/utils/glassPopover'
 import MarkCard from './MarkCard.vue'
-import Translate from '@/components/Translate.vue'
 
 interface MarkSelection {
   text: string
@@ -209,11 +209,11 @@ const place = (size: { w: number; h: number }, options: { gap?: number; fit?: bo
     maxHeight: maxHeight ? `${maxHeight}px` : undefined,
   }
 }
-const menuPosition = computed(() => place({ w: 240, h: 52 }, { avoidAbove: isMobile() }))
-const cardPosition = computed(() => place({ w: 332, h: state.panel === 'translate' ? 420 : state.isEditing ? 380 : 210 }, { gap: 10, fit: true }))
+const menuPosition = computed(() => place({ w: 224, h: 42 }, { avoidAbove: isMobile() }))
+const cardPosition = computed(() => place({ w: 300, h: state.panel === 'translate' ? 360 : state.isEditing ? 340 : 196 }, { gap: 10, fit: true }))
 const sendMenuPosition = computed(() => {
-  const height = quickDocs.value.length * 40 + (sendDocs.value.length ? Math.min(sendDocs.value.length, 5) * 40 : 60) + 40
-  return place({ w: 280, h: height }, { fit: true })
+  const height = quickDocs.value.length * 34 + (sendDocs.value.length ? Math.min(sendDocs.value.length, 5) * 34 : 48) + 40
+  return place({ w: 256, h: height }, { fit: true })
 })
 
 const markData = (mark: any, extra: Record<string, any> = {}) => ({
@@ -270,6 +270,11 @@ const startSelectionEditor = () => {
   selectionEditorPending = true
   void openSelectionEditor().finally(() => { selectionEditorPending = false })
 }
+const onPanelDrag = (e: PointerEvent) => {
+  const t = e.target as HTMLElement | null
+  if (t?.closest?.('.tr-text,.sr-title,.sr-note-box,.sr-edit-body')) return
+  startGlassDrag(e, e.currentTarget as HTMLElement | null)
+}
 const closeAll = () => {
   resetSendState()
   closeMenus()
@@ -279,7 +284,6 @@ const openSelectionPanel = async (selection: MarkSelection, anchor: SelectionAnc
   const sameSelection = state.selection && getSelectionKey(state.selection) === getSelectionKey(selection)
   Object.assign(state, { selection, x: anchor.x, y: anchor.y, bounds: measureBounds() })
   if (props.quickMarkMode) return await handleCopy(props.quickMarkColor, props.quickMarkStyle)
-  if ((window as any).__sireader_settings?.translation?.autoOnSelection && state.panel !== 'translate' && (!props.can || props.can('translate'))) return setPanelState('translate', { currentMark: null, isEditing: false, text: selection.text, note: '', tags: '' })
   if (sameSelection && state.showMenu && !state.showPanel && !state.showSendMenu) return
   closePanel()
   Object.assign(state, { currentMark: null, isEditing: false, text: selection.text, note: '', tags: '', showMenu: true, showSendMenu: false })
@@ -319,7 +323,6 @@ const collapseOnMove = () => {
 }
 const checkSelection = (doc?: Document, e?: Event) => {
   if (props.quickMarkMode && e && !['mouseup', 'touchend'].includes(e.type)) return
-  if ((window as any).__sireader_settings?.translation?.autoOnSelection && e && !['mouseup', 'touchend'].includes(e.type)) return
   const process = (targetDoc: Document, index?: number) => {
     const selection = targetDoc.defaultView?.getSelection()
     if (!selection || selection.isCollapsed || !selection.toString().trim()) {
@@ -581,7 +584,22 @@ const handleDict = async () => {
 }
 const handleTranslate = () => {
   if (props.can && !props.can('translate')) return props.showUpgrade?.('translate')
-  setPanelState('translate')
+  if (!state.selection?.text) return
+  const text = state.selection.text
+  const x = state.x, y = state.y
+  closeAll()
+  void Promise.all([import('@/components/Translate.vue'), import('@/utils/glassPopover')]).then(([{ default: Translate }, { openGlassWindow }]) => {
+    openGlassWindow({
+      key: 'translate',
+      title: props.i18n?.translate || 'Translate',
+      anchor: { x, y },
+      width: 380,
+      maxHeight: 'min(74vh, 560px)',
+      padding: '8px 11px 10px',
+      component: Translate,
+      props: { text, i18n: props.i18n },
+    })
+  })
 }
 const handleEdit = () => {
   if (readOnly.value) return
@@ -643,19 +661,15 @@ const handleImport = async () => {
 </script>
 
 <style scoped lang="scss">
-.mark-overlay{position:fixed;inset:0;z-index:949;background:transparent}
-.mark-menu{position:fixed;z-index:950;display:flex;gap:4px;padding:6px;background:var(--b3-theme-surface);border:1px solid var(--b3-border-color);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.15);button{position:relative;width:32px;height:32px;padding:0;border:none;background:transparent;border-radius:6px;cursor:pointer;transition:all .15s;color:var(--b3-theme-on-surface);display:flex;align-items:center;justify-content:center;svg{width:16px;height:16px}&:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}}}
-.mark-kbd{position:absolute;right:2px;bottom:1px;font:700 9px/1 ui-monospace,monospace;color:var(--b3-theme-on-surface);opacity:.82;pointer-events:none}
+.mark-overlay{z-index:949}
+.mark-menu{position:fixed;z-index:950;display:flex;align-items:center;gap:2px;padding:4px 5px;button{position:relative;width:28px;height:28px;padding:0;border:none;background:transparent;border-radius:999px;cursor:pointer;transition:background .14s,color .14s,transform .12s;color:var(--b3-theme-on-surface);display:flex;align-items:center;justify-content:center;svg{width:14px;height:14px}&:hover{background:color-mix(in srgb,var(--b3-theme-primary) 14%,transparent);color:var(--b3-theme-primary);transform:scale(1.06)}}}
+.mark-kbd{position:absolute;right:2px;bottom:1px;font:700 8px/1 ui-monospace,monospace;color:var(--b3-theme-on-surface);opacity:.72;pointer-events:none}
 .mark-menu button:hover .mark-kbd{color:var(--b3-theme-primary);opacity:1}
-.send-menu{flex-direction:column;width:280px;max-height:400px;overflow-y:auto;button{width:100%;height:auto;padding:8px;justify-content:flex-start;border-radius:0;border-bottom:1px solid var(--b3-border-color);font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;&:last-child{border-bottom:none}}}
-.send-input{margin:8px;width:calc(100% - 16px)}
-.send-empty{padding:16px 8px;text-align:center;color:var(--b3-theme-on-surface-variant);font-size:12px;opacity:.6}
-.send-item:hover{background:var(--b3-list-hover)}
-.sr-popup-panel{position:fixed;z-index:10002!important;width:332px;max-width:min(332px,calc(100vw - 20px));max-height:calc(100vh - 28px);pointer-events:auto;cursor:default;overflow:hidden;box-sizing:border-box;padding:9px;border:1px solid color-mix(in srgb,var(--b3-border-color) 92%,transparent);border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,var(--b3-theme-background) 96%,white),var(--b3-theme-background));color:var(--b3-theme-on-surface);box-shadow:0 10px 28px #0002,0 2px 8px #0001!important}
-.sr-popup-panel>.sr-main{display:flex;flex-direction:column;gap:6px;box-sizing:border-box;max-height:calc(100vh - 48px);overflow-y:auto;overscroll-behavior:contain}
+.send-menu{flex-direction:column;align-items:stretch;width:min(256px,calc(100vw - 20px));max-height:340px;padding:6px;overflow-y:auto;button{width:100%;height:auto;padding:6px 10px;justify-content:flex-start;border-radius:10px;font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;&:hover{transform:none}}}
+.send-input{margin:3px 2px 5px;width:calc(100% - 4px);border-radius:999px!important;padding-left:10px;padding-right:10px}
+.send-empty{padding:12px 8px;text-align:center;color:var(--b3-theme-on-surface-variant);font-size:11.5px;opacity:.65}
+.send-item:hover{background:color-mix(in srgb,var(--b3-theme-primary) 12%,transparent)}
+.sr-popup-panel{position:fixed;z-index:10002!important;width:min(300px,calc(100vw - 20px));max-height:calc(100vh - 24px);pointer-events:auto;cursor:default;padding:9px 10px}
+.sr-popup-panel>.sr-main{display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 44px);overflow-y:auto;overscroll-behavior:contain}
 .sr-icon-actions{display:flex;align-items:center;gap:2px}
-.sr-icon-actions button{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);cursor:pointer}
-.sr-icon-actions button:hover{background:var(--b3-list-hover);color:var(--b3-theme-primary)}
-.sr-icon-actions button.is-danger:hover{color:var(--b3-theme-error,#d23f31)}
-.sr-icon-actions svg{width:13px;height:13px}
 </style>

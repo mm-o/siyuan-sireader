@@ -359,17 +359,17 @@ export function downloadPdfData(blob: Blob, name: string) {
 export async function openPdfTranslation(text: string, i18n?: any, onAddToAnnotation?: (translation: string) => Promise<void>) {
   if (!text.trim()) return
   if (!guardFeature('translate')) return
-  const [{ createApp }, { default: Translate }] = await Promise.all([
-    import('vue'),
+  const [{ default: Translate }, { openGlassWindow }] = await Promise.all([
     import('@/components/Translate.vue'),
+    import('@/utils/glassPopover'),
   ])
-  let app: ReturnType<typeof createApp>
-  const dialog = new Dialog({
+  openGlassWindow({
+    key: 'translate',
     title: i18n?.translate || 'Translate',
-    content: '<div class="b3-dialog__content sireader-pdf-translate" style="display:flex;flex-direction:column;max-height:min(82vh,780px);overflow:hidden"></div>',
-    width: 'min(720px, 92vw)',
-    destroyCallback: () => app?.unmount(),
+    width: 400,
+    maxHeight: 'min(74vh, 560px)',
+    padding: '8px 11px 10px',
+    component: Translate,
+    props: { text, onAddToAnnotation, i18n },
   })
-  app = createApp(Translate, { text, onAddToAnnotation, i18n })
-  app.mount(dialog.element.querySelector('.sireader-pdf-translate')!)
 }

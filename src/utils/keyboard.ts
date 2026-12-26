@@ -91,7 +91,7 @@ export const setupEpubKeyboard = (
     let pendingEvent: Event | undefined
     const isPointerEnd = (e?: Event) => e?.type === 'mouseup' || e?.type === 'touchend'
     const triggerSelection = (e?: Event) => {
-      if (!onSelectionChange) return
+      if (!onSelectionChange || (doc as any).__sireaderHoverSelecting) return
       // 不让随后的 selectionchange 覆盖掉 mouseup/touchend，否则快速标注模式会误判跳过。
       if (isPointerEnd(e) || !isPointerEnd(pendingEvent)) pendingEvent = e
       clearTimeout(selectionTimer)
@@ -134,6 +134,7 @@ export const setupEpubKeyboard = (
     doc.addEventListener('keydown', e => {
       if (!isInteractive(e.target)) handler(e)
     })
+    void import('@/dict/hover').then(m => m.attachEpubHoverDict(doc)).catch(() => {})
   }
 
   reader.on('load', ({ doc }: any) => setup(doc))

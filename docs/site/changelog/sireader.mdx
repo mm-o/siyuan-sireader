@@ -1,13 +1,28 @@
 ---
 title: 思阅更新日志
 description: 思阅各版本的公开变化，随 CHANGELOG.md 自动生成。
-appliesTo: ">=3.2.16"
+appliesTo: ">=3.2.17"
 generated: true
 ---
 
 > 本页由脚本自动生成，请勿手改。修改来源：`src/composables/useSetting.ts`、`src/core/license.ts`、`src/utils/keyboard.ts` 或 `CHANGELOG.md`；改完运行 `pnpm docs:gen`。
 
 按版本倒序记录思阅的公开变化。安装步骤见 [安装思阅](/docs/getting-started/sireader-installation/)，升级注意事项见 [第一次阅读](/docs/sireader/usage/)。
+
+## v3.2.17 (2026-12-26)
+
+### 新增
+
+- **全格式悬停快捷取词（支持全语言）**：
+  - 在 EPUB / TXT 与 PDF 阅读界面中，按住修饰键（默认 `Alt`）并将鼠标悬停在任意语种词语上，即可在词旁弹出小巧磨砂胶囊释义气泡，支持离线词典优先、发音朗读、一键复制，以及点击「详」或按 `D` 展开完整词典。
+  - EPUB 与 PDF 均直接复用各自原生双击同源选词能力与原生选中高亮样式，按住触发键时鼠标自动切换为手型指针，内置防误触切换延迟，不干扰正常划词与标注快捷键。
+- **词典偏好设置增强**：在「设置 → 词典翻译」新增「悬停快捷取词」开关、「取词触发键」（支持 `Alt` / `Ctrl` / `Shift` / 无需按键直接悬停）与「默认词典」选择，并扩大词典会话缓存容量。
+
+### 优化
+
+- **全套阅读弹窗统一为磨砂胶囊浮窗体系**：
+  - 统一重构悬停释义胶囊、完整词典、EPUB / PDF 翻译、闪卡与标注浮条/卡片为同一套磨砂玻璃胶囊风格，尺寸更小巧自适应，隐藏冗余滚动条，全部支持自由拖拽移动与 `Esc` 关闭。
+  - 词典与翻译升级为非阻塞可拖拽浮窗（EPUB 与 PDF 翻译体验完全统一），移除与悬停查词重复的「划词自动翻译」选项，整体更简洁高效。
 
 ## v3.2.16 (2026-12-24)
 
@@ -83,15 +98,6 @@ generated: true
   - 点击文档中的电子书链接不再阻塞下载与封面解析，立即打开阅读页并展示加载动画，首屏就绪后后台复用 `completeBookData` 自动补全封面与元数据。
   - PDF 模式在进入阅读页时并行预热 EmbedPDF 运行时与 CJK 字体，并将标注恢复移出首屏阻塞路径（首屏就绪后后台异步加载），显著缩短 PDF 首屏渲染耗时。
 
-## v3.2.9 (2026-12-19)
-
-### 修复
-
-- **适配思源 v3.9.0 AI 翻译接口**（#73）：`translateAISiyuan` 优先调用新版 `POST /api/ai/chat`（遇 `404` 或空响应时自动回退旧版 `/api/ai/chatGPT`），解析前校验空响应体避免直接报 JSON 解析错误，并移除会死循环空转的 `hideProgress` `requestAnimationFrame` 逻辑。
-- **Docker / 浏览器端打开 PDF 报错「此文件不是 PDF，或已损坏」**：PDF 与 EPUB 统一走 `bookshelfManager.loadFile(path)` 读取为 `File` 对象交给 EmbedPDF，移除旧的 `browserSource` 旁路；`/assets/` 与 `/public/` 路径改为优先走思源官方 `POST /api/file/getFile`（失败回退 `fetch`）并校验文件头魔数，避免鉴权/反代返回的 HTML 被误当成 PDF。
-- **EPUB 标注悬停弹窗抖动闪烁**：在同一条标注上移动鼠标且弹窗已可见时跳过重复重置样式与 `showTooltip()`，并用 `WeakMap` 管理/取消 `hideTooltip()` 定时器，避免快速移入移出时旧定时器误关弹窗。
-- **浏览器伺服 `file://` 路径兼容性**：`toWorkspacePath` 补全 `/data/public/siyuan-sireader/` 与 `/data/assets/` 自动折算回 `/data/…`；工作空间外绝对路径在桌面端直接走 `fs`，在浏览器端优先读取托管副本，否则给出清晰的导入提示。
-
 ## 更早版本
 
-更早的 71 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。
+更早的 72 个版本见 [GitHub Releases](https://github.com/mm-o/siyuan-sireader/releases)。

@@ -439,12 +439,115 @@ export async function queryDictById(dictId: string, word: string): Promise<{ sta
       ? await offlineDictManager.lookupById(offlineId, clean)
       : await ONLINE_QUERIES[dictId]?.(clean) ?? null
     if (data) {
-      if (resultCache.size >= 60) resultCache.delete(resultCache.keys().next().value!)
+      if (resultCache.size >= 300) resultCache.delete(resultCache.keys().next().value!)
       resultCache.set(key, data)
       return { status: 'ok', data }
     }
     return { status: 'empty' }
   } catch (e) {
     return { status: 'error', message: (e as Error)?.message || String(e) }
+  }
+}
+
+export interface HoverLookupResult {
+  dictId: string
+  dictName: string
+  status: 'ok' | 'empty' | 'gated' | 'error'
+  data?: DictLookupResult
+  message?: string
+}
+
+/** 轻量悬停取词调度：优先用户设置的默认词典，其次本地离线词典与首个结构化在线词典（跳过 iframe 网页词典） */
+export async function lookupHoverDict(word: string): Promise<HoverLookupResult> {
+  const clean = word.trim()
+  if (!clean) return { dictId: '', dictName: '', status: 'empty' }
+  const tabs = getActiveDictTabs().filter(t => !t.iframeUrl)
+  if (!tabs.length) {
+    const res = await queryDictById('youdao', clean)
+    return { dictId: 'youdao', dictName: '有道', ...res }
+  }
+  const preferred = (window as any).__sireader_settings?.translation?.defaultDict
+  const ordered = preferred && preferred !== 'auto'
+    ? [...tabs.filter(t => t.id === preferred), ...tabs.filter(t => t.id !== preferred)]
+    : tabs
+  let fallback: HoverLookupResult | null = null
+  for (const tab of ordered) {
+    const res = await queryDictById(tab.id, clean)
+    if (res.status === 'ok' && res.data) {
+      return { dictId: tab.id, dictName: tab.name, ...res }
+    }
+    if (!fallback && res.status !== 'gated') {
+      fallback = { dictId: tab.id, dictName: tab.name, ...res }
+    }
+  }
+  return fallback || { dictId: ordered[0].id, dictName: ordered[0].name, status: 'empty' }
+}
+
+export const DICT_POS_COLOR: Record<string, string> = {
+  n: '#2563eb', noun: '#2563eb', v: '#059669', verb: '#059669', vt: '#047857', vi: '#0d9488',
+  a: '#d97706', adj: '#d97706', ad: '#ea580c', adv: '#ea580c', prep: '#7c3aed', conj: '#9333ea',
+  pron: '#db2777', int: '#dc2626', art: '#4f46e5',
+}
+
+const MIME_BY_EXT: Record<string, string> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', webp: 'image/webp',
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
+}
+const mdxHosts = new WeakMap<HTMLElement, string>()
+
+/** 共享 MDX Shadow DOM 挂载器（DictModal 与 HoverDictCard 共用） */
+export function mountMdxEntry(
+  el: HTMLElement | null,
+  entry: MdxEntryData,
+  opts: { baseCss: string; blobUrls: string[]; onEntry?: (word: string) => void; loadImages?: boolean },
+) {
+  if (!el) return
+  const sig = `${entry.word}::${entry.html.length}`
+  if (mdxHosts.get(el) === sig) return
+  mdxHosts.set(el, sig)
+  const shadow = el.shadowRoot || el.attachShadow({ mode: 'open' })
+  shadow.innerHTML = `<style>${opts.baseCss}</style>${entry.css ? `<style>${entry.css}</style>` : ''}<div class="mdx-entry">${entry.html}</div>`
+  shadow.querySelectorAll('link[rel="stylesheet"][href]').forEach(link => {
+    const href = link.getAttribute('href') || ''
+    link.remove()
+    if (!href || /^(https?:|data:|blob:)/i.test(href) || !entry.mdd) return
+    void entry.mdd.lookupResource(href).then((b: Uint8Array | null) => {
+      if (!b) return
+      const s = document.createElement('style')
+      s.textContent = decodeDictText(b)
+      shadow.insertBefore(s, shadow.lastElementChild)
+    }).catch(() => {})
+  })
+  if (opts.loadImages && entry.mdd) {
+    shadow.querySelectorAll('img[src]').forEach(img => {
+      const src = img.getAttribute('src') || ''
+      if (!src || /^(https?:|data:|blob:)/i.test(src)) return
+      void entry.mdd.lookupResource(src).then((b: Uint8Array | null) => {
+        if (!b) return
+        const u = URL.createObjectURL(new Blob([b.slice(0)], { type: MIME_BY_EXT[src.toLowerCase().split('.').pop() || ''] || 'application/octet-stream' }))
+        opts.blobUrls.push(u)
+        img.setAttribute('src', u)
+      }).catch(() => {})
+    })
+  }
+  if (!(shadow as any).__bound) {
+    ;(shadow as any).__bound = true
+    shadow.addEventListener('click', async e => {
+      const href = ((e.target as HTMLElement)?.closest?.('a[href]') as HTMLAnchorElement | null)?.getAttribute('href') || ''
+      if (href.startsWith('entry://')) {
+        e.preventDefault()
+        const target = decodeURIComponent(href.slice(8).split('#')[0]).trim()
+        if (target) opts.onEntry?.(target)
+      } else if (href.startsWith('sound://') && entry.mdd) {
+        e.preventDefault()
+        const key = decodeURIComponent(href.slice(8))
+        const b = await entry.mdd.lookupResource(key).catch(() => null)
+        if (b) {
+          const u = URL.createObjectURL(new Blob([b.slice(0)], { type: MIME_BY_EXT[key.toLowerCase().split('.').pop() || ''] || 'audio/mpeg' }))
+          opts.blobUrls.push(u)
+          void new Audio(u).play().catch(() => {})
+        }
+      }
+    })
   }
 }

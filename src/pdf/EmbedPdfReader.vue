@@ -1,6 +1,6 @@
 <template>
   <div class="embed-pdf-reader">
-    <div ref="host" class="embed-pdf-reader__host" :class="{ 'hide-pdf-toolbar': toolbarHidden, 'tts-reading': ttsPlaying }"
+    <div ref="host" class="embed-pdf-reader__host" :class="{ 'hide-pdf-toolbar': toolbarHidden, 'tts-reading': ttsPlaying, 'hover-dict-selecting': hoverDictSelecting }"
       @pointermove.capture="rememberPointer" @pointerleave="clearHover" @pointerdown="clearHover"></div>
     <div v-if="status" class="embed-pdf-reader__status">{{ status }}</div>
     <input ref="pdfImport" type="file" hidden @change="importPdfData">
@@ -17,6 +17,7 @@ import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { diagnosticLog } from '@/core/diagnostics'
 import { createLatestSaver, deleteEmbedPdfAnnotation, readEmbedPdfProgress, trackPending, upsertEmbedPdfAnnotation } from '@/core/storage'
 import { showTooltip } from '@/marks/MarkManager'
+import { hoverDictController, normalizeHoverWord } from '@/dict/hover'
 import { buildEmbedPdfLook, initEmbedPdfViewer, installPdfInstantScrollHook, legacyPdfDraft, makePdfSelectionMark, pdfAnnotationColor, pdfAnnotationRecord, pdfAnnotationSubtype, pdfAnnotationTransfer, pdfBox, watchHostTheme } from './actions'
 import { createPdfAnnotationHydrator } from './pdfAnnotationHydrator'
 import { PRESET_THEMES, settingsManager, type ReaderSettings, type ReadTheme } from '@/composables/useSetting'
@@ -41,13 +42,14 @@ const keepTool = ref(!!props.settings?.pdfAnnotationKeepTool)
 const pdfImport = ref<HTMLInputElement>()
 const ttsController = getTTSController()
 const ttsPlaying = computed(() => ttsController.isActive.value && !ttsController.paused.value)
+const hoverDictSelecting = ref(false)
 const ttsEnabled = computed(() => !!props.settings?.tts?.enabled)
 const quickDocs = computed(() => (props.settings?.quickSendDocs || []).filter(doc => doc.id).slice(0, 5))
 const appState = () => ({ toolbarHidden: toolbarHidden.value, quickDocs: quickDocs.value, readOnly: readOnly.value, keepTool: keepTool.value, sdtActive: sdtReflow.active.value, ttsEnabled: ttsEnabled.value, ttsPlaying: ttsPlaying.value })
 const noteTooltip = ref<HTMLElement>()
 let pointer: PointerEvent | undefined
 const rememberPointer = (event: PointerEvent) => { pointer = event.pointerType === 'mouse' ? event : undefined }
-const clearHover = () => { if (noteTooltip.value) noteTooltip.value.style.display = 'none' }
+const clearHover = () => { if (noteTooltip.value) noteTooltip.value.style.display = 'none'; hoverDictController.scheduleHide(120) }
 const sourceKey = () => props.storageKey || props.bookUrl || ''
 const latestSettings = () => ({ ...props.settings, ...(window as any).__sireader_settings }) as ReaderSettings
 const zoom = () => {
@@ -401,8 +403,63 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
     openPdfFlashcardEditor(item, flashcardCtx, { x: e.clientX, y: e.clientY })
   }
   host.value?.addEventListener('contextmenu', onPdfContextMenu, true)
+  const clearHoverSelection = () => {
+    if (!hoverDictSelecting.value) return
+    hoverDictSelecting.value = false
+    scoped('selection')?.clear?.()
+  }
+  const interactionApi = scoped('interaction')
+  const offHoverCursor = hoverDictController.onCursorChange(active => {
+    interactionApi?.claimCursor?.('sireader-hover-dict', active ? 'pointer' : null, 999)
+  })
+  const unregisterHoverDict = interactionApi?.registerHandler?.({
+    id: 'sireader-hover-dict',
+    priority: 0,
+    enabledFor: () => true,
+    onPointerDown: () => false,
+    onHover: (sample: any) => {
+      if (!sample?.page || (sample.pointerType && sample.pointerType !== 'mouse')) {
+        hoverDictController.setLastContext(null)
+        hoverDictController.scheduleHide(160)
+        return
+      }
+      const pageRef = sample.page.ref
+      const point = sample.page.point
+      const cx = pointer?.clientX ?? sample.viewport?.x ?? 0
+      const cy = pointer?.clientY ?? sample.viewport?.y ?? 0
+      const selectionApi = scoped('selection')
+      const hasUserSelection = !!selectionApi?.hasSelection?.() && !hoverDictSelecting.value
+      hoverDictController.handlePointerMove(
+        sample.modifiers || { alt: false, ctrl: false, shift: false, meta: false },
+        {
+          resolve: async () => {
+            if (!selectionApi?.selectWordAt) return null
+            if (selectionApi.isLoaded && !selectionApi.isLoaded(pageRef)) {
+              await selectionApi.ensureLoaded?.(pageRef).catch(() => {})
+            }
+            if (selectionApi.isOverText && !selectionApi.isOverText(pageRef, point)) return null
+            hoverDictSelecting.value = true
+            const ok = selectionApi.selectWordAt(pageRef, point)
+            if (!ok) {
+              hoverDictSelecting.value = false
+              return null
+            }
+            const word = normalizeHoverWord(String(await selectionApi.readText?.().catch(() => '') || ''))
+            if (!word) {
+              clearHoverSelection()
+              return null
+            }
+            return { word, anchor: { left: cx - 12, top: cy - 10, right: cx + 12, bottom: cy + 12 } }
+          },
+          onClear: clearHoverSelection,
+        },
+        hasUserSelection,
+      )
+    },
+  }, stage?.getLensId ? { source: stage.getLensId() } : undefined)
   const subscriptions = [
     () => host.value?.removeEventListener('contextmenu', onPdfContextMenu, true),
+    () => { offHoverCursor(); unregisterHoverDict?.(); clearHoverSelection(); hoverDictController.setLastContext(null); hoverDictController.hide() },
     render.onSnapshotChanged(({ snapshot }: any) => {
       if (!snapshot || !copyNextSnapshot) return
       copyNextSnapshot = false
@@ -475,7 +532,7 @@ async function attachDocument(id: string, signal: AbortSignal, targetPage?: numb
     }),
     // onChanged 在拖选过程中就会触发，是顶部工具画标注时唯一能拿到原文的时机。
     scoped('selection')?.onChanged?.(rememberSelection),
-    scoped('selection')?.onCommitted?.(rememberSelection),
+    scoped('selection')?.onCommitted?.(() => { hoverDictSelecting.value = false; rememberSelection() }),
     // 上游只放行 http/https/mailto/tel；思源块链接（siyuan://blocks/… 或裸块 id）由这里接管，打开并定位到块。
     scoped('link')?.registerUriOpener?.((uri: string) => {
       const blockId = blockIdOf(uri)
@@ -748,6 +805,6 @@ defineExpose({ flushAnnotations, annotationActions, executeCommand, stopRestore,
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-form)),
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-redact)),
 .hide-pdf-toolbar :deep(embedpdf-viewer::part(toolbar-measure)){display:none}
-.tts-reading :deep(embedpdf-viewer::part(toolbar-selection)){display:none}
+.tts-reading :deep(embedpdf-viewer::part(toolbar-selection)),.hover-dict-selecting :deep(embedpdf-viewer::part(toolbar-selection)){display:none}
 .embed-pdf-reader__note{display:none;position:fixed;z-index:99999;box-sizing:border-box;max-width:min(312px,calc(100vw - 20px));max-height:160px;overflow:hidden;padding:7px 10px;border:1px solid color-mix(in srgb,var(--b3-border-color) 92%,transparent);border-radius:8px;background:linear-gradient(180deg,color-mix(in srgb,var(--b3-theme-background) 96%,white),var(--b3-theme-background));color:var(--b3-theme-on-surface);font-size:12.5px;line-height:1.55;box-shadow:0 10px 28px #0002,0 2px 8px #0001;pointer-events:none;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
