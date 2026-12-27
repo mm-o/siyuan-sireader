@@ -1,35 +1,45 @@
 <template>
   <div ref="rootRef" class="sr-online">
-    <div class="sr-online__bar" :class="{ 'is-floating': isWereadPage }">
+    <div class="sr-online__bar" :class="{ 'is-floating': isWereadPage, 'is-open': !!activeMenuId }">
       <div v-if="!isWereadPage" class="sr-online__title">
-        <span>{{ title || '在线阅读' }}</span>
+        <span>{{ title || t('online_title', '在线阅读') }}</span>
       </div>
       <div v-if="status && !isWereadPage" class="sr-online__status">{{ status }}</div>
       <div class="sr-online__actions">
-        <div v-for="item in toolbarItems" :key="item.id" class="sr-online__more">
-          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: toolbarActive(item) }" :aria-label="item.title" @click.stop="openToolbarMenu(item, $event)">
-            <svg v-if="item.icon"><use :xlink:href="item.icon"></use></svg><span>{{ item.text || item.title }}</span>
-          </button>
-        </div>
         <template v-if="isWereadPage">
-          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" aria-label="刷新页面" @click="reloadFrame">
+          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="t('online_reload', '刷新页面')" @click="reloadFrame">
             <svg><use xlink:href="#lucide-refresh-cw"></use></svg>
           </button>
-          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" aria-label="在浏览器中打开" @click="openExternal">
+          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="t('online_openExternal', '在浏览器中打开')" @click="openExternal">
             <svg><use xlink:href="#iconOpenWindow"></use></svg>
           </button>
         </template>
         <template v-else>
-          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'web' }" aria-label="显示原网页" @click="mode = 'web'">
-            <svg><use xlink:href="#lucide-eye"></use></svg><span>网页</span>
+          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'web' }" :aria-label="t('online_showWeb', '显示原网页')" @click="mode = 'web'">
+            <svg><use xlink:href="#lucide-eye"></use></svg><span>{{ t('online_web', '网页') }}</span>
           </button>
-          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'reader' }" aria-label="转换为阅读模式" :disabled="busy" @click="convert">
+          <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'reader' }" :aria-label="t('online_convertTip', '转换为阅读模式')" :disabled="busy" @click="convert">
             <svg><use xlink:href="#lucide-book-open-text"></use></svg><span>{{ actionText }}</span>
           </button>
         </template>
-        <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="isFullscreen ? '退出全屏' : '全屏'" @click="toggleFullscreen">
+        <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="isFullscreen ? t('online_exitFullscreen', '退出全屏') : t('online_fullscreen', '全屏')" @click="toggleFullscreen">
           <svg><use :xlink:href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'"></use></svg>
         </button>
+        <button v-for="item in toolbarItems" :key="item.id" class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: toolbarActive(item) || activeMenuId === item.id }" :aria-label="item.title" @click.stop="toggleToolbarMenu(item)">
+          <svg v-if="item.icon"><use :xlink:href="item.icon"></use></svg><span v-if="item.text || !item.icon">{{ item.text || item.title }}</span>
+        </button>
+      </div>
+    </div>
+    <div v-if="visibleMenuEntries.length" ref="menuRef" class="sr-online__menu b3-menu" @pointerdown.stop>
+      <div class="b3-menu__items">
+        <template v-for="entry in visibleMenuEntries" :key="entry.id">
+          <button v-if="entry.type === 'separator'" class="b3-menu__separator" type="button" tabindex="-1"></button>
+          <button v-else class="b3-menu__item" :class="{ 'b3-menu__item--current': menuActive(entry), 'sr-online__sub': entry._sub }" type="button" @click="onMenuEntryClick(entry)">
+            <span class="b3-menu__label">{{ entry.title }}</span>
+            <span v-if="menuMeta(entry)" class="b3-menu__accelerator">{{ menuMeta(entry) }}</span>
+            <svg v-if="entry.children?.length" class="b3-menu__icon b3-menu__icon--small sr-online__arrow" :class="{ open: expandedId === entry.id }"><use xlink:href="#iconRight"></use></svg>
+          </button>
+        </template>
       </div>
     </div>
     <div v-show="mode === 'web'" ref="webPaneRef" class="sr-online__pane"></div>
@@ -39,7 +49,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { Menu, showMessage } from 'siyuan'
+import { showMessage } from 'siyuan'
 import { clearActiveReader, setActiveReader } from '@/epub/helpers'
 import {
   createPageBridgeScript,
@@ -56,8 +66,11 @@ const props = defineProps<{
   url: string
   title?: string
   context?: any
+  i18n?: Record<string, string>
   mountReader: (el: HTMLElement, props: any) => Promise<any>
 }>()
+
+const t = (key: string, fallback: string) => props.i18n?.[key] || fallback
 
 const rootRef = ref<HTMLElement>()
 const webPaneRef = ref<HTMLElement>()
@@ -71,10 +84,21 @@ const busy = ref(false)
 const turning = ref<'prev' | 'next' | null>(null)
 const toolbarItems = ref<PageScriptToolbarItem[]>([])
 const pageState = ref<Record<string, any>>({})
+const menuRef = ref<HTMLElement>()
+const activeMenuId = ref('')
+const expandedId = ref('')
+const closeMenu = () => { activeMenuId.value = expandedId.value = '' }
+const visibleMenuEntries = computed(() => {
+  const menu = toolbarItems.value.find(item => item.id === activeMenuId.value)?.menu || []
+  return menu.flatMap(entry => entry.children?.length && expandedId.value === entry.id
+    ? [entry, ...entry.children.map(sub => ({ ...sub, _sub: true }))]
+    : [entry]) as Array<PageScriptMenuItem & { _sub?: boolean }>
+})
 
 let frame: any = null
 let readerApp: any = null
 let tabObserver: MutationObserver | null = null
+let themeObserver: MutationObserver | null = null
 let pageScriptRunId = 0
 let frameReady = false
 let resolveFrameReady: (() => void) | null = null
@@ -95,9 +119,9 @@ const openExternal = () => {
 }
 
 const actionText = computed(() => {
-  if (turning.value === 'next') return '下一页'
-  if (turning.value === 'prev') return '上一页'
-  return busy.value ? '转换中' : '转换'
+  if (turning.value === 'next') return t('online_nextPage', '下一页')
+  if (turning.value === 'prev') return t('online_prevPage', '上一页')
+  return busy.value ? t('online_converting', '转换中') : t('online_convert', '转换')
 })
 
 const currentFrameUrl = () =>
@@ -110,6 +134,7 @@ const createFrame = (url: string) => {
   if (isWebview) el.setAttribute('partition', 'persist:siyuan-sireader-online')
   el.setAttribute('src', url)
   el.setAttribute(isWebview ? 'allowpopups' : 'allowfullscreen', 'true')
+  el.addEventListener('focus', closeMenu)
   if (isWebview) {
     el.addEventListener('dom-ready', () => { frameReady = true; resolveFrameReady?.(); resolveFrameReady = null; void runPageScripts() })
     el.addEventListener('did-finish-load', () => runPageScripts())
@@ -170,15 +195,35 @@ const applyWereadScrollbarTheme = async (url: string) => {
   })()`).catch(() => {})
 }
 
-const syncPageBridge = async () => {
-  const snapshot = await executePageScript('window.__sireaderPageBridge?.dump?.() || null').catch(() => null)
-  if (!snapshot || typeof snapshot !== 'object') return
-  toolbarItems.value = Array.isArray(snapshot.toolbarItems) ? snapshot.toolbarItems : []
-  pageState.value = snapshot.state || {}
+const applyBridgeSnapshot = async (snapshot: any) => {
+  if (!snapshot || typeof snapshot !== 'object') return false
+  if (Array.isArray(snapshot.toolbarItems)) toolbarItems.value = snapshot.toolbarItems
+  if (snapshot.state) pageState.value = snapshot.state
   if (snapshot.settings && typeof snapshot.settings === 'object') {
     await persistPageScriptSettings(snapshot.settings)
     await executePageScript('window.__sireaderPageBridge?.clearLegacySettings?.()').catch(() => {})
   }
+  return true
+}
+
+const syncPageBridge = async () => {
+  await applyBridgeSnapshot(await executePageScript('window.__sireaderPageBridge?.dump?.() || null').catch(() => null))
+}
+
+const getSiyuanTheme = () => {
+  const s = getComputedStyle(document.documentElement)
+  const theme = document.documentElement.getAttribute('data-theme-mode') === 'dark' ? 'dark' : 'light'
+  return {
+    theme,
+    color: s.getPropertyValue('--b3-theme-background').trim() || (theme === 'dark' ? '#1e1e1e' : '#ffffff'),
+    surface: s.getPropertyValue('--b3-theme-surface').trim() || (theme === 'dark' ? '#2b2b2b' : '#f7f8fa'),
+    border: s.getPropertyValue('--b3-border-color').trim() || (theme === 'dark' ? '#3a3a3a' : '#e6e8eb'),
+  }
+}
+
+const syncSiyuanTheme = () => {
+  if (!isWereadPage.value) return
+  void executePageScript(`window.__sireaderWereadEnhance?.setHostTheme?.(${JSON.stringify(getSiyuanTheme())})`).catch(() => {})
 }
 
 const runPageScripts = async () => {
@@ -194,23 +239,14 @@ const runPageScripts = async () => {
     if (runId !== pageScriptRunId || !frame) return
     await executePageScript(wrapPageScript(script)).catch(() => {})
   }
+  syncSiyuanTheme()
   await syncPageBridge()
 }
 
 const runScriptCommand = async (command?: string, payload: Record<string, unknown> = {}) => {
   if (!command) return
   const script = `window.__sireaderPageBridge?.runCommand?.(${JSON.stringify(command)}, ${JSON.stringify(payload)}) || null`
-  const snapshot = await executePageScript(script).catch(() => null)
-  if (snapshot && typeof snapshot === 'object') {
-    toolbarItems.value = Array.isArray(snapshot.toolbarItems) ? snapshot.toolbarItems : toolbarItems.value
-    pageState.value = snapshot.state || pageState.value
-    if (snapshot.settings && typeof snapshot.settings === 'object') {
-      await persistPageScriptSettings(snapshot.settings)
-      await executePageScript('window.__sireaderPageBridge?.clearLegacySettings?.()').catch(() => {})
-    }
-  } else {
-    await syncPageBridge()
-  }
+  if (!await applyBridgeSnapshot(await executePageScript(script).catch(() => null))) await syncPageBridge()
 }
 
 const toolbarActive = (item: PageScriptToolbarItem) => !!(item.activeKey && pageState.value[item.activeKey])
@@ -220,54 +256,34 @@ const menuActive = (item: PageScriptMenuItem) => {
   return false
 }
 const menuMeta = (item: PageScriptMenuItem) => {
-  if (item.type === 'checkbox') return menuActive(item) ? '已开启' : '已关闭'
+  if (item.type === 'checkbox') return menuActive(item) ? t('online_enabled', '已开启') : t('online_disabled', '已关闭')
+  if ('activeValue' in item) return menuActive(item) ? '✓' : (item.description || '')
   if (!item.valueKey) return item.description || ''
   const value = pageState.value[item.valueKey]
   return value === undefined || value === null || value === '' ? (item.description || '') : `${value}${item.unit || ''}`
 }
 
-const runMenuItem = async (item: PageScriptMenuItem) => {
-  await runScriptCommand(item.command, item.payload || {})
-}
+const onMenuEntryClick = (item: PageScriptMenuItem) =>
+  item.children?.length ? (expandedId.value = expandedId.value === item.id ? '' : item.id) : void runScriptCommand(item.command, item.payload || {})
 
-const menuIconHTML = (item: PageScriptMenuItem) =>
-  item.color ? `<span class="b3-menu__icon" style="background:${item.color};border-radius:50%;box-shadow:inset 0 0 0 1px var(--b3-border-color)"></span>` : undefined
-
-const toNativeMenuItem = (item: PageScriptMenuItem): any => {
-  if (item.type === 'separator') return { type: 'separator' }
-  if (item.children?.length) {
-    return {
-      label: item.title,
-      type: 'submenu',
-      accelerator: menuMeta(item),
-      iconHTML: menuIconHTML(item),
-      current: menuActive(item),
-      submenu: item.children.map(toNativeMenuItem),
-    }
-  }
-  return {
-    label: item.title,
-    accelerator: menuMeta(item),
-    iconHTML: menuIconHTML(item),
-    current: menuActive(item),
-    click: () => void runMenuItem(item),
-  }
-}
-
-const openToolbarMenu = async (item: PageScriptToolbarItem, event: MouseEvent) => {
+const toggleToolbarMenu = async (item: PageScriptToolbarItem) => {
   if (!item.menu?.length) return runScriptCommand(item.command)
-  const rect = (event.currentTarget as HTMLElement | null)?.getBoundingClientRect()
+  if (activeMenuId.value === item.id) return closeMenu()
   await syncPageBridge()
-  const menu = new Menu()
-  item.menu.map(toNativeMenuItem).forEach(menuItem => menu.addItem(menuItem))
-  menu.open({ x: rect?.right ?? event.clientX, y: rect?.bottom ?? event.clientY })
+  activeMenuId.value = item.id
+  expandedId.value = ''
 }
+
+const onOutsidePointer = (e: PointerEvent) => {
+  if (activeMenuId.value && !menuRef.value?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('.sr-online__bar')) closeMenu()
+}
+const onEscapeKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && activeMenuId.value) closeMenu() }
 
 const navigateFrame = async (url: string) => {
   if (!url) return
   if (!frame?.isConnected) return
   if (!frameReady && typeof frame?.loadURL === 'function') await Promise.race([frameReadyPromise, new Promise(resolve => setTimeout(resolve, 3000))])
-  if (!frameReady && typeof frame?.loadURL === 'function') throw new Error('在线阅读页面尚未准备好，请稍后重试')
+  if (!frameReady && typeof frame?.loadURL === 'function') throw new Error(t('online_frameNotReady', '在线阅读页面尚未准备好，请稍后重试'))
   const current = currentFrameUrl()
   if (current === url) return
   if (typeof frame?.loadURL === 'function') {
@@ -380,7 +396,7 @@ const clickPageTurn = async (dir: 'prev' | 'next') => {
     return true
   })()`
   const ok = await runInPage(script).catch(() => false)
-  if (!ok) throw new Error('没有找到网页翻页按钮')
+  if (!ok) throw new Error(t('online_noPagerButton', '没有找到网页翻页按钮'))
   await waitForPage()
 }
 
@@ -408,7 +424,7 @@ const convertCurrentPage = async (afterTurn = false) => {
   const snapshot = await getSnapshot()
   const currentUrl = snapshot?.url || currentFrameUrl()
   const result = await createReadableWebpageTxtFile(currentUrl, snapshot || '')
-  status.value = `${afterTurn ? '已翻页并转换' : '已转换'} ${result.page.text.length} 字`
+  status.value = (afterTurn ? t('online_turnedAndConvertedChars', '已翻页并转换 {count} 字') : t('online_convertedChars', '已转换 {count} 字')).replace('{count}', String(result.page.text.length))
   mode.value = 'reader'
   await nextTick()
   await mountConverted(result.file, result.page.title)
@@ -420,11 +436,11 @@ const webpageTurn = async (dir: 'prev' | 'next') => {
   turning.value = dir
   try {
     mode.value = 'web'
-    status.value = dir === 'next' ? '网页下一页中...' : '网页上一页中...'
+    status.value = dir === 'next' ? t('online_turningNext', '网页下一页中...') : t('online_turningPrev', '网页上一页中...')
     await clickPageTurn(dir)
     await convertCurrentPage(true)
   } catch (error: any) {
-    showMessage(error?.message || '网页翻页转换失败', 3000, 'error')
+    showMessage(error?.message || t('online_turnConvertFailed', '网页翻页转换失败'), 3000, 'error')
     throw error
   } finally {
     busy.value = false
@@ -436,9 +452,9 @@ const convert = async () => {
   busy.value = true
   try {
     await convertCurrentPage()
-    showMessage('已转换为阅读模式', 1400, 'info')
+    showMessage(t('online_converted', '已转换为阅读模式'), 1400, 'info')
   } catch (error: any) {
-    showMessage(error?.message || '转换失败', 3000, 'error')
+    showMessage(error?.message || t('online_convertFailed', '转换失败'), 3000, 'error')
   } finally {
     busy.value = false
   }
@@ -447,7 +463,7 @@ const convert = async () => {
 const resize = () => readerApp?.resize?.()
 const handleGoto = (event: Event) => {
   const cfi = (event as CustomEvent).detail?.cfi
-  if (/^https:\/\/weread\.qq\.com\/web\/reader\//i.test(cfi || '')) void navigateWeread({ url: cfi }).catch((error: any) => showMessage(error?.message || '微信读书章节跳转失败', 3000, 'error'))
+  if (/^https:\/\/weread\.qq\.com\/web\/reader\//i.test(cfi || '')) void navigateWeread({ url: cfi }).catch((error: any) => showMessage(error?.message || t('online_wereadJumpFailed', '微信读书章节跳转失败'), 3000, 'error'))
 }
 
 const activateContext = () => {
@@ -482,15 +498,27 @@ onMounted(() => {
     context.setNavigator?.(navigateWeread)
     activateContext()
     setupTabObserver()
-    context.init?.().catch((error: any) => showMessage(error?.message || '加载在线目录标注失败', 3000, 'error'))
+    context.init?.().catch((error: any) => showMessage(error?.message || t('online_loadContextFailed', '加载在线目录标注失败'), 3000, 'error'))
   }
   window.addEventListener('sireader:goto', handleGoto)
+  window.addEventListener('blur', closeMenu)
+  document.addEventListener('pointerdown', onOutsidePointer, true)
+  document.addEventListener('keydown', onEscapeKey)
   document.addEventListener('fullscreenchange', syncFullscreen)
+  if (isWereadPage.value) {
+    themeObserver = new MutationObserver(() => syncSiyuanTheme())
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme-mode', 'data-light-theme', 'data-dark-theme', 'class', 'style'] })
+  }
 })
 
 onUnmounted(() => {
   window.removeEventListener('sireader:goto', handleGoto)
+  window.removeEventListener('blur', closeMenu)
+  document.removeEventListener('pointerdown', onOutsidePointer, true)
+  document.removeEventListener('keydown', onEscapeKey)
   document.removeEventListener('fullscreenchange', syncFullscreen)
+  themeObserver?.disconnect()
+  themeObserver = null
   tabObserver?.disconnect()
   tabObserver = null
   if (props.context?.activeView) clearActiveReader(props.context.activeView)
@@ -507,6 +535,8 @@ defineExpose({ resize })
 <style scoped>
 .sr-online {
   position: relative;
+  isolation: isolate;
+  overflow: hidden;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -530,7 +560,7 @@ defineExpose({ resize })
   position: absolute;
   top: 8px;
   right: 12px;
-  z-index: 20;
+  z-index: 1;
   height: auto;
   padding: 3px 4px;
   border: 1px solid var(--b3-border-color);
@@ -542,7 +572,7 @@ defineExpose({ resize })
   transition: opacity .18s, background .18s;
 }
 .sr-online__bar.is-floating:hover,
-.sr-online__bar.is-floating:focus-within {
+.sr-online__bar.is-floating.is-open {
   opacity: 1;
   background: color-mix(in srgb, var(--b3-theme-surface) 96%, transparent);
 }
@@ -556,6 +586,16 @@ defineExpose({ resize })
 .sr-online__bar.is-floating .sr-online__btn:hover {
   background: var(--b3-list-hover);
 }
+.sr-online__menu { position: absolute; display: block; top: 40px; right: 12px; z-index: 2; min-width: 220px; max-height: calc(100% - 52px); padding: 4px; overflow-y: auto; border: 1px solid var(--b3-border-color); border-radius: 12px; background: color-mix(in srgb, var(--b3-theme-surface) 88%, transparent); box-shadow: 0 4px 14px #0002; backdrop-filter: blur(8px); }
+.sr-online__menu .b3-menu__items, .sr-online__menu .b3-menu__item { background: transparent; }
+.sr-online__menu .b3-menu__items { padding: 0; }
+.sr-online__menu .b3-menu__item { border-radius: 8px; }
+.sr-online__menu .b3-menu__item:hover { background: var(--b3-list-hover); }
+.sr-online__menu .b3-menu__item--current { background: color-mix(in srgb, var(--b3-theme-primary) 14%, transparent); color: var(--b3-theme-primary); font-weight: 600; }
+.sr-online__menu .b3-menu__item--current .b3-menu__accelerator { color: var(--b3-theme-primary); }
+.sr-online__sub { padding-left: 24px; }
+.sr-online__arrow { margin-left: 6px; transition: transform .15s; }
+.sr-online__arrow.open { transform: rotate(90deg); }
 .sr-online__pane {
   flex: 1 1 auto;
   min-width: 0;

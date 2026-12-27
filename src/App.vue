@@ -15,6 +15,7 @@ import { READER_ICON_ID } from '@/utils/icon'
 import { isMobile } from '@/utils/mobile'
 import { useReaderState } from '@/epub/helpers'
 import { listPageScripts, registerPageScript, setPageScriptEnabled, unregisterPageScript } from '@/core/pageScripts'
+import { registerWereadPageScript, unregisterWereadPageScript } from '@/weread/pageScript'
 import DockShell from '@/components/ui/DockShell.vue'
 import BookSearch from '@/online/BookSearch.vue'
 import BookShelf from '@/bookshelf/Bookshelf.vue'
@@ -101,15 +102,6 @@ plugin.addTab({
 })
 plugin.addCommand({ langKey: 'openOverview', langText: `打开${OVERVIEW_TITLE}`, hotkey: '', callback: () => openOverviewTab() })
 
-let wereadTopBar: HTMLElement | null = null
-const setWereadTopBarVisible = (visible: boolean) => {
-  if (visible) {
-    if (!wereadTopBar) wereadTopBar = plugin.addTopBar({ icon: '<svg><use xlink:href="#iconWeread"/></svg>', title: WEREAD_TITLE, callback: openWereadTab })
-  } else {
-    wereadTopBar?.remove()
-    wereadTopBar = null
-  }
-}
 plugin.addCommand({ langKey: 'openWeread', langText: `打开${WEREAD_TITLE}`, hotkey: '', callback: openWereadTab })
 
 let settingsApp: any = null
@@ -195,8 +187,6 @@ const SettingsDock = defineComponent({
 
 const DOCK_TYPE = 'reader'
 const DOCK_ID = `${plugin.name}${DOCK_TYPE}`
-watch(() => isLoaded.value && settings.value.showWereadTopBar !== false, setWereadTopBarVisible, { immediate: true })
-registerCleanup(() => setWereadTopBarVisible(false))
 
 // 打开设置并展开授权
 const openSetting = (openLicense = false) => {
@@ -247,7 +237,9 @@ const mountReader = async (el: HTMLElement, props: any) => {
   setPageScriptEnabled,
 }
 const sireaderApi = (window as any).sireader
+registerWereadPageScript(plugin.i18n)
 registerCleanup(() => {
+  unregisterWereadPageScript(plugin.i18n)
   if ((window as any).sireader === sireaderApi) delete (window as any).sireader
 })
 
@@ -267,7 +259,7 @@ registerReaderTab('online_reader', tab => {
   const { url, bookInfo, context } = tab.data
   if (!url) return showReaderError(tab.element)
   tab.element.innerHTML = ''
-  tab._app = createApp(OnlineReader as Component, { url, title: bookInfo?.title || '在线阅读', context, mountReader })
+  tab._app = createApp(OnlineReader as Component, { url, title: bookInfo?.title || plugin.i18n?.online_title || '在线阅读', context, mountReader, i18n: plugin.i18n })
   tab._app.mount(tab.element)
 })
 

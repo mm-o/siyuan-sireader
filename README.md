@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.17-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.18-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,26 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.18 (2026-12-27)
+
+### Added
+
+- **Built-in "More" enhancement menu for WeRead web reader**:
+  - Added a three-dot More button on the right side of the floating capsule in WeRead tabs, opening a matching frosted-glass menu with SiYuan theme-color highlights for active options. Clicking items updates settings in place without closing the menu for smooth consecutive adjustments; click the reading page, outside the menu, or press `Esc` to dismiss.
+  - **Master enhancement toggle**: placed at the top of the menu to instantly restore the native WeRead interface while preserving all saved preferences, and re-apply everything when toggled back on.
+  - **Unified background colors with SiYuan theme sync**: supports "Follow SiYuan" (automatically syncing SiYuan's light/dark mode and background colors in real time), plus curated light and dark eye-care presets. Covers both single-page and dual-page layouts edge to edge and automatically switches WeRead's native light/dark theme so text stays crisp.
+  - **Layout & reading controls**: added Wide Screen modes (Default / Wide / Wider / Full Width with the side control bar neatly pinned to the right edge), Footer Button visibility, Immersive Mode (`Alt + Z`, revealing top and side bars on hover), Hide Scrollbar, Space to Turn Page, Auto Next Chapter at bottom, and Keep Screen Awake.
+  - **Safe auto-reading & clear boundaries**: supports smooth scrolling and timed page turning (`Alt + R`) with configurable speed, interval, chapter delay, and auto-pause timer. All enhancements are strictly limited to local styling and foreground reading aids—**no network interception, credential/request tampering, or AFK time-farming**—and automatically pause or yield when the tab is hidden, scrolled manually, selecting text, or at the final chapter to avoid triggering WeRead account restrictions.
+
+### Improved
+
+- **Removed redundant WeRead top-bar button**: removed the standalone WeRead top-bar button and its visibility setting; WeRead remains directly accessible from the SiReader overview tab and command palette.
+- **Complete localization for Online Reader & WeRead menu**: added full Chinese and English translations across the online reader controls, notifications, and all WeRead More menu items.
+
+### Fixed
+
+- **Fixed WeRead floating toolbar overlapping SiYuan popups**: isolated the floating capsule and menu stacking context inside the reader tab so native SiYuan menus and dialogs are never covered; the capsule also stays opaque while the menu is open and fades back once closed.
 
 ## v3.2.17 (2026-12-26)
 
