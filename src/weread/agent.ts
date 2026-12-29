@@ -1,6 +1,7 @@
 import type { HttpBook, HttpSourceConfig, HttpSourceExtension, HttpSourceHelpers, HttpSourceManager } from '@/online/HttpSources'
 import type { OnlineBookImportInfo } from '@/bookshelf/useBookImport'
 import { forwardProxy } from '@/api'
+import { t } from '@/i18n'
 
 const GATEWAY_URL = 'https://i.weread.qq.com/api/agent/gateway'
 const SKILL_VERSION = '1.0.6'
@@ -408,15 +409,15 @@ export async function getWereadApiKey(): Promise<string> {
 
 export async function saveWereadApiKey(apiKey: string) {
   const value = apiKey.trim()
-  if (!value) throw new Error('请填写微信读书 API Key')
-  if (/^Bearer\s+/i.test(value) || /^Authorization\s*:/i.test(value)) throw new Error('只需要填写 wrk- 开头的 Key，不要带 Bearer 或请求头名称')
-  if (value.includes('*')) throw new Error('这个 Key 仍包含星号，可能复制的是页面展示的打码值')
-  if (!/^wrk-[A-Za-z0-9_-]{12,}$/.test(value)) throw new Error('Key 格式看起来不对，应为 wrk- 开头的一长串字符')
+  if (!value) throw new Error(t('wereadEnterApiKey', '请填写微信读书 API Key'))
+  if (/^Bearer\s+/i.test(value) || /^Authorization\s*:/i.test(value)) throw new Error(t('wereadApiKeyNoBearer', '只需要填写 wrk- 开头的 Key，不要带 Bearer 或请求头名称'))
+  if (value.includes('*')) throw new Error(t('wereadApiKeyMasked', '这个 Key 仍包含星号，可能复制的是页面展示的打码值'))
+  if (!/^wrk-[A-Za-z0-9_-]{12,}$/.test(value)) throw new Error(t('wereadApiKeyInvalidFormat', 'Key 格式看起来不对，应为 wrk- 开头的一长串字符'))
   await testWereadAgentKey(value)
   const { httpSourceManager } = await import('@/online/HttpSources')
   await httpSourceManager.init()
   const src: any = httpSourceManager.getSource(SOURCE.id)
-  if (!src) throw new Error('微信读书来源未注册')
+  if (!src) throw new Error(t('wereadSourceNotRegistered', '微信读书来源未注册'))
   await httpSourceManager.updateSource(SOURCE.id, { enabled: true, auth: { ...(src.auth || {}), password: value, cookies: value } })
   return value
 }
@@ -457,7 +458,7 @@ export async function searchWereadBooks(keyword: string) {
   const q = keyword.trim()
   if (!q) return []
   const key = await getWereadApiKey()
-  if (!key) throw new Error('请先配置微信读书 API Key')
+  if (!key) throw new Error(t('wereadConfigApiKeyFirst', '请先配置微信读书 API Key'))
   const data = await callWereadAgentDirect(key, '/store/search', { keyword: q, scope: 10, count: 20 })
   const rows: any[] = []
   if (Array.isArray(data?.results)) {

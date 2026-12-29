@@ -1,4 +1,5 @@
 import { extractClozeRanges, openFlashcardStudio, slicePdfQuadsForCloze, type FlashcardCreatedResult } from '@/flashcard'
+import { t } from '@/i18n'
 
 export interface PdfFlashcardContext {
   bookUrl: string
@@ -19,7 +20,7 @@ const maskPalette = (): Record<string, string> => document.documentElement.getAt
 
 const formatFlashcardContents = (res: Pick<FlashcardCreatedResult, 'kind' | 'front' | 'note'>) => {
   const isQAOrHeading = res.kind === 'qa' || res.kind === 'heading'
-  const label = isQAOrHeading ? (res.front || (res.kind === 'heading' ? '标题卡' : '问答卡')) : ''
+  const label = isQAOrHeading ? (res.front || (res.kind === 'heading' ? t('fcHeadingCard', '标题卡') : t('fcQaCard', '问答卡'))) : ''
   const prefix = res.kind === 'heading' ? '# ' : 'Q · '
   return [label ? `${prefix}${label}` : '', res.note].filter(Boolean).join('\n')
 }

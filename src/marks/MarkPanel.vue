@@ -21,8 +21,8 @@
     <div v-if="state.showSendMenu" class="mark-menu send-menu sr-glass sr-scroll-clean" :style="sendMenuPosition" @click.stop>
       <button v-for="doc in quickDocs" :key="doc.id" class="send-item" @click="() => handleSendToDoc(doc.id)">{{ doc.name }}</button>
       <input v-model="sendSearch" class="b3-text-field send-input" :placeholder="i18n?.searchDocPlaceholder || '搜索文档...'" @input="searchSendDocs" />
-      <div v-if="!sendDocs.length" class="send-empty">{{ sendSearch ? '无结果' : '输入关键词搜索' }}</div>
-      <button v-for="doc in sendDocs" :key="doc.id" class="send-item" @click="() => handleSendToDoc(doc.path?.split('/').pop()?.replace('.sy', '') || doc.id)">{{ doc.hPath || doc.content || '无标题' }}</button>
+      <div v-if="!sendDocs.length" class="send-empty">{{ sendSearch ? (i18n?.noResults || '无结果') : (i18n?.keywordPlaceholder || '输入关键词搜索') }}</div>
+      <button v-for="doc in sendDocs" :key="doc.id" class="send-item" @click="() => handleSendToDoc(doc.path?.split('/').pop()?.replace('.sy', '') || doc.id)">{{ doc.hPath || doc.content || i18n?.untitled || '无标题' }}</button>
     </div>
 
     <div v-if="state.showPanel" v-motion :initial="{ opacity: 0, y: 4 }" :enter="{ opacity: 1, y: 0 }" class="sr-popup sr-popup-panel sr-glass" :style="cardPosition" @click.stop @pointerdown="onPanelDrag">
@@ -37,8 +37,8 @@
           :i18n="i18n"
           :editing="state.isEditing"
           :editable="!readOnly"
-          :text="state.text || '无内容'"
-          :chapter="state.isEditing ? '' : (state.currentMark?.chapter || (state.currentMark?.page ? `第${state.currentMark.page}页` : ''))"
+          :text="state.text || i18n?.noContent || '无内容'"
+          :chapter="state.isEditing ? '' : (state.currentMark?.chapter || (state.currentMark?.page ? t('pageNumberLabel', '第{page}页', { page: state.currentMark.page }, i18n) : ''))"
           :note="state.note"
           :mark-color="currentMarkColor"
           :kind="getMarkType(state.currentMark)"
@@ -60,7 +60,7 @@
             <div class="sr-icon-actions">
               <template v-if="!state.isEditing">
                 <button type="button" @click.stop="handleCopyMark" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><svg><use xlink:href="#iconCopy" /></svg></button>
-                <button v-if="state.currentMark?.blockId" type="button" @click.stop="handleOpenBlock" @mouseenter="handleShowFloat" @mouseleave="hideFloat" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" aria-label="打开块"><svg><use xlink:href="#iconRef" /></svg></button>
+                <button v-if="state.currentMark?.blockId" type="button" @click.stop="handleOpenBlock" @mouseenter="handleShowFloat" @mouseleave="hideFloat" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.openBlock || '打开块'"><svg><use xlink:href="#iconRef" /></svg></button>
                 <button v-else-if="!readOnly" type="button" @click.stop="handleImport" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.import || '导入'"><svg><use xlink:href="#iconDownload" /></svg></button>
                 <button v-if="!readOnly" type="button" @click.stop="handleDelete" class="sr-btn--icon is-danger ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.delete || '删除'"><svg><use xlink:href="#iconTrashcan" /></svg></button>
               </template>
@@ -76,6 +76,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { showMessage } from 'siyuan'
+import { t } from '@/i18n'
 import type { HighlightColor, Mark, MarkManager } from '@/marks/MarkManager'
 import { COLORS, STYLES, collectMarkTagGroups, formatMarkTags, getMarkTags, parseMarkTags, toggleMarkTags } from '@/marks/MarkManager'
 import { getMarkType } from '@/marks/useReaderMarks'
@@ -630,7 +631,7 @@ const handleSave = async () => {
     }
     const args = selectionArgs()
     const pos = args?.[0]
-    if (!pos) return showMessage('无法获取位置信息', 2000, 'error')
+    if (!pos) return showMessage(props.i18n?.cannotGetPosition || '无法获取位置信息', 2000, 'error')
     const tags = parseMarkTags(state.tags)
     await (state.note.trim() ? props.manager.addNote(pos, state.note.trim(), ...args.slice(1), tags) : props.manager.addHighlight(...args, tags))
     await (await import('@/composables/useSetting')).collectAnnotationTagPresets(tags).catch(() => {})
@@ -646,9 +647,9 @@ const handleDelete = async () => {
     if (await props.manager.deleteMark(state.currentMark)) {
       showMessage(props.i18n?.deleted || '已删除', 1000)
       closeAll()
-    } else showMessage('删除失败：未找到标注', 2000, 'error')
+    } else showMessage(props.i18n?.deleteMarkNotFound || '删除失败：未找到标注', 2000, 'error')
   } catch {
-    showMessage(props.i18n?.deleteError || '删除失败', 2000, 'error')
+    showMessage(props.i18n?.deleteFailed || '删除失败', 2000, 'error')
   }
 }
 const handleCancel = () => state.currentMark ? setPanelState('card', { ...markData(state.currentMark, { isEditing: false }) }) : closeAll()

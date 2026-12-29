@@ -1,4 +1,5 @@
 import { ref } from 'vue'
+import { t } from '@/i18n'
 import { diagnosticLog } from '@/core/diagnostics'
 import { deleteEmbedPdfAnnotation, upsertEmbedPdfAnnotation } from '@/core/storage'
 import {
@@ -396,7 +397,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         {
           cache: pageCache,
           onProgress: ({ pageIndex, stage }) => {
-            if (stage === 'ocr') ctx.setStatus(`${ctx.getLoadingLabel()} ${pageIndex + 1}/${rawPages.length} · OCR 识别中…`)
+            if (stage === 'ocr') ctx.setStatus(`${ctx.getLoadingLabel()} ${pageIndex + 1}/${rawPages.length} · ${t('pdfOcrRecognizing', 'OCR 识别中…')}`)
           },
           onError: (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
         },
@@ -487,7 +488,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     const viewer = ctx.getViewer()
     if (!viewer || !sourceDocId) return
     const srcDocPlugin: SireaderDocCapability | null = viewer.forDocument(sourceDocId).tryGet('sireaderDoc')
-    if (!srcDocPlugin) throw new Error('EmbedPDF 文档插件未就绪')
+    if (!srcDocPlugin) throw new Error(t('pdfDocPluginNotReady', 'EmbedPDF 文档插件未就绪'))
 
     if (!rawPages.length) {
       const snapshot = await srcDocPlugin.listPages()
@@ -500,7 +501,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         label: p.label ?? String(i + 1),
       }))
     }
-    if (!rawPages.length) throw new Error('当前 PDF 没有可重排的页面')
+    if (!rawPages.length) throw new Error(t('pdfNoReflowablePages', '当前 PDF 没有可重排的页面'))
 
     const clamped = Math.max(0, Math.min(rawPages.length - 1, startPage))
     const from = Math.max(0, clamped - INITIAL_BEFORE)
@@ -515,8 +516,8 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       {
         cache: pageCache,
         onProgress: ({ pageIndex, done, total, stage: s }) => {
-          const suffix = s === 'ocr' ? ' · OCR 识别中…' : ''
-          ctx.setStatus(`${ctx.getLoadingLabel()} ${done + 1}/${total}（第 ${pageIndex + 1} 页）${suffix}`)
+          const suffix = s === 'ocr' ? ` · ${t('pdfOcrRecognizing', 'OCR 识别中…')}` : ''
+          ctx.setStatus(`${ctx.getLoadingLabel()} ${done + 1}/${total} (${t('pageNumberLabel', '第{page}页', { page: pageIndex + 1 })})${suffix}`)
         },
         onError: (pageIndex, error) => diagnosticLog('warn', 'reflow.page.extract.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
       },
@@ -532,7 +533,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       { kind: 'bytes', bytes: batch.bytes.slice(0), id: nextId },
       { name: `${ctx.getTitle()?.split(/[\\/]/).pop() || 'document'}-reflow.pdf`, activate: false, signal },
     )
-    if (opened?.document?.status !== 'ready') throw new Error('重排 PDF 加载失败')
+    if (opened?.document?.status !== 'ready') throw new Error(t('pdfReflowLoadFailed', '重排 PDF 加载失败'))
     signal.throwIfAborted()
 
     windowStart = from
@@ -614,7 +615,7 @@ export function usePdfReflow(ctx: PdfReflowContext) {
     const docId = ctx.getInitialDocumentId() || ctx.getDocumentId()
     const srcDocPlugin: SireaderDocCapability | null = viewer.forDocument(docId).tryGet('sireaderDoc')
     if (!srcDocPlugin) {
-      ctx.onFailure(new Error('EmbedPDF 文档插件未就绪'))
+      ctx.onFailure(new Error(t('pdfDocPluginNotReady', 'EmbedPDF 文档插件未就绪')))
       return
     }
 
@@ -664,9 +665,9 @@ export function usePdfReflow(ctx: PdfReflowContext) {
       }
 
       const srcDocPlugin: SireaderDocCapability | null = viewer.forDocument(sourceDocId).tryGet('sireaderDoc')
-      if (!srcDocPlugin) throw new Error('EmbedPDF 文档插件未就绪')
+      if (!srcDocPlugin) throw new Error(t('pdfDocPluginNotReady', 'EmbedPDF 文档插件未就绪'))
 
-      ctx.setStatus(`正在生成完整重排 PDF（0/${rawPages.length}）…`)
+      ctx.setStatus(t('pdfGeneratingFullReflow', '正在生成完整重排 PDF（{done}/{total}）…', { done: 0, total: rawPages.length }))
       const { pages: extracted } = await extractEmbedPdfPageRange(
         srcDocPlugin,
         rawPages,
@@ -676,15 +677,15 @@ export function usePdfReflow(ctx: PdfReflowContext) {
         {
           cache: pageCache,
           onProgress: ({ pageIndex, done, total, stage }) => {
-            const suffix = stage === 'ocr' ? ' · OCR 识别中…' : ''
-            ctx.setStatus(`正在生成完整重排 PDF（${done + 1}/${total}，第 ${pageIndex + 1} 页）${suffix}`)
+            const suffix = stage === 'ocr' ? ` · ${t('pdfOcrRecognizing', 'OCR 识别中…')}` : ''
+            ctx.setStatus(`${t('pdfGeneratingFullReflowPage', '正在生成完整重排 PDF（{done}/{total}，第 {page} 页）', { done: done + 1, total, page: pageIndex + 1 })}${suffix}`)
           },
           onError: (pageIndex, error) => diagnosticLog('warn', 'reflow.export.page.failed', { page: pageIndex + 1, error: String((error as any)?.message || error) }),
         },
       )
       signal.throwIfAborted()
 
-      ctx.setStatus('正在封装重排 PDF…')
+      ctx.setStatus(t('pdfPackagingReflow', '正在封装重排 PDF…'))
       const { batch } = await buildBatch(extracted, 0)
       signal.throwIfAborted()
       diagnosticLog('info', 'pdf.reflow.export', { name, bytes: batch.bytes.byteLength, pages: batch.pages.length })

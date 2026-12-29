@@ -1,5 +1,6 @@
 import { readDir, putFile, removeFile, kernelDownloadUrl } from '@/api'
 import { usePlugin } from '@/main'
+import { t } from '@/i18n'
 import { ensurePdfRecordMigrated } from './dataMigration'
 import { diagnosticLog } from './diagnostics'
 
@@ -491,7 +492,7 @@ const getPluginStoragePath = (key: string) => `${PLUGIN_STORAGE_ROOT}/${getPlugi
 
 const pathKind = (path = '') => path.startsWith(SIYUAN_CLOUD_BASE + '/') ? 'siyuan-cloud' : path.startsWith('/public/') || path.startsWith('/data/public/') ? 'public' : /^https?:\/\//i.test(path) ? 'http' : 'storage'
 const fileReadTarget = (path: string) => path.startsWith('/public/') ? publicToDataPath(path) : path
-const fileReadError = (path: string) => path.startsWith(`${SIYUAN_CLOUD_BASE}/`) ? '思源云盘文件读取失败（可能无权限或文件已失效）' : '文件加载失败'
+const fileReadError = (path: string) => path.startsWith(`${SIYUAN_CLOUD_BASE}/`) ? t('cloudFileReadFailed', '思源云盘文件读取失败（可能无权限或文件已失效）') : t('fileLoadFailed', '文件加载失败')
 // 云盘读取：/d 优先、失败回退 /p；非云盘路径返回 null
 const cloudReadTargets = (path: string): string[] | null => {
   const base = `${SIYUAN_CLOUD_BASE}/`
@@ -987,7 +988,7 @@ export const loadBookFile = async (path: string): Promise<File> => {
     const ext = getManagedFileExt(name, '')
     const copy = ext ? await readManagedFile(getBookFileDataPath(path, ext), name).catch(() => null) : null
     if (copy) return assertBookBytes(copy, name)
-    throw new Error('该书指向工作空间外的本地路径，浏览器无法直接读取；请改用「复制导入」或放入 data/assets 目录')
+    throw new Error(t('externalFileNotReadable', '该书指向工作空间外的本地路径，浏览器无法直接读取；请改用「复制导入」或放入 data/assets 目录'))
   }
   const publicPath = path.startsWith('/assets/') || path.startsWith('/public/')
     ? path

@@ -1,4 +1,5 @@
 // ===== 标注复制与同步 =====
+import { t } from '@/i18n'
 
 type ExportCtx = {
   bookUrl: string
@@ -82,7 +83,7 @@ const resolveExportMeta = async (ctx: ExportCtx | any) => {
     author: shelfBook?.author || ctx.bookInfo?.author || readerBook?.metadata?.author || '',
   }
 }
-const writeClipboard = async (text: string, showMsg: ExportCtx['showMsg'], message = '已复制') => {
+const writeClipboard = async (text: string, showMsg: ExportCtx['showMsg'], message = t('copied', '已复制')) => {
   await navigator.clipboard.writeText(text)
   showMsg(message)
 }
@@ -127,8 +128,8 @@ export const exportBookLink = async (item: ExportItem | any[], ctx: ExportCtx) =
     ? formatTocMarkdown(item, ctx.bookUrl ? (await import('@/composables/useSetting')).buildSireaderLink.bind(null, ctx.bookUrl) : undefined)
     : await buildBookMarkdown(item, ctx, meta)
   if (!md) return ctx.showMsg(ctx.i18n?.noToc || '暂无目录', 'error')
-  if (!shouldInsert(meta.settings)) return await writeClipboard(md, ctx.showMsg, ctx.bookUrl ? '已复制' : '仅复制文本')
-  if (await writeNote(md, meta, ctx) !== null) ctx.showMsg('已插入笔记')
+  if (!shouldInsert(meta.settings)) return await writeClipboard(md, ctx.showMsg, ctx.bookUrl ? t('copied', '已复制', undefined, ctx.i18n) : t('copiedTextOnly', '仅复制文本', undefined, ctx.i18n))
+  if (await writeNote(md, meta, ctx) !== null) ctx.showMsg(t('noteInserted', '已插入笔记', undefined, ctx.i18n))
 }
 
 const markToExportItem = async (item: ExportItem | any, ctx: ExportCtx | any): Promise<ExportItem> => {
@@ -190,10 +191,10 @@ const writeNote = async (md: string, meta: WriteMeta, ctx: any = {}, { item, sil
   try {
     result = await (await import('@/marks/noteInsert')).insertNote(md, meta.settings, meta.title, ctx.bookUrl || meta.title, ctx.i18n)
   } catch (error: any) {
-    const message = error?.message || '插入失败'
+    const message = error?.message || t('noteInsertFailed', '插入失败', undefined, ctx.i18n)
     // 没有可插入的编辑器/光标时退回绑定文档，笔记不丢；再不行只提示一次。
     const fallback = await writeToBound()
-    if (fallback !== null) return void toast(`已写入绑定文档（${message}）`), fallback
+    if (fallback !== null) return void toast(t('writtenToBoundDoc', '已写入绑定文档（{reason}）', { reason: message }, ctx.i18n)), fallback
     if (silent) {
       if (!insertErrorShown) void toast(message)
       insertErrorShown = true
@@ -212,7 +213,7 @@ const renderMark = async (item: any, ctx: any) => {
 }
 export const importMark = async (item: any, ctx: any) => {
   const { md, meta } = await renderMark(item, ctx)
-  if (!md) return ctx.showMsg?.('生成失败', 'error')
+  if (!md) return ctx.showMsg?.(t('generateFailed', '生成失败', undefined, ctx.i18n), 'error')
   const blockId = await writeNote(md, meta, ctx, { item })
   ctx.showMsg?.(blockId === null ? ctx.i18n?.importFailed || '导入失败' : ctx.i18n?.imported || '已导入', blockId === null ? 'error' : 'info')
   return blockId || ''
@@ -225,7 +226,7 @@ export const exportFlashcard = async (item: any, ctx: any) => {
     resolveExportMeta(ctx),
   ])
   const text = String(exportItem.text || item?.text || '').trim()
-  if (!text) { ctx.showMsg?.('请先选中需要制卡的文本', 'error'); return '' }
+  if (!text) { ctx.showMsg?.(t('selectTextForFlashcard', '请先选中需要制卡的文本', undefined, ctx.i18n), 'error'); return '' }
   let linkUrl = ''
   if (ctx.bookUrl) {
     const { buildSireaderLink } = await import('@/composables/useSetting')
@@ -285,7 +286,7 @@ export const syncMarkOnDelete = async (item: any) => {
   return false
 }
 export const saveMarkEdit = async (mark: any, updates: any, ctx: any) => {
-  if (!ctx.marks) throw new Error('标注系统未初始化')
+  if (!ctx.marks) throw new Error(t('marksUnavailable', '标注系统未初始化', undefined, ctx.i18n))
   await ctx.marks.updateMark(mark, updates)
   updates.tags?.length && await (await import('@/composables/useSetting')).collectAnnotationTagPresets(updates.tags).catch(() => {})
   try {
@@ -308,7 +309,7 @@ export const openNoteTargetFloat = async (bookUrl: string, settings: any, el: HT
   const docId = await getBoundDocId(bookUrl)
     || (settings?.noteInsertTarget === 'document' ? settings?.parentDoc?.id || '' : '')
     || (settings?.noteInsertTarget === 'current' ? await (await import('@/marks/noteInsert')).getCurrentDocId() : '')
-  if (!docId) throw new Error((settings?.noteInsertTarget || 'clipboard') === 'clipboard' ? '请先绑定文档或将插入位置设为文档/打开文档' : '未找到目标文档')
+  if (!docId) throw new Error((settings?.noteInsertTarget || 'clipboard') === 'clipboard' ? t('bindDocOrSetTarget', '请先绑定文档或将插入位置设为文档/打开文档') : t('noteTargetDocNotFound', '未找到目标文档'))
   hideFloat()
   _plugin?.addFloatLayer?.({ refDefs: [{ refID: docId }], targetElement: el, isBacklink: false })
 }

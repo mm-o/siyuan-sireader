@@ -5,27 +5,27 @@
         <div class="sr-hd-word-wrap">
           <span class="sr-hd-word">{{ cardData?.word || word }}</span>
           <span v-if="phoneticText" class="sr-chip">{{ phoneticText }}</span>
-          <button v-if="audioUrl" type="button" class="sr-btn--icon sr-hd-audio-btn" title="发音" @click="play(audioUrl)">
+          <button v-if="audioUrl" type="button" class="sr-btn--icon sr-hd-audio-btn" :title="t('dictPronounce', '发音')" @click="play(audioUrl)">
             <svg viewBox="0 0 24 24" width="11" height="11"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /></svg>
           </button>
         </div>
         <div class="sr-hd-actions">
           <span v-if="dictName" class="sr-hd-src">{{ dictName }}</span>
-          <button type="button" class="sr-btn sr-btn--sm" :class="{ 'sr-btn--ok': copied }" :title="copied ? '已复制' : '复制'" @click="copyText">
+          <button type="button" class="sr-btn sr-btn--sm" :class="{ 'sr-btn--ok': copied }" :title="copied ? t('copied', '已复制') : t('copy', '复制')" @click="copyText">
             <svg v-if="!copied" viewBox="0 0 24 24" width="11" height="11"><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg>
             <svg v-else viewBox="0 0 24 24" width="11" height="11"><polyline points="20 6 9 17 4 12" /></svg>
           </button>
-          <button type="button" class="sr-btn sr-btn--sm sr-btn--accent" title="展开完整词典 (D)" @click="emit('expand', word)">详</button>
+          <button type="button" class="sr-btn sr-btn--sm sr-btn--accent" :title="t('dictExpandTitle', '展开完整词典 (D)')" @click="emit('expand', word)">{{ t('dictExpandShort', '详') }}</button>
         </div>
       </header>
       <div class="sr-hd-body">
-        <div v-if="loading" class="sr-hd-state"><span class="sr-hd-spin" /><span>查询中…</span></div>
-        <div v-else-if="status === 'error'" class="sr-hd-state is-err">{{ message || '查询失败' }}</div>
-        <div v-else-if="status !== 'ok' || !data" class="sr-hd-state">未找到「{{ word }}」</div>
+        <div v-if="loading" class="sr-hd-state"><span class="sr-hd-spin" /><span>{{ t('dictQuerying', '查询中…') }}</span></div>
+        <div v-else-if="status === 'error'" class="sr-hd-state is-err">{{ message || t('dictQueryFailed', '查询失败') }}</div>
+        <div v-else-if="status !== 'ok' || !data" class="sr-hd-state">{{ t('dictNotFoundShort', '未找到「{word}」', { word }) }}</div>
         <div v-else-if="'isMdx' in data" :key="`hmdx-${dictId}-${word}`" :ref="el => mountMdx(el as HTMLElement | null, data as MdxEntryData)" class="sr-hd-mdx sr-scroll-clean" />
         <div v-else-if="cardData" @click="onCardClick">
           <div v-if="(cardData.phonetics?.length || 0) > 1" class="sr-hd-ph-row">
-            <span v-for="(p, i) in cardData.phonetics" :key="i" class="sr-chip">{{ p.text }}<button v-if="p.audio" type="button" class="sr-hd-audio" :data-audio="p.audio" title="发音"><svg viewBox="0 0 24 24" width="10" height="10"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /></svg></button></span>
+            <span v-for="(p, i) in cardData.phonetics" :key="i" class="sr-chip">{{ p.text }}<button v-if="p.audio" type="button" class="sr-hd-audio" :data-audio="p.audio" :title="t('dictPronounce', '发音')"><svg viewBox="0 0 24 24" width="10" height="10"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /></svg></button></span>
           </div>
           <div v-if="cardData.meanings?.length" class="sr-hd-meanings">
             <div v-for="(m, i) in cardData.meanings.slice(0, 4)" :key="i" class="sr-hd-row">
@@ -34,7 +34,7 @@
             </div>
           </div>
           <div v-else-if="cardData.defs?.length" class="sr-hd-raw" v-html="cardData.defs.slice(0, 2).join('')" />
-          <div v-else class="sr-hd-state">暂无释义</div>
+          <div v-else class="sr-hd-state">{{ t('dictNoDefLong', '暂无释义') }}</div>
         </div>
       </div>
     </div>
@@ -44,6 +44,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { computeAnchorPosition, startGlassDrag, type RectAnchor } from '@/utils/glassPopover'
+import { t } from '@/i18n'
 import type { DictCardData } from './online'
 import { DICT_POS_COLOR, mountMdxEntry, type DictLookupResult, type MdxEntryData } from './service'
 

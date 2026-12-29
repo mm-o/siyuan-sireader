@@ -25,22 +25,22 @@
     >
       <button type="button" class="ir-bar__pill" @click="irBarExpanded = !irBarExpanded">
         <svg><use xlink:href="#lucide-dices"/></svg>
-        <span>漫游 · 权重 {{ irPriority }}<template v-if="irDueRemaining > 0"> · 待 {{ irDueRemaining }}</template></span>
+        <span>{{ i18n.irRoam || '漫游' }} · {{ i18n.irWeight || '权重' }} {{ irPriority }}<template v-if="irDueRemaining > 0"> · {{ i18n.irDueShort || '待' }} {{ irDueRemaining }}</template></span>
       </button>
       <div v-if="irBarExpanded" class="ir-bar__actions">
-        <button type="button" title="提高权重并缩短间隔，切到下一本" @click="finishIRStep('boost')">
-          <svg><use xlink:href="#iconUp"/></svg>重点
+        <button type="button" :title="i18n.irBoostTitle || '提高权重并缩短间隔，切到下一本'" @click="finishIRStep('boost')">
+          <svg><use xlink:href="#iconUp"/></svg>{{ i18n.irBoost || '重点' }}
         </button>
-        <button type="button" title="正常推进并温和拉长间隔，切到下一本" @click="finishIRStep('normal')">
-          <svg><use xlink:href="#iconRight"/></svg>下一本
+        <button type="button" :title="i18n.irNextTitle || '正常推进并温和拉长间隔，切到下一本'" @click="finishIRStep('normal')">
+          <svg><use xlink:href="#iconRight"/></svg>{{ i18n.irNext || '下一本' }}
         </button>
-        <button type="button" title="降低权重稍后再看，切到下一本" @click="finishIRStep('defer')">
-          <svg><use xlink:href="#iconClock"/></svg>搁置
+        <button type="button" :title="i18n.irDeferTitle || '降低权重稍后再看，切到下一本'" @click="finishIRStep('defer')">
+          <svg><use xlink:href="#iconClock"/></svg>{{ i18n.irDefer || '搁置' }}
         </button>
-        <button type="button" title="移出渐进阅读队列" @click="finishIRStep('done')">
-          <svg><use xlink:href="#iconCheck"/></svg>移出
+        <button type="button" :title="i18n.irDoneTitle || '移出渐进阅读队列'" @click="finishIRStep('done')">
+          <svg><use xlink:href="#iconCheck"/></svg>{{ i18n.irDone || '移出' }}
         </button>
-        <button type="button" class="ir-bar__close" title="退出漫游继续自由阅读" @click="stopIRSession">
+        <button type="button" class="ir-bar__close" :title="i18n.irExitTitle || '退出漫游继续自由阅读'" @click="stopIRSession">
           <svg><use xlink:href="#iconClose"/></svg>
         </button>
       </div>
@@ -251,7 +251,7 @@ const finishIRStep = async (feedback: IRFeedback) => {
   irBarExpanded.value = false
   if (!nextBook) {
     stopIRSession()
-    return showMessage(`${describeIRFeedback(current?.title || getBookName(), nextIr, feedback)} · 本轮漫游已完成`, 2600, 'info')
+    return showMessage(`${describeIRFeedback(current?.title || getBookName(), nextIr, feedback)} · ${i18n.value.irRoundDone || '本轮漫游已完成'}`, 2600, 'info')
   }
   showMessage(describeIRFeedback(current?.title || getBookName(), nextIr, feedback, nextBook.title), 2600, 'info')
   startIRSession(nextBook.url, irSession.value.mode)

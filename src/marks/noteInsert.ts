@@ -1,4 +1,5 @@
 import { fetchSyncPost, showMessage } from 'siyuan'
+import { t } from '@/i18n'
 import * as siyuan from 'siyuan'
 import * as api from '@/api'
 import type { ReaderSettings } from '@/composables/useSetting'
@@ -109,7 +110,7 @@ export const getCurrentDocId = async (blockId = '') => {
 // ===== 块插入 =====
 // 文档级只有「顶部 / 底部」两种落点，其余一律追加到底部。
 export const insertToDoc = async (text: string, docId: string, mode: InsertMode = 'appendDoc') => {
-  if (!docId) throw new Error('未找到目标文档')
+  if (!docId) throw new Error(t('noteTargetDocNotFound', '未找到目标文档'))
   await (mode === 'prependDoc' ? api.prependBlock('markdown', text, docId) : api.appendBlock('markdown', text, docId))
 }
 
@@ -117,12 +118,12 @@ export const insertToDoc = async (text: string, docId: string, mode: InsertMode 
 const requestCurrentInsert = (text: string, settings: ReaderSettings, i18n?: Record<string, string>) => {
   const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => { off(); reject(new Error('未找到当前编辑器')) }, 1200)
+    const timer = setTimeout(() => { off(); reject(new Error(t('noteCurrentEditorNotFound', '未找到当前编辑器', undefined, i18n))) }, 1200)
     const off = broadcast.on(payload => {
       if (payload.type !== 'document-insert-ack' || payload.requestId !== requestId) return
       clearTimeout(timer)
       off()
-      payload.ok ? resolve() : reject(new Error(payload.message || '插入失败'))
+      payload.ok ? resolve() : reject(new Error(payload.message || t('noteInsertFailed', '插入失败', undefined, i18n)))
     })
     void broadcast.post({ type: 'document-insert', requestId, text, settings, i18n })
   })
@@ -131,7 +132,7 @@ const insertCurrent = async (text: string, settings: ReaderSettings, i18n?: Reco
   const mode = settings.noteInsertMode
   if (mode === 'insertBlock') return insertAtCursor(text, i18n)
   const blockId = getCurrentBlockId(), docId = await getCurrentDocId(blockId)
-  if (!docId) throw new Error('未找到当前文档')
+  if (!docId) throw new Error(t('noteCurrentDocNotFound', '未找到当前文档', undefined, i18n))
   if (!blockId) return mode === 'prependDoc' ? api.prependBlock('markdown', text, docId) : api.appendBlock('markdown', text, docId)
   const place: Record<string, () => any> = {
     updateBlock: () => api.updateBlock('markdown', text, blockId),
@@ -149,7 +150,7 @@ const ensureNotebookId = async (settings: ReaderSettings) => {
   const notebooks = (await api.lsNotebooks().catch(() => null))?.notebooks
   if (notebook && (!Array.isArray(notebooks) || notebooks.some((item: any) => item?.id === notebook))) return notebook
   const next = pickId(Array.isArray(notebooks) && notebooks.find((item: any) => item?.name === DEFAULT_NOTEBOOK_NAME)) || pickId(await api.createNotebook(DEFAULT_NOTEBOOK_NAME).catch(() => null))
-  if (!next) throw new Error('创建思阅笔记本失败')
+  if (!next) throw new Error(t('noteCreateNotebookFailed', '创建思阅笔记本失败'))
   settings.notebookId = next
   const current = (window as any).__sireader_settings
   if (current && current !== settings) current.notebookId = next
@@ -158,13 +159,13 @@ const ensureNotebookId = async (settings: ReaderSettings) => {
 }
 export const ensureNoteDocument = async (title: string, settings: ReaderSettings, key: string, parentID?: string) => {
   const notebook = parentID ? getNotebookId(settings) : await ensureNotebookId(settings)
-  if (!notebook) throw new Error('未设置目标笔记本')
+  if (!notebook) throw new Error(t('noteNoTargetNotebook', '未设置目标笔记本'))
   const existing = await getDocIdByAttr(key)
   if (existing) return existing
   const docId = createNodeId()
   const parentPath = parentID ? (await api.getPathByID(parentID, notebook)).path.replace(/\.sy$/, '') : ''
   const created = String((await api.createDoc(notebook, `${parentPath}/${docId}.sy`, sanitize(title), ''))?.id || '')
-  if (!created) throw new Error('创建笔记文档失败')
+  if (!created) throw new Error(t('noteCreateDocFailed', '创建笔记文档失败'))
   await api.setBlockAttrs(created, { [ATTR]: key })
   return created
 }
@@ -184,17 +185,17 @@ const appendToNoteDoc = async (title: string, settings: ReaderSettings, text: st
 }
 const insertDailyNote = async (settings: ReaderSettings, text: string) => {
   const notebook = getNotebookId(settings)
-  if (!notebook) throw new Error('未设置目标笔记本')
+  if (!notebook) throw new Error(t('noteNoTargetNotebook', '未设置目标笔记本'))
   const res = await fetchSyncPost('/api/filetree/createDailyNote', { notebook })
   const id = res?.data?.id || res?.data
-  if (!id) throw new Error('创建 Daily Note 失败')
+  if (!id) throw new Error(t('noteCreateDailyNoteFailed', '创建 Daily Note 失败'))
   await api.appendBlock('markdown', text, id)
 }
 
 // ===== 统一插入入口 =====
 export const insertNote = async (text: string, settings: ReaderSettings, title = '读书', key = title, i18n?: Record<string, string>) => {
   const target = settings.noteInsertTarget || 'clipboard'
-  if (target === 'clipboard') return navigator.clipboard.writeText(text).then(() => showMessage('已复制到剪贴板', 1500, 'info'))
+  if (target === 'clipboard') return navigator.clipboard.writeText(text).then(() => showMessage(t('copiedToClipboard', '已复制到剪贴板', undefined, i18n), 1500, 'info'))
   if (target === 'current' && isWindowReader()) return requestCurrentInsert(text, settings, i18n)
   const result = await ({
     current: () => insertCurrent(text, settings, i18n),
@@ -204,7 +205,7 @@ export const insertNote = async (text: string, settings: ReaderSettings, title =
   }[target] || (() => navigator.clipboard.writeText(text)))()
   // 写入失败时 appendBlock 返回 null：不提示成功，把结果交给调用方判断。
   if (!result && target !== 'current') return result
-  showMessage('已插入笔记', 1500, 'info')
+  showMessage(t('noteInserted', '已插入笔记', undefined, i18n), 1500, 'info')
   return result
 }
 
@@ -212,6 +213,6 @@ export const insertNote = async (text: string, settings: ReaderSettings, title =
 broadcast.on(async payload => {
   if (isWindowReader() || payload.type !== 'document-insert' || !payload.requestId) return
   try { await insertCurrent(payload.text || '', payload.settings || {}, payload.i18n) }
-  catch (error: any) { return void await broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: false, message: error?.message || '插入失败' }) }
+  catch (error: any) { return void await broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: false, message: error?.message || t('noteInsertFailed', '插入失败', undefined, payload.i18n) }) }
   await broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: true })
 })

@@ -1,4 +1,5 @@
 // TTS 引擎层：轻量 Edge 神经语音 WebSocket 客户端 + 跨端本机/在线语音发现
+import { t } from '@/i18n'
 
 declare const window: any
 
@@ -23,7 +24,7 @@ const CACHE_TTL = 24 * 60 * 60 * 1000
 
 const ensureNodeEnv = () => {
   if (!randomBytes || !createHash || !NodeURL || !netMod || !tlsMod) {
-    throw new Error('当前环境不支持在线 Edge 语音，请切换到系统本机语音或离线模型')
+    throw new Error(t('ttsEdgeUnsupported', '当前环境不支持在线 Edge 语音，请切换到系统本机语音或离线模型'))
   }
 }
 
@@ -415,7 +416,7 @@ export const customVoiceId = (voice: string) => (voice.startsWith('custom:') ? v
 
 export const resolveCustomSpeechUrl = (baseUrl: string) => {
   const trimmed = baseUrl.trim().replace(/\/+$/, '')
-  if (!trimmed) throw new Error('请先在设置中填写自定义神经 TTS 接口地址')
+  if (!trimmed) throw new Error(t('ttsCustomBaseUrlRequired', '请先在设置中填写自定义神经 TTS 接口地址'))
   if (/\/audio\/speech$/i.test(trimmed)) return trimmed
   if (/\/v\d+$/i.test(trimmed)) return `${trimmed}/audio/speech`
   return `${trimmed}/v1/audio/speech`
@@ -446,9 +447,9 @@ export async function synthesizeCustomTTS(
   })
   if (!res.ok) {
     const detail = await res.text().catch(() => '')
-    throw new Error(`自定义 TTS 请求失败（HTTP ${res.status}）${detail ? `: ${detail.slice(0, 120)}` : ''}`)
+    throw new Error(t('ttsCustomRequestFailed', '自定义 TTS 请求失败（HTTP {status}）', { status: res.status }) + (detail ? `: ${detail.slice(0, 120)}` : ''))
   }
   const buf = await res.arrayBuffer()
-  if (!buf.byteLength) throw new Error('自定义 TTS 返回空音频')
+  if (!buf.byteLength) throw new Error(t('ttsCustomEmptyAudio', '自定义 TTS 返回空音频'))
   return buf
 }

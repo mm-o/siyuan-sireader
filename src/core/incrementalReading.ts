@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import type { Book } from './database'
+import { t } from '@/i18n'
 
 export type IRMode = 'roam' | 'priority'
 export type IRFeedback = 'boost' | 'normal' | 'defer' | 'done'
@@ -76,15 +77,15 @@ export const countIRToday = <T extends Pick<Book, 'url' | 'status' | 'ir'>>(book
 }
 
 export const describeIRFeedback = (title: string, nextState: IRState, feedback: IRFeedback, nextTitle?: string): string => {
-  const name = title ? `《${title}》` : '本书'
+  const name = title ? t('irBookQuote', '《{title}》', { title }) : t('irThisBook', '本书')
   const summary = feedback === 'done'
-    ? `${name}已移出渐进队列`
+    ? t('irFeedbackDone', '{name}已移出渐进队列', { name })
     : feedback === 'boost'
-      ? `${name}权重升至 ${nextState.priority}，${nextState.intervalDays} 天后再见`
+      ? t('irFeedbackBoost', '{name}权重升至 {priority}，{days} 天后再见', { name, priority: nextState.priority, days: nextState.intervalDays })
       : feedback === 'defer'
-        ? `${name}已搁置（权重 ${nextState.priority}，${nextState.intervalDays} 天后再见）`
-        : `${name}已推进（${nextState.intervalDays} 天后再见）`
-  return nextTitle ? `${summary} → 切换《${nextTitle}》` : summary
+        ? t('irFeedbackDefer', '{name}已搁置（权重 {priority}，{days} 天后再见）', { name, priority: nextState.priority, days: nextState.intervalDays })
+        : t('irFeedbackNormal', '{name}已推进（{days} 天后再见）', { name, days: nextState.intervalDays })
+  return nextTitle ? `${summary} → ${t('irSwitchTo', '切换《{title}》', { title: nextTitle })}` : summary
 }
 
 export const irWeight = (state: IRState, now = Date.now()): number => {

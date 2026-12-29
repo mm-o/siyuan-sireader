@@ -1,5 +1,6 @@
 import type { Plugin } from 'siyuan'
 import { getFile } from '@/api'
+import { t } from '@/i18n'
 import { removeManagedFileTransactionally, writeManagedFile } from '@/core/storage'
 import { createRangeReader, isLocalDiskPath, pickLocalDictFiles, readLocalFileBytes } from './io'
 import { ONLINE_DICTS, ONLINE_QUERIES, type DictCardData, type OnlineDict } from './online'
@@ -424,9 +425,9 @@ export async function queryDictById(dictId: string, word: string): Promise<{ sta
   const { LicenseManager } = await import('@/core/license')
   const license = await LicenseManager.getLicense()
   const offlineId = dictId.startsWith('offline:') ? dictId.slice(8) : ''
-  if (offlineId && !LicenseManager.can('dict-offline', license)) return { status: 'gated', message: '离线词典需要体验会员' }
+  if (offlineId && !LicenseManager.can('dict-offline', license)) return { status: 'gated', message: t('dictOfflineGated', '离线词典需要体验会员') }
   if (!offlineId && !['youdao', 'bing'].includes(dictId) && !LicenseManager.can('dict-advanced', license)) {
-    return { status: 'gated', message: '高级词典需要体验会员 · 免费版可用：有道、必应' }
+    return { status: 'gated', message: t('dictAdvancedGated', '高级词典需要体验会员 · 免费版可用：有道、必应') }
   }
   const online = onlineDicts.find(d => d.id === dictId)
   if (online?.url) return { status: 'ok', data: { isIframe: true, url: online.url.replace('{{word}}', encodeURIComponent(clean)) } }
@@ -464,7 +465,7 @@ export async function lookupHoverDict(word: string): Promise<HoverLookupResult> 
   const tabs = getActiveDictTabs().filter(t => !t.iframeUrl)
   if (!tabs.length) {
     const res = await queryDictById('youdao', clean)
-    return { dictId: 'youdao', dictName: '有道', ...res }
+    return { dictId: 'youdao', dictName: t('dictYoudao', '有道'), ...res }
   }
   const preferred = (window as any).__sireader_settings?.translation?.defaultDict
   const ordered = preferred && preferred !== 'auto'

@@ -55,10 +55,10 @@
       </template>
       <template v-else>
         <button class="ov-batch-btn" :class="{ on: !wereadConnected }" type="button" @click="openWereadKeySheet">
-          <svg><use href="#iconSettings" xlink:href="#iconSettings" /></svg>{{ wereadConnected ? 'API Key' : '连接微信读书' }}
+          <svg><use href="#iconSettings" xlink:href="#iconSettings" /></svg>{{ wereadConnected ? 'API Key' : t('connectWeread', '连接微信读书') }}
         </button>
         <button class="ov-import" type="button" :disabled="wereadSyncing || !wereadBooks.length" @click="syncWereadShelf">
-          <svg><use href="#iconDownload" xlink:href="#iconDownload" /></svg>{{ wereadSyncText || '同步到思源' }}
+          <svg><use href="#iconDownload" xlink:href="#iconDownload" /></svg>{{ wereadSyncText || t('wereadSyncToSiyuan', '同步到思源') }}
         </button>
       </template>
     </header>
@@ -234,10 +234,10 @@
       </template>
       <div v-else class="ov-empty">
         <template v-if="sourceFilter === 'weread'">
-          <p v-if="!wereadConnected">连接微信读书 Agent API 后，可在此直接同步书架、笔记与在线阅读</p>
-          <p v-else-if="wereadTab === 'search'">{{ wereadSearching ? '正在搜索微信读书书城…' : '在顶部搜索框输入书名或作者，按回车搜索微信读书书城' }}</p>
-          <p v-else>{{ keyword ? t('emptySearch', '没有找到匹配的书') : '暂无微信读书数据' }}</p>
-          <button v-if="!wereadConnected" class="ov-primary" type="button" @click="openWereadKeySheet">配置 API Key</button>
+          <p v-if="!wereadConnected">{{ t('wereadConnectHint', '连接微信读书 Agent API 后，可在此直接同步书架、笔记与在线阅读') }}</p>
+          <p v-else-if="wereadTab === 'search'">{{ wereadSearching ? t('wereadSearchingStore', '正在搜索微信读书书城…') : t('wereadSearchStoreHint', '在顶部搜索框输入书名或作者，按回车搜索微信读书书城') }}</p>
+          <p v-else>{{ keyword ? t('emptySearch', '没有找到匹配的书') : t('wereadNoData', '暂无微信读书数据') }}</p>
+          <button v-if="!wereadConnected" class="ov-primary" type="button" @click="openWereadKeySheet">{{ t('wereadConfigApiKey', '配置 API Key') }}</button>
         </template>
         <template v-else>
           <p>{{ keyword ? t('emptySearch', '没有找到匹配的书') : t('emptyGroup', '这一组还没有书') }}</p>
@@ -372,25 +372,25 @@
       </template>
     </SheetModal>
 
-    <SheetModal v-if="sheet === 'weread-key'" title="微信读书 Agent API" size="sm" :i18n="props.i18n" @close="sheet = null">
+    <SheetModal v-if="sheet === 'weread-key'" :title="t('wereadAgentApi', '微信读书 Agent API')" size="sm" :i18n="props.i18n" @close="sheet = null">
       <div class="ov-frow">
         <span class="ov-lb">API Key</span>
         <div class="ov-key-box">
-          <input v-model.trim="wereadKeyInput" :type="wereadKeyVisible ? 'text' : 'password'" autocomplete="off" class="b3-text-field ov-input" placeholder="wrk- 开头的微信读书 API Key" @keyup.enter="saveWereadKey" />
-          <button class="ov-iconbtn ariaLabel" type="button" data-position="north" data-tooltip-encoding="none" :aria-label="wereadKeyVisible ? '隐藏 API Key' : '显示 API Key'" @click="wereadKeyVisible = !wereadKeyVisible">
+          <input v-model.trim="wereadKeyInput" :type="wereadKeyVisible ? 'text' : 'password'" autocomplete="off" class="b3-text-field ov-input" :placeholder="t('wereadApiKeyPlaceholder', 'wrk- 开头的微信读书 API Key')" @keyup.enter="saveWereadKey" />
+          <button class="ov-iconbtn ariaLabel" type="button" data-position="north" data-tooltip-encoding="none" :aria-label="wereadKeyVisible ? t('wereadHideApiKey', '隐藏 API Key') : t('wereadShowApiKey', '显示 API Key')" @click="wereadKeyVisible = !wereadKeyVisible">
             <svg><use :href="wereadKeyVisible ? '#iconEyeoff' : '#iconEye'" :xlink:href="wereadKeyVisible ? '#iconEyeoff' : '#iconEye'" /></svg>
           </button>
-          <button v-if="wereadKeyInput" class="ov-iconbtn ariaLabel" type="button" data-position="north" data-tooltip-encoding="none" aria-label="复制 API Key" @click="copyWereadKey">
+          <button v-if="wereadKeyInput" class="ov-iconbtn ariaLabel" type="button" data-position="north" data-tooltip-encoding="none" :aria-label="t('wereadCopyApiKey', '复制 API Key')" @click="copyWereadKey">
             <svg><use href="#iconCopy" xlink:href="#iconCopy" /></svg>
           </button>
         </div>
       </div>
-      <p class="ov-muted" style="margin:6px 0 0">前往微信读书官方 Skill 页面扫码生成 Key，保存后即可同步云端书架、笔记与阅读统计。</p>
+      <p class="ov-muted" style="margin:6px 0 0">{{ t('wereadApiKeyGuide', '前往微信读书官方 Skill 页面扫码生成 Key，保存后即可同步云端书架、笔记与阅读统计。') }}</p>
       <template #footer>
-        <button class="b3-button b3-button--outline" type="button" @click="openWereadKeyHelp">获取 API Key</button>
+        <button class="b3-button b3-button--outline" type="button" @click="openWereadKeyHelp">{{ t('wereadGetApiKey', '获取 API Key') }}</button>
         <span class="ov-sp" />
         <button class="b3-button b3-button--outline" type="button" @click="sheet = null">{{ t('cancel', '取消') }}</button>
-        <button class="b3-button b3-button--text" type="button" :disabled="wereadTesting" @click="saveWereadKey">{{ wereadTesting ? '测试中…' : '测试并保存' }}</button>
+        <button class="b3-button b3-button--text" type="button" :disabled="wereadTesting" @click="saveWereadKey">{{ wereadTesting ? t('testing', '测试中…') : t('testAndSave', '测试并保存') }}</button>
       </template>
     </SheetModal>
 
@@ -489,7 +489,7 @@
       </template>
     </SheetModal>
 
-    <SheetModal v-if="sheet === 'ir'" :title="t('irTitle', '渐进阅读')" :subtitle="`${irQueue.length} ${t('bookUnit', '本')} · 今日已漫游 ${irTodayCount} · 待漫游 ${irDueCount}`" size="md" :i18n="props.i18n" @close="sheet = null">
+    <SheetModal v-if="sheet === 'ir'" :title="t('irTitle', '渐进阅读')" :subtitle="`${irQueue.length} ${t('bookUnit', '本')} · ${t('irRoamedToday', '今日已漫游')} ${irTodayCount} · ${t('irDueNow', '待漫游')} ${irDueCount}`" size="md" :i18n="props.i18n" @close="sheet = null">
       <div class="ov-ir-head">
         <div class="ov-seg">
           <button type="button" :class="{ on: irMode === 'roam' }" @click="irMode = 'roam'">
@@ -571,7 +571,9 @@ const props = defineProps<{ i18n?: any; initialSource?: 'local' | 'weread' }>()
 const emit = defineEmits<{ read: [book: Book]; 'open-notes': [] }>()
 
 /** 复用项目 i18n：缺失时回退中文 */
-const t = (key: string, fallback: string) => props.i18n?.['overview_' + key] || props.i18n?.[key] || fallback
+import { t as i18nT } from '@/i18n'
+const t = (key: string, fallback: string, params?: Record<string, string | number>) =>
+  i18nT(props.i18n?.[`overview_${key}`] ? `overview_${key}` : key, fallback, params, props.i18n)
 const toastErr = (prefix: string, e: unknown) => {
   showMessage(`${prefix}：${e instanceof Error ? e.message : String(e)}`, 2200, 'error')
 }
@@ -603,10 +605,10 @@ const wereadMeta = ref({
 })
 const sourceFilter = ref<'local' | 'weread'>('local')
 const wereadTabOptions = computed(() => [
-  { value: 'shelf' as const, label: '书架', count: wereadBooks.value.length },
-  { value: 'notes' as const, label: '笔记', count: wereadNotebooks.value.length },
-  { value: 'recommend' as const, label: '推荐', count: wereadRecommends.value.length },
-  { value: 'search' as const, label: '书城', count: wereadSearchBooks.value.length },
+  { value: 'shelf' as const, label: t('bookshelf', '书架'), count: wereadBooks.value.length },
+  { value: 'notes' as const, label: t('note', '笔记'), count: wereadNotebooks.value.length },
+  { value: 'recommend' as const, label: t('wereadTabRecommend', '推荐'), count: wereadRecommends.value.length },
+  { value: 'search' as const, label: t('wereadTabStore', '书城'), count: wereadSearchBooks.value.length },
 ])
 const groups = ref<GroupConfig[]>([])
 const groupCounts = ref<Record<string, number>>({})
@@ -713,11 +715,11 @@ const openWereadKeySheet = async () => {
 }
 const copyWereadKey = async () => {
   if (!wereadKeyInput.value) return
-  try { await navigator.clipboard.writeText(wereadKeyInput.value); showMessage('API Key 已复制', 1400, 'info') }
-  catch { showMessage('复制失败', 1800, 'error') }
+  try { await navigator.clipboard.writeText(wereadKeyInput.value); showMessage(t('wereadApiKeyCopied', 'API Key 已复制'), 1400, 'info') }
+  catch { showMessage(t('copyFailed', '复制失败'), 1800, 'error') }
 }
 const openWereadKeyHelp = () => {
-  window.dispatchEvent(new CustomEvent('sireader:open-online-reader', { detail: { title: '微信读书 API Key', url: 'https://weread.qq.com/r/weread-skills' } }))
+  window.dispatchEvent(new CustomEvent('sireader:open-online-reader', { detail: { title: t('wereadApiKeyTitle', '微信读书 API Key'), url: 'https://weread.qq.com/r/weread-skills' } }))
 }
 const saveWereadKey = async () => {
   wereadTesting.value = true
@@ -725,10 +727,10 @@ const saveWereadKey = async () => {
     await saveWereadApiKey(wereadKeyInput.value)
     wereadConnected.value = true
     sheet.value = null
-    showMessage('测试通过，微信读书已连接', 2000, 'info')
+    showMessage(t('wereadConnectedSuccess', '测试通过，微信读书已连接'), 2000, 'info')
     await loadWeread(true)
   } catch (e: any) {
-    showMessage(e?.message || '连接失败', 3000, 'error')
+    showMessage(e?.message || t('connectFailed', '连接失败'), 3000, 'error')
   } finally {
     wereadTesting.value = false
   }
@@ -740,7 +742,7 @@ const runWereadSearch = async () => {
   try {
     wereadSearchBooks.value = await searchWereadBooks(keyword.value) as Book[]
   } catch (e: any) {
-    showMessage(e?.message || '搜索失败', 2500, 'error')
+    showMessage(e?.message || t('searchFailed', '搜索失败'), 2500, 'error')
   } finally {
     wereadSearching.value = false
   }
@@ -749,16 +751,21 @@ const syncWereadShelf = async () => {
   const key = await getWereadApiKey()
   if (!key) return openWereadKeySheet()
   const targets = sorted.value.length ? sorted.value : wereadBooks.value
-  if (!targets.length) return showMessage('当前没有可同步的微信书籍', 2000, 'info')
+  if (!targets.length) return showMessage(t('wereadNoBooksToSync', '当前没有可同步的微信书籍'), 2000, 'info')
   wereadSyncing.value = true
   try {
     const res = await syncWereadBooks(targets, key, { ...((window as any).__sireader_settings || {}) }, undefined, (done, total) => {
-      wereadSyncText.value = done < total ? `同步 ${done + 1}/${total}` : ''
+      wereadSyncText.value = done < total ? `${t('syncing', '同步')} ${done + 1}/${total}` : ''
     })
     const failed = res.filter(x => !x.ok).length
     const skipped = res.filter(x => x.ok && x.skipped).length
     const updated = res.length - failed - skipped
-    showMessage(failed ? `同步完成：更新 ${updated}，跳过 ${skipped}，失败 ${failed}` : `同步完成：更新 ${updated} 本${skipped ? `，跳过未变更 ${skipped} 本` : ''}`, 3000, failed ? 'error' : 'info')
+    const msg = failed
+      ? t('wereadSyncSummaryFailed', '同步完成：更新 {updated}，跳过 {skipped}，失败 {failed}', { updated, skipped, failed })
+      : skipped
+        ? t('wereadSyncSummarySkipped', '同步完成：更新 {updated} 本，跳过未变更 {skipped} 本', { updated, skipped })
+        : t('wereadSyncSummaryOk', '同步完成：更新 {updated} 本', { updated })
+    showMessage(msg, 3000, failed ? 'error' : 'info')
   } finally {
     wereadSyncText.value = ''
     wereadSyncing.value = false
@@ -767,16 +774,16 @@ const syncWereadShelf = async () => {
 const addWereadToLocal = async (book: Book) => {
   try {
     await addWereadBookToLocal(book, book.progress)
-    showMessage(`《${book.title}》已加入本地书架`, 2000, 'info')
-  } catch (e: any) { showMessage(e?.message || '添加失败', 2500, 'error') }
+    showMessage(t('addedToLocalShelf', '《{title}》已加入本地书架', { title: book.title }), 2000, 'info')
+  } catch (e: any) { showMessage(e?.message || t('addFailed', '添加失败'), 2500, 'error') }
 }
 const syncOneWereadBook = async (book: Book) => {
   const key = await getWereadApiKey()
   if (!key) return openWereadKeySheet()
   try {
     const res = await syncWereadBook(book, key, { ...((window as any).__sireader_settings || {}) }, undefined, { force: true })
-    showMessage(`已同步：${res.title}`, 2200, 'info')
-  } catch (e: any) { showMessage(`同步失败：${e?.message || '未知错误'}`, 3000, 'error') }
+    showMessage(t('syncedTitle', '已同步：{title}', { title: res.title }), 2200, 'info')
+  } catch (e: any) { showMessage(t('syncFailedReason', '同步失败：{reason}', { reason: e?.message || t('unknownError', '未知错误') }), 3000, 'error') }
 }
 
 let loadSeq = 0
@@ -847,9 +854,9 @@ const currentGroup = computed(() => groups.value.find(g => g.id === activeGroup.
 const activeGroupName = computed(() => {
   if (sourceFilter.value === 'weread') {
     if (wereadTab.value === 'shelf' && wereadArchive.value) {
-      return wereadArchives.value.find(a => a.id === wereadArchive.value)?.name || '微信读书'
+      return wereadArchives.value.find(a => a.id === wereadArchive.value)?.name || t('weread', '微信读书')
     }
-    const label = wereadTabOptions.value.find(x => x.value === wereadTab.value)?.label || '书架'
+    const label = wereadTabOptions.value.find(x => x.value === wereadTab.value)?.label || t('bookshelf', '书架')
     return `${t('weread', '微信读书')} · ${label}`
   }
   return currentGroup.value?.name || t('allBooks', '全部书籍')
@@ -1145,7 +1152,7 @@ const irCandidates = computed(() =>
 const irDueText = (book: Book) => {
   const next = book.ir?.nextReviewAt || 0
   const diff = Math.ceil((next - Date.now()) / 86_400_000)
-  return diff <= 0 ? t('irDueNow', '待漫游') : `${diff} ${t('dayUnit', '天')}后`
+  return diff <= 0 ? t('irDueNow', '待漫游') : t('irDueInDays', '{days} 天后', { days: diff })
 }
 
 const toggleBookIR = async (book: Book) => {
@@ -1224,10 +1231,10 @@ const buildLocalMenu = (book: Book, e: MouseEvent) => {
     const menu = new Menu('ov-book-menu')
     if (book.url.startsWith('weread://')) {
       menu.addItem({ icon: 'iconRead', label: t('openRead', '打开阅读'), click: () => openBook(book) })
-      menu.addItem({ icon: 'iconInfo', label: '详情（目录 / 划线 / 想法）', click: () => openDetail(book) })
+      menu.addItem({ icon: 'iconInfo', label: t('wereadDetailMenu', '详情（目录 / 划线 / 想法）'), click: () => openDetail(book) })
       menu.addSeparator()
-      menu.addItem({ icon: 'iconDownload', label: '同步到思源', click: () => syncOneWereadBook(book) })
-      menu.addItem({ icon: 'iconAdd', label: '加入本地书架', click: () => addWereadToLocal(book) })
+      menu.addItem({ icon: 'iconDownload', label: t('wereadSyncToSiyuan', '同步到思源'), click: () => syncOneWereadBook(book) })
+      menu.addItem({ icon: 'iconAdd', label: t('addToLocalShelfBtn', '加入本地书架'), click: () => addWereadToLocal(book) })
       menu.addItem({ icon: 'iconCopy', label: t('copyLink', '复制链接'), click: () => copyLink({ ...book, url: getWereadReadUrl(wereadBookIdOf(book)) || book.url }) })
       menu.open({ x: e.clientX, y: e.clientY })
       activeMenu = menu

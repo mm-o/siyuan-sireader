@@ -5,7 +5,7 @@
       <div v-if="open" ref="panelRef" v-bind="$attrs" class="sr-glass sr-glass-floating" :class="{ 'sr-glass-pill': pill }" @click.stop @pointerdown="onPointerDown">
         <header v-if="title" class="sr-glass-head">
           <span class="sr-glass-title">{{ title }}</span>
-          <button type="button" class="sr-btn--icon" title="关闭 (Esc)" @click.stop="emit('close')">
+          <button type="button" class="sr-btn--icon" :title="closeLabel" @click.stop="emit('close')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
           </button>
         </header>
@@ -18,6 +18,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { startGlassDrag } from '@/utils/glassPopover'
+import { t } from '@/i18n'
+
+const closeLabel = `${t('close', '关闭')} (Esc)`
 
 defineOptions({ inheritAttrs: false })
 const props = withDefaults(defineProps<{ open: boolean; title?: string; overlay?: boolean; pill?: boolean; draggable?: boolean; escClose?: boolean }>(), { overlay: true, pill: false, draggable: true, escClose: true })

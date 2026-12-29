@@ -6,6 +6,7 @@ import{Overlayer}from'foliate-js/overlayer.js'
 import { getDatabase, type Annotation, type AnnotationType } from '@/core/database'
 import { cloneStorageValue } from '@/core/storage'
 import { trackPending } from '@/core/storage'
+import { t } from '@/i18n'
 const compactNumber = (value: number, digits = 1) => {
   const factor = 10 ** digits
   return Math.round(value * factor) / factor
@@ -610,8 +611,8 @@ export class MarkManager{
   async addBookmark(loc?:string|number,title?:string):Promise<Mark>{
     const l=this.view?.lastLocation||this.reader?.getLocation?.()
     const useLoc=loc||(l?.cfi||l?.index)
-    if(this.marks.some(m=>m.type==='bookmark'&&(m.cfi===useLoc||m.page===useLoc||m.section===useLoc)))throw new Error('已有书签')
-    return this.createMark({type:'bookmark',format:this.format,[typeof useLoc==='string'?'cfi':'section']:useLoc,title:title||l?.tocItem?.label||l?.label||`第${(useLoc||0)+1}章`,progress:Math.round((l?.fraction||0)*100)},{autoSync:false,awaitSave:true,draw:false})
+    if(this.marks.some(m=>m.type==='bookmark'&&(m.cfi===useLoc||m.page===useLoc||m.section===useLoc)))throw new Error(t('bookmarkExists','已有书签'))
+    return this.createMark({type:'bookmark',format:this.format,[typeof useLoc==='string'?'cfi':'section']:useLoc,title:title||l?.tocItem?.label||l?.label||t('chapterNumberLabel','第{n}章',{n:(useLoc||0)+1}),progress:Math.round((l?.fraction||0)*100)},{autoSync:false,awaitSave:true,draw:false})
   }
 
   /** 删除书签 */

@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import {
   DEFAULT_RIFF_DECK_ID,
   addRiffCards,
@@ -302,9 +303,9 @@ export async function loadFlashcardDecks(): Promise<FlashcardDeck[]> {
   const riffDecks = await getRiffDecks().catch(() => [])
   const list = riffDecks
     .filter(d => d?.id)
-    .map(d => ({ id: d.id, name: d.name || '默认卡包' }))
+    .map(d => ({ id: d.id, name: d.name || t('fcDefaultDeck', '默认卡包') }))
   if (list.length) return list
-  return [{ id: DEFAULT_RIFF_DECK_ID, name: '默认卡包' }]
+  return [{ id: DEFAULT_RIFF_DECK_ID, name: t('fcDefaultDeck', '默认卡包') }]
 }
 
 /** 自动查找或创建默认兜底文档「思阅闪卡箱」，保证未绑定文档时制卡绝不失败 */
@@ -317,11 +318,11 @@ export async function ensureFlashcardInboxDoc(): Promise<{ id: string; name: str
   const nbRes = await lsNotebooks().catch(() => null)
   const notebooks = (nbRes?.notebooks || []).filter((n: any) => !n.closed)
   if (!notebooks.length) {
-    throw new Error('未找到已打开的思源笔记本，请先打开至少一个笔记本')
+    throw new Error(t('fcNoOpenNotebook', '未找到已打开的思源笔记本，请先打开至少一个笔记本'))
   }
   const docId = await createDocWithMd(notebooks[0].id, `/${FLASHCARD_INBOX_TITLE}`, `# ${FLASHCARD_INBOX_TITLE}\n`)
   if (!docId || typeof docId !== 'string') {
-    throw new Error('自动创建闪卡箱文档失败')
+    throw new Error(t('fcCreateInboxFailed', '自动创建闪卡箱文档失败'))
   }
   return { id: docId, name: FLASHCARD_INBOX_TITLE }
 }
@@ -347,12 +348,12 @@ function extractCreatedBlockId(result: any): string {
 /** 执行完整制卡流程：构建规范 Markdown → 写入目标文档 → 注册为思源闪卡 → 可选绑定文档 */
 export async function createFlashcardFromDraft(draft: FlashcardDraft): Promise<FlashcardCreatedResult> {
   const md = buildFlashcardMarkdown(draft)
-  if (!md) throw new Error('卡片内容不能为空')
+  if (!md) throw new Error(t('fcEmptyContent', '卡片内容不能为空'))
 
   const target = await resolveFlashcardTargetDoc(draft.bookUrl, draft.docId, draft.docName)
   const appendRes = await appendBlock('markdown', md, target.id)
   const blockId = extractCreatedBlockId(appendRes)
-  if (!blockId) throw new Error('写入思源块失败')
+  if (!blockId) throw new Error(t('fcWriteBlockFailed', '写入思源块失败'))
 
   let deckId = draft.deckId || ''
   if (!deckId) {
@@ -393,7 +394,7 @@ export async function createFlashcardFromDraft(draft: FlashcardDraft): Promise<F
 /** 编辑已有闪卡：同步更新思源块内容 */
 export async function updateFlashcardFromDraft(blockId: string, draft: FlashcardDraft): Promise<FlashcardCreatedResult> {
   const md = buildFlashcardMarkdown(draft)
-  if (!md) throw new Error('卡片内容不能为空')
+  if (!md) throw new Error(t('fcEmptyContent', '卡片内容不能为空'))
   if (blockId) {
     await updateBlock('markdown', md, blockId)
   }

@@ -19,7 +19,7 @@
             type="button"
             class="sr-btn--icon"
             :class="{ on: !isMasked }"
-            :title="isMasked ? '透视原文答案' : '恢复原文遮罩'"
+            :title="isMasked ? t('fcRevealMask', '透视原文答案') : t('fcRestoreMask', '恢复原文遮罩')"
             @click="handleToggleMask"
           >
             <svg><use :xlink:href="isMasked ? '#iconEye' : '#iconEyeoff'" /></svg>
@@ -28,7 +28,7 @@
             v-if="editingBlockId"
             type="button"
             class="sr-btn--icon"
-            title="在思源中打开闪卡块"
+            :title="t('fcOpenBlock', '在思源中打开闪卡块')"
             @click="openBlockInSiYuan"
           >
             <svg><use xlink:href="#iconRef" /></svg>
@@ -37,7 +37,7 @@
             v-if="onDeleteCb"
             type="button"
             class="sr-btn--icon is-danger"
-            title="删除闪卡标记"
+            :title="t('fcDeleteMark', '删除闪卡标记')"
             @click="handleDelete"
           >
             <svg><use xlink:href="#iconTrashcan" /></svg>
@@ -46,7 +46,7 @@
             v-if="kind === 'cloze' && hasCloze"
             type="button"
             class="sr-btn--icon"
-            title="重置全部挖空"
+            :title="t('fcResetCloze', '重置全部挖空')"
             @click="clearCloze"
           >
             <svg><use xlink:href="#iconUndo" /></svg>
@@ -56,12 +56,12 @@
             type="button"
             class="sr-btn--icon"
             :class="{ on: optionsOpen }"
-            title="目标文档、卡包与回链设置"
+            :title="t('fcOptionsTitle', '目标文档、卡包与回链设置')"
             @click="optionsOpen = !optionsOpen"
           >
             <svg><use xlink:href="#lucide-sliders-horizontal" /></svg>
           </button>
-          <button type="button" class="sr-btn--icon" title="关闭 (Esc)" @click="close">
+          <button type="button" class="sr-btn--icon" :title="`${t('close', '关闭')} (Esc)`" @click="close">
             <svg><use xlink:href="#iconClose" /></svg>
           </button>
         </div>
@@ -74,11 +74,11 @@
             v-model="clozeText"
             class="b3-text-field fc-ta"
             rows="4"
-            placeholder="拖选或双击关键词即可自动挖空…"
+            :placeholder="t('fcClozePlaceholder', '拖选或双击关键词即可自动挖空…')"
             @mouseup="onClozeMouseUp"
             @dblclick="onClozeMouseUp"
           />
-          <div v-if="hasCloze" class="fc-preview-line" title="点击切换正面/背面预览" @click="revealed = !revealed">
+          <div v-if="hasCloze" class="fc-preview-line" :title="t('fcPreviewToggle', '点击切换正面/背面预览')" @click="revealed = !revealed">
             <template v-for="(seg, idx) in clozeSegments" :key="idx">
               <span v-if="seg.blank && !revealed" class="fc-blank">···</span>
               <mark v-else-if="seg.blank" class="fc-hit">{{ seg.text }}</mark>
@@ -86,7 +86,7 @@
             </template>
             <span v-if="linkPreviewLabel" class="fc-link-tag">{{ linkPreviewLabel }}</span>
           </div>
-          <div v-else class="fc-hint">拖选或双击上方关键词即自动挖空</div>
+          <div v-else class="fc-hint">{{ t('fcClozeHint', '拖选或双击上方关键词即自动挖空') }}</div>
         </template>
 
         <template v-else-if="kind === 'qa' || kind === 'heading'">
@@ -95,45 +95,45 @@
               ref="frontInputRef"
               v-model="front"
               class="b3-text-field fc-input"
-              :placeholder="kind === 'heading' ? '标题（正面）…' : '问题（正面）…'"
+              :placeholder="kind === 'heading' ? t('fcHeadingPlaceholder', '标题（正面）…') : t('fcQuestionPlaceholder', '问题（正面）…')"
             />
-            <button type="button" class="fc-chip-btn" title="将下方选中文本设为题干" @click="promoteSelectionToFront">
-              选词作题
+            <button type="button" class="fc-chip-btn" :title="t('fcPromoteSelectionTitle', '将下方选中文本设为题干')" @click="promoteSelectionToFront">
+              {{ t('fcPromoteSelection', '选词作题') }}
             </button>
           </div>
           <div class="fc-prompts">
             <button v-for="p in quickPrompts" :key="p" type="button" class="fc-prompt" @click="front = p">{{ p }}</button>
           </div>
-          <textarea ref="backInputRef" v-model="back" class="b3-text-field fc-ta" rows="3" placeholder="答案 / 原文（背面）…" />
+          <textarea ref="backInputRef" v-model="back" class="b3-text-field fc-ta" rows="3" :placeholder="t('fcBackPlaceholder', '答案 / 原文（背面）…')" />
         </template>
 
         <template v-else>
-          <textarea ref="excerptInputRef" v-model="back" class="b3-text-field fc-ta" rows="4" placeholder="摘录正文…" />
+          <textarea ref="excerptInputRef" v-model="back" class="b3-text-field fc-ta" rows="4" :placeholder="t('fcExcerptPlaceholder', '摘录正文…')" />
         </template>
 
-        <input v-model="note" class="b3-text-field fc-input fc-note" placeholder="补充批注（可选）" />
+        <input v-model="note" class="b3-text-field fc-input fc-note" :placeholder="t('fcNotePlaceholder', '补充批注（可选）')" />
 
         <div v-if="optionsOpen" class="fc-opts">
           <div class="fc-opt-row">
-            <span>回链</span>
+            <span>{{ t('fcBacklink', '回链') }}</span>
             <div class="sr-seg fc-seg--sm">
-              <button type="button" :class="{ on: linkStyle === 'minimal' }" @click="linkStyle = 'minimal'">极简 🔖</button>
-              <button type="button" :class="{ on: linkStyle === 'short' }" @click="linkStyle = 'short'">短书名</button>
-              <button type="button" :class="{ on: linkStyle === 'none' }" @click="linkStyle = 'none'">不附</button>
+              <button type="button" :class="{ on: linkStyle === 'minimal' }" @click="linkStyle = 'minimal'">{{ t('fcLinkMinimal', '极简') }} 🔖</button>
+              <button type="button" :class="{ on: linkStyle === 'short' }" @click="linkStyle = 'short'">{{ t('fcLinkShort', '短书名') }}</button>
+              <button type="button" :class="{ on: linkStyle === 'none' }" @click="linkStyle = 'none'">{{ t('fcLinkNone', '不附') }}</button>
             </div>
           </div>
           <div class="fc-opt-row">
-            <span>文档</span>
+            <span>{{ t('fcDoc', '文档') }}</span>
             <button type="button" class="fc-doc-pick" @click="docPickerOpen = !docPickerOpen">
               <span>{{ docName || FLASHCARD_INBOX_TITLE }}</span>
-              <em v-if="isInboxDoc">自动</em>
+              <em v-if="isInboxDoc">{{ t('auto', '自动') }}</em>
             </button>
           </div>
           <div v-if="docPickerOpen" class="fc-doc-search">
-            <input v-model="docKeyword" class="b3-text-field fc-input" placeholder="搜索思源文档…" @input="onDocSearch" />
+            <input v-model="docKeyword" class="b3-text-field fc-input" :placeholder="t('quickNotesSearchPlaceholder', '搜索思源文档…')" @input="onDocSearch" />
             <div class="fc-doc-list">
               <button type="button" class="fc-doc-opt" @click="pickInboxDoc">
-                <span>{{ FLASHCARD_INBOX_TITLE }}</span><em>默认</em>
+                <span>{{ FLASHCARD_INBOX_TITLE }}</span><em>{{ t('themeDefault', '默认') }}</em>
               </button>
               <button v-for="d in docResults" :key="d.id" type="button" class="fc-doc-opt" @click="pickDoc(d)">
                 <span>{{ d.name }}</span>
@@ -141,14 +141,14 @@
             </div>
           </div>
           <div class="fc-opt-row">
-            <span>卡包</span>
+            <span>{{ t('fcDeck', '卡包') }}</span>
             <select v-model="deckId" class="b3-select fc-select">
               <option v-for="d in decks" :key="d.id" :value="d.id">{{ d.name }}</option>
             </select>
           </div>
           <label v-if="bookUrl && docId && !alreadyBound" class="fc-check">
             <input v-model="bindToBook" type="checkbox" />
-            <span>同时绑定为本书笔记文档</span>
+            <span>{{ t('fcBindBookDoc', '同时绑定为本书笔记文档') }}</span>
           </label>
         </div>
       </div>
@@ -159,7 +159,7 @@
         </span>
         <span class="fc-sp" />
         <button type="button" class="sr-btn sr-btn--solid" :disabled="submitting" @click="submit">
-          {{ submitting ? '保存中…' : (editingBlockId ? '保存更新' : '生成闪卡') }}
+          {{ submitting ? t('savingEllipsis', '保存中…') : (editingBlockId ? t('fcSaveUpdate', '保存更新') : t('fcCreate', '生成闪卡')) }}
         </button>
       </footer>
   </GlassPopup>
@@ -172,6 +172,7 @@ import { DEFAULT_RIFF_DECK_ID, searchDocs } from '@/api'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import GlassPopup from '@/components/ui/GlassPopup.vue'
 import { computeAnchorPosition } from '@/utils/glassPopover'
+import { t } from '@/i18n'
 import {
   FLASHCARD_INBOX_TITLE,
   FLASHCARD_STUDIO_EVENT,
@@ -189,12 +190,12 @@ import {
   type FlashcardStudioPayload,
 } from '@/flashcard'
 
-const KINDS: Array<{ id: FlashcardKind; label: string }> = [
-  { id: 'cloze', label: '挖空' },
-  { id: 'qa', label: '问答' },
-  { id: 'heading', label: '标题' },
-  { id: 'excerpt', label: '摘录' },
-]
+const KINDS = computed<Array<{ id: FlashcardKind; label: string }>>(() => [
+  { id: 'cloze', label: t('fcKindCloze', '挖空') },
+  { id: 'qa', label: t('fcKindQa', '问答') },
+  { id: 'heading', label: t('fcKindHeading', '标题') },
+  { id: 'excerpt', label: t('fcKindExcerpt', '摘录') },
+])
 
 const KIND_KEY = 'sireader:flashcard:last-kind'
 const LINK_STYLE_KEY = 'sireader:flashcard:link-style'
@@ -233,7 +234,7 @@ let onCreatedCb: ((result: FlashcardCreatedResult) => void | Promise<void>) | un
 let onToggleMaskCb: (() => void | Promise<void>) | undefined
 let onDeleteCb: (() => void | Promise<void>) | undefined
 
-const decks = ref<FlashcardDeck[]>([{ id: DEFAULT_RIFF_DECK_ID, name: '默认卡包' }])
+const decks = ref<FlashcardDeck[]>([{ id: DEFAULT_RIFF_DECK_ID, name: t('fcDefaultDeck', '默认卡包') }])
 const deckId = ref(DEFAULT_RIFF_DECK_ID)
 const docId = ref('')
 const docName = ref('')
@@ -257,7 +258,7 @@ const panelStyle = computed(() => {
 const quickPrompts = computed(() => {
   const list: string[] = []
   if (chapter.value) list.push(chapter.value)
-  list.push('核心观点是什么？', '为什么会这样？', '关键概念？')
+  list.push(t('fcPromptMainPoint', '核心观点是什么？'), t('fcPromptWhy', '为什么会这样？'), t('fcPromptConcept', '关键概念？'))
   return list
 })
 
@@ -314,7 +315,7 @@ const promoteSelectionToFront = () => {
   const el = backInputRef.value
   if (!el) return
   const selected = back.value.slice(el.selectionStart, el.selectionEnd).trim()
-  if (!selected) return showMessage('请先在下方选中文字', 1500, 'info')
+  if (!selected) return showMessage(t('fcSelectTextFirst', '请先在下方选中文字'), 1500, 'info')
   front.value = selected
 }
 
@@ -406,7 +407,7 @@ const handleOpen = async (event: Event) => {
   }
 
   const [loadedDecks, book] = await Promise.all([
-    loadFlashcardDecks().catch(() => [{ id: DEFAULT_RIFF_DECK_ID, name: '默认卡包' }]),
+    loadFlashcardDecks().catch(() => [{ id: DEFAULT_RIFF_DECK_ID, name: t('fcDefaultDeck', '默认卡包') }]),
     bookUrl.value ? bookshelfManager.getBook(bookUrl.value).catch(() => null) : Promise.resolve(null),
   ])
   decks.value = loadedDecks
@@ -448,10 +449,16 @@ const submit = async () => {
       ? await updateFlashcardFromDraft(editingBlockId.value, draft)
       : await createFlashcardFromDraft(draft)
     await Promise.resolve(onCreatedCb?.(res)).catch(() => {})
-    showMessage(editingBlockId.value ? '闪卡已更新' : `已生成闪卡，写入「${res.docName}」`, 1800, 'info')
+    showMessage(editingBlockId.value ? t('fcUpdated', '闪卡已更新') : t('fcCreatedInDoc', '已生成闪卡，写入「{doc}」', { doc: res.docName }), 1800, 'info')
     close()
   } catch (e: any) {
-    showMessage(`${editingBlockId.value ? '更新' : '制卡'}失败：${e?.message || e}`, 2600, 'error')
+    showMessage(
+      editingBlockId.value
+        ? t('fcUpdateFailed', '更新失败：{reason}', { reason: e?.message || String(e) })
+        : t('fcCreateFailed', '制卡失败：{reason}', { reason: e?.message || String(e) }),
+      2600,
+      'error',
+    )
   } finally {
     submitting.value = false
   }

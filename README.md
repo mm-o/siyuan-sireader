@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.18-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.2.19-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,14 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.2.19 (2026-12-29)
+
+### Improved
+
+- **Complete English and internationalization support**:
+  - Completed English translations across the full-page library and sidebar bookshelf, including incremental reading and roaming queues, shelf materials (Minimal / Wood / Glass), WeRead connection and sync, book details and editing, batch operations, and import notices.
+  - Completed bilingual UI coverage for membership upgrade prompts, reading statistics, dictionary modal and hover lookup cards, flashcard studio, annotation filters and note insertion, text-to-speech and offline model settings, PDF reflow progress, and online book search, eliminating remaining Chinese fallbacks in English mode.
 
 ## v3.2.18 (2026-12-27)
 

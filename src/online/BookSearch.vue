@@ -40,7 +40,7 @@
           <div class="bs-row__meta">
             <span v-if="book.publisher" class="ariaLabel" :aria-label="book.publisher">{{ book.publisher }}</span>
             <span v-if="book.publisher && book.pages">·</span>
-            <span v-if="book.pages" class="ariaLabel" :aria-label="`${book.pages} 页`">{{ book.pages }} 页</span>
+            <span v-if="book.pages" class="ariaLabel" :aria-label="t('pagesCount', '{count} 页', { count: book.pages }, props.i18n)">{{ t('pagesCount', '{count} 页', { count: book.pages }, props.i18n) }}</span>
             <span v-if="(book.publisher || book.pages) && book.intro">·</span>
             <span v-if="book.intro" class="ariaLabel" :aria-label="book.intro">{{ book.intro }}</span>
           </div>
@@ -166,6 +166,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { showMessage } from 'siyuan'
+import { t } from '@/i18n'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { addOnlineBookToShelf, importRemoteBook } from '@/bookshelf/useBookImport'
 import { useLicense } from '@/core/license'
@@ -329,18 +330,18 @@ const search = async () => {
       : (await Promise.all(visibleEnabledSources.value.map(source => httpSourceManager.search(keyword.value, source.id)))).flat()
     await Promise.all(results.value.map(checkInShelf))
   } catch (error: any) {
-    showMessage(`搜索失败: ${error.message}`, 3000, 'error')
+    showMessage(`${props.i18n?.searchFailed || '搜索失败'}: ${error.message}`, 3000, 'error')
   } finally {
     searching.value = false
   }
 }
 const addLinkBook = async (book: any) => {
   try {
-    setImportingState(book, 'link', '添加中...')
+    setImportingState(book, 'link', props.i18n?.adding || '添加中...')
     await httpSourceManager.init()
     await addOnlineBookToShelf(httpSourceManager.getOnlineBookInfo(book))
     shelfBooks.value.add(linkShelfKey(book))
-    showMessage(`《${book.name}》链接已添加到书架`, 2000, 'info')
+    showMessage(t('bookLinkAddedToShelf', '《{title}》链接已添加到书架', { title: book.name }, props.i18n), 2000, 'info')
   } catch (error: any) {
     showMessage(error.message || TEXT.addError, 3000, 'error')
   } finally {
@@ -349,13 +350,13 @@ const addLinkBook = async (book: any) => {
 }
 const addDownloadBook = async (book: any) => {
   try {
-    setImportingState(book, 'download', '下载中...')
+    setImportingState(book, 'download', props.i18n?.downloadingEllipsis || '下载中...')
     await httpSourceManager.init()
     const plan = await httpSourceManager.getDownloadPlan(book, message => setImportingState(book, 'download', message))
     await importRemoteBook({ ...plan, onProgress: message => setImportingState(book, 'download', message) })
     downloadShelfKeys(book).forEach(key => shelfBooks.value.add(key))
     shelfBooks.value.add(plan.url)
-    showMessage(`《${book.name}》已添加到书架`, 2000, 'info')
+    showMessage(t('bookAddedToShelf', '《{title}》已添加到书架', { title: book.name }, props.i18n), 2000, 'info')
   } catch (error: any) {
     showMessage(error.message || TEXT.addError, 3000, 'error')
   } finally {

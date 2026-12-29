@@ -1,6 +1,7 @@
 // ===== 阅读器设置管理 =====
 import { computed, defineComponent, h, ref, toRaw, type Ref } from 'vue'
 import { showMessage, fetchSyncPost } from 'siyuan'
+import { t } from '@/i18n'
 import type { Plugin } from 'siyuan'
 import { createDocInfo, readDir, searchDocs as apiSearchDocs } from '@/api'
 export { createDocInfo } from '@/api'
@@ -56,12 +57,12 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     if (operation.value) return false
     operation.value = task; progress.value = 0
     try { await action(); await loadOffline(); showMessage(message, 2000, 'info'); return true }
-    catch (e: any) { showMessage(e.message || '离线语音操作失败', 3000, 'error'); return false }
+    catch (e: any) { showMessage(e.message || i18n.ttsOfflineOpFailed || '离线语音操作失败', 3000, 'error'); return false }
     finally { operation.value = '' }
   }
-  const downloadPreset = (preset: OfflineTTSPreset) => runOffline(`download:${preset.id}`, () => offlineTTS.downloadPreset(preset, v => progress.value = v), `已下载并安装：${preset.name}`)
-  const importPiper = (files: FileList) => runOffline('import', () => offlineTTS.importPiper(files, v => progress.value = v), '已导入离线神经模型')
-  const importArchive = (file: File) => runOffline('import', () => offlineTTS.importKokoroArchive(file, v => progress.value = v), '已导入离线神经模型包')
+  const downloadPreset = (preset: OfflineTTSPreset) => runOffline(`download:${preset.id}`, () => offlineTTS.downloadPreset(preset, v => progress.value = v), t('ttsDownloadedModel', '已下载并安装：{name}', { name: preset.name }, i18n))
+  const importPiper = (files: FileList) => runOffline('import', () => offlineTTS.importPiper(files, v => progress.value = v), i18n.ttsImportedModel || '已导入离线神经模型')
+  const importArchive = (file: File) => runOffline('import', () => offlineTTS.importKokoroArchive(file, v => progress.value = v), i18n.ttsImportedArchive || '已导入离线神经模型包')
   const remove = async (model: OfflineTTSModelManifest) => {
     if (confirmingRemoval.value !== model.id) return confirmingRemoval.value = model.id
     const removed = await runOffline(`remove:${model.id}`, async () => {
@@ -70,7 +71,7 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
         getTTSController().destroy(); settings.value.tts.voice = 'zh-CN-XiaoxiaoNeural'; await save()
       }
       await offlineTTS.remove(model.id)
-    }, '离线语音模型已删除')
+    }, i18n.ttsModelDeleted || '离线语音模型已删除')
     if (removed) confirmingRemoval.value = null
   }
   const load = async () => {
@@ -81,8 +82,8 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
       const { loadOnlineVoices, loadLocalVoices } = await import('@/tts/TTSEngine')
       const [local, online] = await Promise.allSettled([loadLocalVoices(), loadOnlineVoices()])
       voices.value = [...(local.status === 'fulfilled' ? local.value : []), ...(online.status === 'fulfilled' ? online.value : [])]
-      if (!voices.value.length) showMessage(i18n.loadVoicesFailed || '加载失败', 3000, 'error')
-    } catch (e: any) { showMessage(e.message || i18n.loadVoicesFailed || '加载失败', 3000, 'error') }
+      if (!voices.value.length) showMessage(i18n.loadFailed || '加载失败', 3000, 'error')
+    } catch (e: any) { showMessage(e.message || i18n.loadFailed || '加载失败', 3000, 'error') }
     finally { loading.value = false }
   }
   const selectVoice = (voice: any) => {
@@ -103,11 +104,11 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
   const isFavorite = (name: string) => (settings.value.tts?.favoriteVoices || []).some(v => v.name === name)
   const externalActions = (url: string, openTitle: string, copyTitle: string) => [
     { title: openTitle, icon: '#iconLink', disabled: !!operation.value, onClick: () => window.open(url, '_blank', 'noopener') },
-    { title: copyTitle, icon: '#iconCopy', disabled: !!operation.value, onClick: async () => { try { await navigator.clipboard.writeText(url); showMessage(`${copyTitle.replace(/^复制/, '')}已复制`, 1800, 'info') } catch { showMessage('复制失败，请右键链接并复制地址', 2500, 'error') } } }
+    { title: copyTitle, icon: '#iconCopy', disabled: !!operation.value, onClick: async () => { try { await navigator.clipboard.writeText(url); showMessage(i18n.linkCopied || '链接已复制', 1800, 'info') } catch { showMessage(i18n.copyLinkManualHint || '复制失败，请右键链接并复制地址', 2500, 'error') } } }
   ]
   const voiceSections = computed(() => [
-    { key: 'ttsFavorites', title: i18n.ttsFavoriteVoices || '我的语音', hint: `${i18n.ttsCurrentVoice || '当前'}: ${settings.value.tts?.voice || ''}`, rows: myVoices.value.map((v: any) => ({ key: v.name, text: v.displayName, meta: v.isCustom ? '自定义神经' : (v.isOffline ? '离线模型' : (v.isLocal ? (i18n.localVoice || '本机') : v.locale)), active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: v.isLocal || v.isOffline || v.isCustom ? undefined : () => toggleFavorite(v), actionTitle: i18n.delete || '删除' })), empty: i18n.ttsNoFavorites || '暂无，请点击下方加载' },
-    { key: 'ttsVoices', title: i18n.ttsVoiceList || '在线语音', hint: i18n.ttsOnlineHint || '点击语音名称选择，点击星号收藏', rows: onlineVoices.value.map(v => ({ key: v.name, text: v.displayName, meta: v.locale, active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: () => toggleFavorite(v), actionTitle: isFavorite(v.name) ? '取消收藏' : '收藏' })), empty: i18n.ttsNoVoices || '暂无语音', loadLabel: i18n.ttsLoadVoices || '加载语音' }
+    { key: 'ttsFavorites', title: i18n.ttsFavoriteVoices || '我的语音', hint: `${i18n.ttsCurrentVoice || '当前'}: ${settings.value.tts?.voice || ''}`, rows: myVoices.value.map((v: any) => ({ key: v.name, text: v.displayName, meta: v.isCustom ? (i18n.ttsCustomNeural || '自定义神经') : (v.isOffline ? (i18n.ttsOfflineModelTag || '离线模型') : (v.isLocal ? (i18n.localVoice || '本机') : v.locale)), active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: v.isLocal || v.isOffline || v.isCustom ? undefined : () => toggleFavorite(v), actionTitle: i18n.delete || '删除' })), empty: i18n.ttsNoFavorites || '暂无，请点击下方加载' },
+    { key: 'ttsVoices', title: i18n.ttsVoiceList || '在线语音', hint: i18n.ttsOnlineHint || '点击语音名称选择，点击星号收藏', rows: onlineVoices.value.map(v => ({ key: v.name, text: v.displayName, meta: v.locale, active: settings.value.tts?.voice === v.name, pick: () => selectVoice(v), action: () => toggleFavorite(v), actionTitle: isFavorite(v.name) ? (i18n.ttsUnfavorite || '取消收藏') : (i18n.ttsFavorite || '收藏') })), empty: i18n.ttsNoVoices || '暂无语音', loadLabel: i18n.ttsLoadVoices || '加载语音' }
   ])
   const offlineRows = computed(() => {
     const installedMap = new Map(models.value.filter(m => m.installed).map(m => [m.id, m]))
@@ -121,9 +122,9 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
           key: `preset-${preset.id}`,
           text: preset.name,
           hint: preset.desc,
-          meta: removing ? '正在删除…' : '已安装',
+          meta: removing ? (i18n.deleting || '正在删除…') : (i18n.installed || '已安装'),
           alwaysShowActions: true,
-          actionTitle: confirmingRemoval.value === installed.id ? '确认删除' : '删除模型',
+          actionTitle: confirmingRemoval.value === installed.id ? (i18n.confirmDeleteBtn || '确认删除') : (i18n.deleteModel || '删除模型'),
           actionIcon: '#lucide-trash-2',
           actionDisabled: !!operation.value,
           action: () => remove(installed),
@@ -133,9 +134,9 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
         key: `preset-${preset.id}`,
         text: preset.name,
         hint: preset.desc,
-        meta: downloading ? `下载安装中 ${progress.value}%` : '未安装',
+        meta: downloading ? `${i18n.downloadingInstall || '下载安装中'} ${progress.value}%` : (i18n.notInstalled || '未安装'),
         alwaysShowActions: true,
-        actionTitle: downloading ? `${progress.value}%` : '一键下载',
+        actionTitle: downloading ? `${progress.value}%` : (i18n.oneClickDownload || '一键下载'),
         actionIcon: '#iconDownload',
         actionDisabled: !!operation.value,
         action: () => downloadPreset(preset),
@@ -146,9 +147,9 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
       .map(model => ({
         key: model.id,
         text: model.name,
-        meta: operation.value === `remove:${model.id}` ? '正在删除…' : '已安装',
+        meta: operation.value === `remove:${model.id}` ? (i18n.deleting || '正在删除…') : (i18n.installed || '已安装'),
         alwaysShowActions: true,
-        actionTitle: confirmingRemoval.value === model.id ? '确认删除' : '删除模型',
+        actionTitle: confirmingRemoval.value === model.id ? (i18n.confirmDeleteBtn || '确认删除') : (i18n.deleteModel || '删除模型'),
         actionIcon: '#lucide-trash-2',
         actionDisabled: !!operation.value,
         action: () => remove(model),
@@ -156,9 +157,9 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
     return [
       ...presetRows,
       ...customInstalledRows,
-      { key: 'import-kokoro', text: '手动导入模型包（.tar.bz2）', meta: '支持 Matcha / Kokoro / Kitten / VITS', alwaysShowActions: true, actionTitle: '导入模型包', actionIcon: '#iconFolder', actionDisabled: !!operation.value, action: openArchiveImport },
-      { key: 'import-piper', text: '手动导入模型文件夹', meta: '支持解压后的离线模型目录', alwaysShowActions: true, actionTitle: '导入文件夹', actionIcon: '#iconFolder', actionDisabled: !!operation.value, action: openFolderImport },
-      { key: 'official-models', text: '更多官方 TTS 模型（Sherpa-ONNX）', actions: externalActions(OFFICIAL_TTS_MODELS_URL, '打开官网模型列表', '复制官网模型列表链接') },
+      { key: 'import-kokoro', text: i18n.ttsImportArchive || '手动导入模型包（.tar.bz2）', meta: i18n.ttsImportArchiveDesc || '支持 Matcha / Kokoro / Kitten / VITS', alwaysShowActions: true, actionTitle: i18n.ttsImportArchiveBtn || '导入模型包', actionIcon: '#iconFolder', actionDisabled: !!operation.value, action: openArchiveImport },
+      { key: 'import-piper', text: i18n.ttsImportFolder || '手动导入模型文件夹', meta: i18n.ttsImportFolderDesc || '支持解压后的离线模型目录', alwaysShowActions: true, actionTitle: i18n.importFolder || '导入文件夹', actionIcon: '#iconFolder', actionDisabled: !!operation.value, action: openFolderImport },
+      { key: 'official-models', text: i18n.ttsOfficialModels || '更多官方 TTS 模型（Sherpa-ONNX）', actions: externalActions(OFFICIAL_TTS_MODELS_URL, i18n.ttsOpenOfficialModels || '打开官网模型列表', i18n.ttsCopyOfficialModels || '复制官网模型列表链接') },
     ]
   })
   return { voices, loading, progress, models, operation, confirmingRemoval, onlineLangFilter, voiceSections, offlineRows, load, loadOffline, selectVoice, toggleFavorite, downloadPreset, importPiper, importArchive }
@@ -365,16 +366,16 @@ export const getLicenseMedia = (license: any, avatar: string, i18n: any, status?
   const type = String(license?.type || '')
   const [key, fallback] = LICENSE_TYPES[type] || ['trialVersion', '会员']
   const exp = Number(license?.expiresAt || 0)
-  const sub = status === 'unauthenticated' ? '请先在思源「设置 → 账号」登录'
-    : waitingPayment ? '已绑定，等待小程序开通后自动生效…'
-      : !license ? '扫码绑定微信，跨端自动同步'
-        : status === 'expired' ? `${license.userName || license.userId} · 已过期`
-          : status === 'free' ? `${license.userName || license.userId} · 未开通会员`
+  const sub = status === 'unauthenticated' ? (i18n?.licenseLoginFirst || '请先在思源「设置 → 账号」登录')
+    : waitingPayment ? (i18n?.licenseBoundWaitingShort || '已绑定，等待小程序开通后自动生效…')
+      : !license ? (i18n?.licenseScanToBind || '扫码绑定微信，跨端自动同步')
+        : status === 'expired' ? `${license.userName || license.userId} · ${i18n?.expired || '已过期'}`
+          : status === 'free' ? `${license.userName || license.userId} · ${i18n?.licenseNotActivated || '未开通会员'}`
             : `${license.userName || license.userId} · ${exp > 0 ? `${i18n?.validUntil || '有效期至'} ${new Date(exp).toLocaleDateString()}` : (i18n?.permanent || '永久有效')}`
   return {
     avatar: avatar || ((globalThis as any)?.window?.siyuan?.user?.userAvatarURL || ''),
     icon: LICENSE_ICONS[type] || '#iconLicenseTrial',
-    title: license ? (i18n?.[key] || fallback) : (status === 'unauthenticated' ? '未登录账号' : '思阅会员'),
+    title: license ? (i18n?.[key] || fallback) : (status === 'unauthenticated' ? (i18n?.notLoggedIn || '未登录账号') : (i18n?.sireaderMembership || '思阅会员')),
     sub,
   }
 }

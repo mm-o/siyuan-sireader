@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
+import { t } from '@/i18n'
 import type { ReaderSettings, FontFileInfo } from '@/composables/useSetting'
 import { DEFAULT_NAV_ITEMS, isDocAssetExcluded, LINK_FORMAT_PRESETS, NOTE_MODE_LABELS, NOTE_MODE_OPTIONS, NOTE_TARGET_OPTIONS, ONLINE_VOICE_FILTERS, PRESET_THEMES, SectionTitle, SettingItem, SettingRows, SettingSection, UI_CONFIG, getLicenseMedia, settingSectionIcon, useSetting, useConfirm, useDocSearch, useNotebooks, useTTSSettings } from '@/composables/useSetting'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
@@ -93,7 +94,7 @@ const toggleBookshelfHidden = (key:string, checked:boolean) => {
 const dictSections = computed(() => [
   {
     key: 'offlineDict', title: props.i18n.offlineDict||'离线词典', items: offlineDicts.value, empty: props.i18n.noDicts||'暂无离线词典',
-    extra: true, manager: offlineDictManager, desc: (d:any) => `${d.type==='mdx'?'MDict (MDX)':d.type==='stardict'?'StarDict':'dictd'}${d.source==='local'?' · 本地':''}`, drop: (e:DragEvent,i:number) => dragDrop(e,i,'dict',offlineDicts,offlineDictManager)
+    extra: true, manager: offlineDictManager, desc: (d:any) => `${d.type==='mdx'?'MDict (MDX)':d.type==='stardict'?'StarDict':'dictd'}${d.source==='local'?` · ${props.i18n.local || '本地'}`:''}`, drop: (e:DragEvent,i:number) => dragDrop(e,i,'dict',offlineDicts,offlineDictManager)
   },
   {
     key: 'onlineDict', title: props.i18n.onlineDict||'在线词典', items: onlineDicts.value, empty: '', manager: onlineDictManager, desc: (d:any) => d.desc, drop: (e:DragEvent,i:number) => dragDrop(e,i,'dict',onlineDicts,onlineDictManager)
@@ -271,11 +272,11 @@ const updateCustomTTS = (key: 'baseUrl' | 'apiKey' | 'model' | 'voice', value: s
 }
 const activateCustomTTS = () => {
   const api = settings.value.tts?.customApi
-  if (!api?.baseUrl?.trim()) return showMessage('请先填写自定义神经 TTS 接口地址', 2400, 'error')
+  if (!api?.baseUrl?.trim()) return showMessage(props.i18n.ttsCustomBaseUrlRequired || '请先填写自定义神经 TTS 接口地址', 2400, 'error')
   const firstVoice = (api.voice || 'alloy').split(/[,，\n]/)[0]?.trim() || 'alloy'
   settings.value.tts!.voice = `custom:${firstVoice}`
   void save()
-  showMessage(`已切换到自定义神经语音：${firstVoice}`, 2000, 'info')
+  showMessage(t('ttsCustomSwitched', '已切换到自定义神经语音：{voice}', { voice: firstVoice }, props.i18n), 2000, 'info')
 }
 
 // 计算属性
@@ -293,7 +294,7 @@ const docRows = (field:any) => (field.docs || []).map((doc:any, i:number) => ({
   actionTitle: props.i18n.delete || '删除',
   actionIcon: '#iconTrashcan'
 }))
-const docResultRows = (field:any) => (field.results || []).map((doc:any) => ({ key: doc.id, text: doc.hPath || doc.content || '无标题', pick: () => field.select(doc) }))
+const docResultRows = (field:any) => (field.results || []).map((doc:any) => ({ key: doc.id, text: doc.hPath || doc.content || props.i18n.untitled || '无标题', pick: () => field.select(doc) }))
 const navRows = computed(() => navItems.value.map((item, idx) => ({
   key: item.id,
   text: props.i18n[item.tip] || item.tip,
@@ -335,11 +336,11 @@ const ensureSherpaRuntime = async () => {
 const runtimeRow = computed(() => [{
   key: 'runtime-tts',
   text: props.i18n.ttsRuntime || '离线朗读引擎（sherpa-onnx）',
-  hint: '下载模型或首次朗读时自动拉取（国内加速镜像）',
-  meta: runtimeReady.value === null ? '检查中…' : runtimeReady.value ? '已就绪' : '未下载',
+  hint: props.i18n.ttsRuntimeHint || '下载模型或首次朗读时自动拉取（国内加速镜像）',
+  meta: runtimeReady.value === null ? (props.i18n.checking || '检查中…') : runtimeReady.value ? (props.i18n.ready || '已就绪') : (props.i18n.runtimeMissing || '未下载'),
   alwaysShowActions: true,
   action: () => void (runtimeReady.value ? checkRuntime() : ensureSherpaRuntime()),
-  actionTitle: runtimeBusy.value ? '处理中…' : runtimeReady.value ? '刷新' : '下载引擎',
+  actionTitle: runtimeBusy.value ? (props.i18n.processing || '处理中…') : runtimeReady.value ? (props.i18n.refresh || '刷新') : (props.i18n.ttsDownloadEngine || '下载引擎'),
   actionIcon: runtimeReady.value ? '#iconRefresh' : '#iconDownload',
   actionDisabled: runtimeBusy.value,
 }])
@@ -378,9 +379,9 @@ const mountLocalDict = async () => {
     const added = await offlineDictManager.addLocalDict()
     if (added) {
       offlineDicts.value = [...offlineDictManager.getDicts()]
-      showMessage(`${props.i18n.addedDict || '已挂载'} ${added} 本本地词典（不占同步空间）`, 2200, 'info')
+      showMessage(t('mountedLocalDicts', '已挂载 {count} 本本地词典（不占同步空间）', { count: added }, props.i18n), 2200, 'info')
     }
-  } catch (e: any) { showMessage(e?.message || '挂载失败', 2500, 'error') }
+  } catch (e: any) { showMessage(e?.message || props.i18n.mountFailed || '挂载失败', 2500, 'error') }
 }
 const dictAddRows = computed(() => [{
   key: 'add-dict',
@@ -434,12 +435,12 @@ const DOCS = 'https://docs.745201.xyz/docs/sireader'
 const dictHelpUrl = `${DOCS}/tools/`
 const openMembershipInfo = () => openPage(`${DOCS}/features-and-access/`)
 
-const CUSTOM_TTS_FIELDS = [
-  { key: 'baseUrl', label: '接口地址', placeholder: 'http://127.0.0.1:8880/v1' },
-  { key: 'apiKey', label: 'API 密钥（可选）', placeholder: '本地服务留空', type: 'password' },
-  { key: 'model', label: '模型名称', placeholder: 'kokoro / tts-1' },
-  { key: 'voice', label: '音色（逗号分隔）', placeholder: 'zf_xiaoxiao,zm_yunxi' },
-] as const
+const CUSTOM_TTS_FIELDS = computed(() => [
+  { key: 'baseUrl' as const, label: props.i18n.ttsCustomBaseUrl || '接口地址', placeholder: 'http://127.0.0.1:8880/v1' },
+  { key: 'apiKey' as const, label: props.i18n.ttsCustomApiKey || 'API 密钥（可选）', placeholder: props.i18n.ttsCustomApiKeyPlaceholder || '本地服务留空', type: 'password' },
+  { key: 'model' as const, label: props.i18n.ttsCustomModel || '模型名称', placeholder: 'kokoro / tts-1' },
+  { key: 'voice' as const, label: props.i18n.ttsCustomVoice || '音色（逗号分隔）', placeholder: 'zf_xiaoxiao,zm_yunxi' },
+])
 
 // 打开授权面板
 ;(window as any)._openLicenseContent = () => {
@@ -630,7 +631,7 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
           <SectionTitle :title="section.title" :icon="settingSectionIcon('voice', section.key)" :open="isSubOpen(section.key)" :aria-label="section.hint || ''" @toggle="toggleSub(section.key)" />
           <template v-if="isSubOpen(section.key)">
             <li v-if="section.key === 'ttsVoices' && ttsVoices.length" class="sr-voice-filter">
-              <button v-for="f in ONLINE_VOICE_FILTERS" :key="f.id" type="button" class="sr-voice-chip" :class="{ active: onlineLangFilter === f.id }" @click="onlineLangFilter = f.id">{{ f.label }}</button>
+              <button v-for="f in ONLINE_VOICE_FILTERS" :key="f.id" type="button" class="sr-voice-chip" :class="{ active: onlineLangFilter === f.id }" @click="onlineLangFilter = f.id">{{ props.i18n['ttsFilter_' + f.id] || f.label }}</button>
             </li>
             <SettingRows :rows="section.rows" :empty="section.empty" :load-label="section.loadLabel" :loading="loadingTTS" :i18n="i18n" @load="!loadingTTS && loadTTS()" />
           </template>

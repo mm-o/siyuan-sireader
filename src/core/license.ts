@@ -3,6 +3,7 @@ import { showMessage } from 'siyuan'
 import { storageEngine, type StorageKey } from './storage'
 import { diagnosticLog } from './diagnostics'
 import { forwardProxy } from '@/api'
+import { t } from '@/i18n'
 
 export type LicensePlan = 'free' | 'trial' | 'monthly' | 'annual' | 'lifetime'
 export type LicenseStatus = 'unauthenticated' | 'unbound' | 'free' | 'active' | 'expired'
@@ -46,6 +47,7 @@ const LEVELS: Record<LicensePlan, number> = { free: 0, trial: 1, monthly: 2, ann
 const PLAN_LABELS: Record<LicensePlan, string> = {
   free: '基础版', trial: '体验会员', monthly: '月付会员', annual: '年付会员', lifetime: '永久会员',
 }
+const getPlanLabel = (plan: LicensePlan) => t(plan === 'free' ? 'basicVersion' : `${plan}Version`, PLAN_LABELS[plan])
 
 // 服务端 ECDSA P-256 公钥，用于离线验签，防止本地篡改或跨账号复制许可文件
 export const LICENSE_PUBLIC_JWK: JsonWebKey = {
@@ -284,12 +286,12 @@ export class LicenseManager {
     const res = await this.requestJson(`${this.API}/state?account=${encodeURIComponent(account.userId)}`)
     if (!res.ok) {
       if (res.status === 404) return null
-      throw new Error(res.data?.message || res.data?.error || `会员信息读取失败（${res.status}）`)
+      throw new Error(res.data?.message || res.data?.error || t('licenseReadFailed', '会员信息读取失败（{status}）', { status: res.status }))
     }
     if (!res.data?.binding?.accountId) return null
-    if (!globalThis.crypto?.subtle) throw new Error('当前处于非安全 HTTP 环境，请通过 localhost 或 HTTPS 访问以校验会员凭证')
+    if (!globalThis.crypto?.subtle) throw new Error(t('licenseInsecureHttp', '当前处于非安全 HTTP 环境，请通过 localhost 或 HTTPS 访问以校验会员凭证'))
     const verified = await verifyLicenseToken(res.data?.tokens?.sireader, account.userId)
-    if (!verified) throw new Error('会员凭证校验失败，请稍后重试')
+    if (!verified) throw new Error(t('licenseVerifyFailed', '会员凭证校验失败，请稍后重试'))
     return verified
   }
 
@@ -322,28 +324,28 @@ export class LicenseManager {
     const payload = res.data
     if (!res.ok) {
       if (res.status === 404 || res.status === 410) return null
-      throw new Error(payload?.message || `绑定状态读取失败（${res.status}）`)
+      throw new Error(payload?.message || t('licenseBindStatusFailed', '绑定状态读取失败（{status}）', { status: res.status }))
     }
     const status = String(payload?.status || '').toLowerCase()
-    if (status === 'error') throw new Error(payload?.message || '绑定状态读取失败')
+    if (status === 'error') throw new Error(payload?.message || t('licenseBindStatusError', '绑定状态读取失败'))
     if (status !== 'bound') return null
 
     const boundId = String(payload?.binding?.accountId || '')
-    if (!boundId) throw new Error('绑定状态响应缺少账号信息')
-    if (!globalThis.crypto?.subtle) throw new Error('当前处于非安全 HTTP 环境，请通过 localhost 或 HTTPS 访问以校验会员凭证')
+    if (!boundId) throw new Error(t('licenseBindMissingAccount', '绑定状态响应缺少账号信息'))
+    if (!globalThis.crypto?.subtle) throw new Error(t('licenseInsecureHttp', '当前处于非安全 HTTP 环境，请通过 localhost 或 HTTPS 访问以校验会员凭证'))
     const verified = await verifyLicenseToken(payload?.tokens?.sireader, expectedUserId || boundId)
-    if (!verified) throw new Error('绑定凭证校验失败，请重试')
+    if (!verified) throw new Error(t('licenseBindVerifyFailed', '绑定凭证校验失败，请重试'))
     return verified
   }
 
   static async bind(signal?: AbortSignal, onQr?: (qr: { data: string; expiresAt: string }) => void): Promise<LicenseInfo | null> {
     const user = await this.getUser()
-    if (!user?.userId) throw new Error('未检测到当前思源账号，请先在思源设置中登录账号')
+    if (!user?.userId) throw new Error(t('licenseNoSiyuanAccount', '未检测到当前思源账号，请先在思源设置中登录账号'))
     const res = await this.requestJson(`${this.API}/bind`, {
       method: 'POST',
       body: JSON.stringify({ accountId: user.userId, accountName: user.userName, source: '思阅插件' }),
     })
-    if (!res.ok || !res.data?.token) throw new Error(res.data?.message || `绑定二维码生成失败（${res.status}）`)
+    if (!res.ok || !res.data?.token) throw new Error(res.data?.message || t('licenseQrCreateFailed', '绑定二维码生成失败（{status}）', { status: res.status }))
     if (signal?.aborted) return null
 
     const token = String(res.data.token)
@@ -428,7 +430,7 @@ async function waitForPayment(account: { userId: string; userName: string }) {
       if (fresh && fresh.type !== 'free' && LicenseManager.isUsable(fresh)) {
         await LicenseManager.save(fresh).catch(() => undefined)
         licenseRef.value = fresh
-        showMessage(`已开通${PLAN_LABELS[fresh.type]}，权益已生效`, 3000, 'info')
+        showMessage(t('licenseActivatedMsg', '已开通{plan}，权益已生效', { plan: getPlanLabel(fresh.type) }), 3000, 'info')
         return
       }
     }
@@ -475,20 +477,20 @@ const bind = async () => {
     const synced = await LicenseManager.bind(ctrl.signal, value => { qrRef.value = value })
     if (ctrl.signal.aborted) return
     qrRef.value = null
-    if (!synced) return showMessage('绑定二维码已失效，请重新生成', 3000, 'error')
+    if (!synced) return showMessage(t('licenseQrExpired', '绑定二维码已失效，请重新生成'), 3000, 'error')
     await LicenseManager.save(synced)
     accountRef.value = { userId: synced.userId, userName: synced.userName, avatar: accountRef.value?.avatar || '' }
     licenseRef.value = synced
     if (synced.type !== 'free') {
-      showMessage(`绑定成功，已同步${PLAN_LABELS[synced.type]}`, 2500, 'info')
+      showMessage(t('licenseBindSynced', '绑定成功，已同步{plan}', { plan: getPlanLabel(synced.type) }), 2500, 'info')
     } else {
-      showMessage('账号已绑定，在小程序开通会员后将自动生效', 3500, 'info')
+      showMessage(t('licenseBindWaiting', '账号已绑定，在小程序开通会员后将自动生效'), 3500, 'info')
       void waitForPayment({ userId: synced.userId, userName: synced.userName })
     }
   } catch (error) {
     if (!ctrl.signal.aborted) {
       qrRef.value = null
-      showMessage(error instanceof TypeError ? '会员服务连接失败，请检查网络后重试' : (error instanceof Error ? error.message : '扫码绑定失败'), 3000, 'error')
+      showMessage(error instanceof TypeError ? t('licenseNetworkError', '会员服务连接失败，请检查网络后重试') : (error instanceof Error ? error.message : t('licenseBindFailed', '扫码绑定失败')), 3000, 'error')
     }
   } finally {
     if (bindingAbort === ctrl) {
@@ -504,20 +506,20 @@ const recover = async () => {
   try {
     const user = await LicenseManager.getUser()
     accountRef.value = user
-    if (!user) return showMessage('未检测到当前思源账号，请先在思源设置中登录账号', 3000, 'error')
+    if (!user) return showMessage(t('licenseNoSiyuanAccount', '未检测到当前思源账号，请先在思源设置中登录账号'), 3000, 'error')
     const synced = await LicenseManager.verifyFromServer(user)
     if (!synced) {
       await LicenseManager.clearStored()
       licenseRef.value = null
-      return showMessage('当前账号尚未绑定小程序，请先扫码绑定', 3000, 'error')
+      return showMessage(t('licenseNotBound', '当前账号尚未绑定小程序，请先扫码绑定'), 3000, 'error')
     }
     await LicenseManager.save(synced)
     licenseRef.value = synced
-    if (synced.type === 'free') return showMessage('账号已绑定，当前为基础版', 2500, 'info')
+    if (synced.type === 'free') return showMessage(t('licenseBoundFree', '账号已绑定，当前为基础版'), 2500, 'info')
     void LicenseManager.reportUsage(synced)
-    showMessage('会员权益已同步', 2500, 'info')
+    showMessage(t('licenseSynced', '会员权益已同步'), 2500, 'info')
   } catch (error) {
-    showMessage(error instanceof Error ? error.message : '同步权益失败', 3000, 'error')
+    showMessage(error instanceof Error ? error.message : t('licenseSyncFailed', '同步权益失败'), 3000, 'error')
   } finally {
     processingRef.value = false
   }
@@ -531,10 +533,13 @@ export function openMembershipPanel() {
 
 export function showUpgradePrompt(featureOrLabel: string, customLabel?: string) {
   const rule = (PAID_FEATURES as Record<string, { plan: LicensePlan; label: string }>)[featureOrLabel]
-  const name = customLabel || rule?.label || featureOrLabel
-  const requirement = rule ? `需要${PLAN_LABELS[rule.plan]}及以上权限` : '需要相应会员权限'
+  const name = customLabel || (rule ? t(`licenseFeature_${featureOrLabel.replace(/-([a-z])/g, (_, c) => c.toUpperCase())}`, rule.label) : featureOrLabel)
+  const msg = rule
+    ? t('licenseFeatureRequiresPlan', '「{name}」需要{plan}及以上权限', { name, plan: getPlanLabel(rule.plan) })
+    : t('licenseFeatureRequiresMember', '「{name}」需要相应会员权限', { name })
+  const viewBtn = t('licenseViewMembership', '查看会员')
   showMessage(
-    `「${name}」${requirement}<div style="margin-top:12px;text-align:right"><button class="b3-button b3-button--text" onclick="(window._sy_plugin_sample?.openSetting?.(true) ?? window._openLicense?.())">查看会员</button></div>`,
+    `${msg}<div style="margin-top:12px;text-align:right"><button class="b3-button b3-button--text" onclick="(window._sy_plugin_sample?.openSetting?.(true) ?? window._openLicense?.())">${viewBtn}</button></div>`,
     0,
     'info',
   )

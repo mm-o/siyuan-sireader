@@ -116,12 +116,12 @@
           </article>
 
           <article class="ov-card">
-            <header class="ov-ph"><b>{{ t('irTitle', '渐进漫游') }}</b><span>{{ irStats.due }} 待 · {{ irStats.today }} 今日 · {{ irStats.roams }} 次</span></header>
+            <header class="ov-ph"><b>{{ t('irTitle', '渐进漫游') }}</b><span>{{ irStats.due }} {{ t('irDueShort', '待') }} · {{ irStats.today }} {{ t('today', '今日') }} · {{ irStats.roams }} {{ t('irTimesUnit', '次') }}</span></header>
             <div class="ov-fill ov-col-center">
               <div v-for="item in irStats.top" :key="item.book.url" class="ov-r is-clickable" :title="item.book.title" @click="emit('open', item.book)">
                 <em class="ov-r-name">{{ shortTitle(item.book.title, 11) }}</em>
                 <div class="ov-track"><i :style="{ width: `${item.priority}%` }" /></div>
-                <b>{{ item.due ? '待' : `${item.days}d` }}</b>
+                <b>{{ item.due ? t('irDueShort', '待') : `${item.days}d` }}</b>
               </div>
               <span v-if="!irStats.top.length" class="ov-muted">{{ t('irEmptyShort', '暂未加入漫游队列') }}</span>
             </div>

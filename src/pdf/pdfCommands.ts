@@ -155,7 +155,7 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
       visible: hasSelection,
     },
     {
-      ...command('toggle-mask', '显示/隐藏遮罩', 'eye', async () => {
+      ...command('toggle-mask', i18n?.toggleMask || '显示/隐藏遮罩', 'eye', async () => {
         const item = ctx.selected(), annotations = ctx.scoped('annotation')
         if (!item || !annotations) return
         const id = ctx.annotationId(item)
@@ -176,8 +176,8 @@ export function buildEmbedPdfConfig(ctx: EmbedPdfConfigContext) {
         const mark = await ctx.selectionMark()
         const cfg = ctx.latestSettings().tts
         if (!mark?.text) return
-        if (!cfg?.enabled) return showMessage('请先在设置中开启语音朗读', 2000, 'info')
-        void getTTSController().speak(mark.text, cfg, '选中文本')
+        if (!cfg?.enabled) return showMessage(i18n?.ttsEnableFirst || '请先在设置中开启语音朗读', 2000, 'info')
+        void getTTSController().speak(mark.text, cfg, i18n?.selectedText || '选中文本')
         ctx.scoped('selection')?.clear?.()
       }),
       shortcut: MARK_ACTION_KEYS.speak,

@@ -5,6 +5,7 @@ import { initDictModule } from '@/dict'
 import { mountReaderIconSprite, registerReaderIcons } from '@/utils/icon'
 import { initMobile } from '@/utils/mobile'
 import { setPlugin } from '@/marks/copy'
+import { setI18n } from '@/i18n'
 import { flushStorage, storageEngine, recoverBackupRecords } from '@/core/storage'
 import { migrateLegacyDatabase } from '@/core/legacyDbMigration'
 import { drainPendingTasks, trackPending } from '@/core/storage'
@@ -16,7 +17,7 @@ let cleanupCallbacks: (() => void | Promise<void>)[] = []
 const readerTabInitializers = new Map<string, (tab: any) => void | Promise<void>>()
 export const registerReaderTab = (type: string, init: (tab: any) => void | Promise<void>) => readerTabInitializers.set(type, init)
 
-export const usePlugin = (p?: Plugin) => p ? (plugin = p) : plugin!
+export const usePlugin = (p?: Plugin) => p ? (setI18n((p as any).i18n), plugin = p) : plugin!
 export const registerCleanup = (cb: () => void | Promise<void>) => cleanupCallbacks.push(cb)
 export const setOpenSettingHandler = (handler: (openLicense?: boolean) => void) => {
   (window as any)._sy_plugin_sample = (window as any)._sy_plugin_sample || {}

@@ -1,5 +1,6 @@
 ﻿import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
+import { t as i18nT } from '@/i18n'
 import { COLORS, STYLES, collectMarkTagGroups, formatMarkTags, getColorMap, getMarkTags, listAnnotations, parseMarkTags, toTimestamp, toggleMarkTags } from '@/marks/MarkManager'
 import { useReaderState } from '@/epub/helpers'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
@@ -104,7 +105,7 @@ const toggleArray = (list: string[], value: string) => {
 }
 
 export const useReaderMarks = (i18n?: any, context?: any) => {
-  const tx = (key: string, fallback: string) => i18n?.[key] || fallback
+  const tx = (key: string, fallback: string, params?: Record<string, string | number>) => i18nT(key, fallback, params, i18n)
   const globalReaderState = useReaderState()
   const getContext = () => typeof context === 'function' ? context() : context
   const activeReader = computed(() => getContext()?.activeReader || globalReaderState.activeReader.value)
@@ -243,8 +244,8 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
   const reverseList = <T,>(items: T[]) => markReverse.value ? [...items].reverse() : items
   const isPageSort = (sort: MarkSort) => sort === 'page' || (sort === 'chapter' && isPdfMode.value)
   const groupKey = (item: any, sort: MarkSort) => {
-    if (sort === 'page' || (sort === 'chapter' && isPdfMode.value)) return item.page ? `第${item.page}页` : '未分页'
-    if (sort === 'chapter') return item.chapter || '未分类'
+    if (sort === 'page' || (sort === 'chapter' && isPdfMode.value)) return item.page ? tx('pageNumberLabel', '第{page}页', { page: item.page }) : tx('unpaged', '未分页')
+    if (sort === 'chapter') return item.chapter || tx('uncategorized', '未分类')
     return new Date(toTimestamp(item.timestamp)).toISOString().slice(0, 10)
   }
   const mainText = (item: any) => item?.flashcard?.front || item?.text || item?.title || tx('noContent', '无内容')
@@ -335,8 +336,9 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
       },
     ]
 
+    const fcKindKey = (v: FlashcardKind) => `fcKind${v[0].toUpperCase()}${v.slice(1)}`
     const fcOptions = (Object.keys(FLASHCARD_KIND_LABELS) as FlashcardKind[])
-      .map(value => ({ value, label: FLASHCARD_KIND_LABELS[value], count: fcKindCounts[value] }))
+      .map(value => ({ value, label: tx(fcKindKey(value), FLASHCARD_KIND_LABELS[value]), count: fcKindCounts[value] }))
       .filter(o => o.count > 0)
     if (fcOptions.length) groups.push({ key: 'flashcardKinds', label: tx('flashcardKind', '闪卡类型'), mode: 'multi', options: fcOptions })
 
@@ -346,7 +348,7 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
     if (colorOptions.length) groups.push({ key: 'colors', label: tx('color', '颜色'), mode: 'multi', options: colorOptions })
 
     const styleOptions = TEXT_STYLE_OPTIONS
-      .map(o => ({ ...o, count: styleCounts.get(o.value) || 0 }))
+      .map(o => ({ ...o, label: tx(o.value, o.label), count: styleCounts.get(o.value) || 0 }))
       .filter(o => o.count > 0)
     if (styleOptions.length) groups.push({ key: 'textStyles', label: tx('textStyle', '样式'), mode: 'multi', options: styleOptions })
 
@@ -376,9 +378,9 @@ export const useReaderMarks = (i18n?: any, context?: any) => {
     const chips: Array<{ key: MarkFilterKey; value: string; label: string }> = []
     const f = markFilter.value
     for (const v of f.types) chips.push({ key: 'types', value: v, label: tx(v, TYPE_OPTIONS.find(o => o.value === v)?.label || v) })
-    for (const v of f.flashcardKinds) chips.push({ key: 'flashcardKinds', value: v, label: `闪卡·${FLASHCARD_KIND_LABELS[v] || v}` })
-    for (const v of f.colors) chips.push({ key: 'colors', value: v, label: COLOR_BUCKETS.find(b => b.value === v)?.label || v })
-    for (const v of f.textStyles) chips.push({ key: 'textStyles', value: v, label: TEXT_STYLE_OPTIONS.find(o => o.value === v)?.label || v })
+    for (const v of f.flashcardKinds) chips.push({ key: 'flashcardKinds', value: v, label: `${tx('flashcardShort', '闪卡')}·${tx(`fcKind${v[0].toUpperCase()}${v.slice(1)}`, FLASHCARD_KIND_LABELS[v] || v)}` })
+    for (const v of f.colors) chips.push({ key: 'colors', value: v, label: tx(`color${v[0].toUpperCase()}${v.slice(1)}`, COLOR_BUCKETS.find(b => b.value === v)?.label || v) })
+    for (const v of f.textStyles) chips.push({ key: 'textStyles', value: v, label: tx(v, TEXT_STYLE_OPTIONS.find(o => o.value === v)?.label || v) })
     for (const v of f.tags) chips.push({ key: 'tags', value: v, label: `#${v}` })
     if (f.note === 'with-note') chips.push({ key: 'note', value: 'all', label: tx('withNote', '仅带笔记') })
     return chips

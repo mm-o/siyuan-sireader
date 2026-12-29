@@ -45,7 +45,7 @@ registerCleanup(() => {
   quickNotesWindow.destroy()
 })
 
-const WEREAD_TITLE = '微信读书'
+const WEREAD_TITLE = (plugin.i18n as any)?.weread || '微信读书'
 const normalizeWereadReaderUrl = (url = '') => {
   try {
     const parsed = new URL(url)
@@ -75,7 +75,7 @@ const openWereadReaderLink = async (bookUrl: string, cfi = bookUrl, id?: string)
   return true
 }
 // ===== 思阅（整页 tab，内嵌本地书架与微信读书） =====
-const OVERVIEW_TITLE = '思阅'
+const OVERVIEW_TITLE = (plugin.i18n as any)?.overview || '思阅'
 const openOverviewTab = (source?: 'local' | 'weread') => {
   openTab({
     app: (plugin as any).app,
@@ -100,9 +100,9 @@ plugin.addTab({
   resize() {},
   destroy() { (this as any)._app?.unmount() },
 })
-plugin.addCommand({ langKey: 'openOverview', langText: `打开${OVERVIEW_TITLE}`, hotkey: '', callback: () => openOverviewTab() })
+plugin.addCommand({ langKey: 'openOverview', langText: (plugin.i18n as any)?.openOverview || `打开${OVERVIEW_TITLE}`, hotkey: '', callback: () => openOverviewTab() })
 
-plugin.addCommand({ langKey: 'openWeread', langText: `打开${WEREAD_TITLE}`, hotkey: '', callback: openWereadTab })
+plugin.addCommand({ langKey: 'openWeread', langText: (plugin.i18n as any)?.openWeread || `打开${WEREAD_TITLE}`, hotkey: '', callback: openWereadTab })
 
 let settingsApp: any = null
 let mobileReaderApp: any = null

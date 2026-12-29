@@ -1,4 +1,5 @@
 import { putFile, readDir } from '@/api'
+import { t } from '@/i18n'
 import { diagnosticLog } from '@/core/diagnostics'
 import pluginInfo from '../../plugin.json'
 
@@ -68,19 +69,19 @@ export const ensureRuntime = (name: string, files: string[]) => {
       if (await exists(name, file)) continue
       if (!announced) {
         announced = true
-        notify(`首次使用需要下载运行时组件（${name}），请稍候…`, 'info')
+        notify(t('runtimeDownloading', '首次使用需要下载运行时组件（{name}），请稍候…', { name }), 'info')
       }
       const found = await fetchRuntime(name, file)
       if (!found) {
-        throw new Error(`缺少运行时组件 ${name}/${file}：请从 ${base()}/${file} 下载后放到 ${runtimeHint(name, file)}`)
+        throw new Error(t('runtimeMissingFile', '缺少运行时组件 {name}/{file}：请从 {url} 下载后放到 {hint}', { name, file, url: `${base()}/${file}`, hint: runtimeHint(name, file) }))
       }
       try {
         await putFile(`${RUNTIME_ROOT}/${name}/${file}`, false, new File([found.blob], file))
       } catch (error: any) {
         // 思源在插件重载时会返回 410 Plugin lifecycle has ended
         const text = String(error?.msg || error?.message || error)
-        if (text.includes('lifecycle') || error?.code === 410) throw new Error('插件正在重载，请稍后重试该操作')
-        throw new Error(`写入 ${runtimeHint(name, file)} 失败：${text}`)
+        if (text.includes('lifecycle') || error?.code === 410) throw new Error(t('pluginReloadingRetry', '插件正在重载，请稍后重试该操作'))
+        throw new Error(t('runtimeWriteFailed', '写入 {hint} 失败：{reason}', { hint: runtimeHint(name, file), reason: text }))
       }
       diagnosticLog('info', 'runtime.download.done', { name, file, bytes: found.blob.size, source: found.source })
     }

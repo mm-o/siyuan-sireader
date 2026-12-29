@@ -40,7 +40,7 @@
         <div class="sr-modal__body">
           <template v-if="modalMode === 'manage'">
             <template v-if="editingGroup">
-              <div v-if="groupPanelCover" class="sr-panel-cover"><img :src="groupPanelCover" :alt="editingGroup.name || '分组封面'" /></div>
+              <div v-if="groupPanelCover" class="sr-panel-cover"><img :src="groupPanelCover" :alt="editingGroup.name || tx('groupCover', '分组封面')" /></div>
               <template v-for="f in groupFields" :key="f.key">
                 <div v-if="f.key !== 'cover' || editingGroup.coverMode === 'custom'" class="sr-form-item">
                   <span class="ft__secondary">{{ f.label }}</span>
@@ -48,7 +48,7 @@
                   <div v-else class="sr-chips"><button v-for="opt in f.options" :key="opt.value" class="sr-chip" :class="{ 'is-active': isGroupRuleActive(f, opt.value) }" type="button" @click="toggleGroupRule(f, opt.value)">{{ opt.label }}</button></div>
                 </div>
               </template>
-              <div class="sr-row sr-actions-end sr-section-line"><button class="b3-button b3-button--cancel" type="button" @click="closePopups">取消</button><button class="b3-button b3-button--text" type="button" @click="saveGroup">保存</button></div>
+              <div class="sr-row sr-actions-end sr-section-line"><button class="b3-button b3-button--cancel" type="button" @click="closePopups">{{ tx('cancel', '取消') }}</button><button class="b3-button b3-button--text" type="button" @click="saveGroup">{{ tx('save', '保存') }}</button></div>
             </template>
 
             <template v-else>
@@ -70,7 +70,7 @@
                 <div class="sr-row"><button class="b3-button b3-button--outline sr-grow" type="button" :disabled="cloudLoading" @click="listCloud('/')">{{ tx('browseAll', 'Browse All') }}</button></div>
                 <div v-if="cloudError" class="sr-muted">{{ cloudError }}</div>
                 <View v-if="cloudResults.length" class="sr-cloud-results" :items="cloudDisplayItems" mode="compact" dense selecting select-groups :selected-urls="cloudSelectedPaths" :show-group-meta="false" :status-map="localizedStatusMap" :get-cover-url="getCoverUrl" :get-group-cover-urls="() => []" :get-progress="() => ''" :i18n="props.i18n" @select-group="listCloud" @toggle-select-book="book => toggleCloudPath(book.url)" />
-                <div v-if="cloudResults.length" class="sr-row sr-actions-end"><button class="b3-button b3-button--outline" type="button" :disabled="cloudLoading || !cloudSelectedPaths.length" @click="parseSelectedCloud">{{ cloudLoading ? '解析中...' : `解析选中 ${cloudSelectedPaths.length || ''}` }}</button></div>
+                <div v-if="cloudResults.length" class="sr-row sr-actions-end"><button class="b3-button b3-button--outline" type="button" :disabled="cloudLoading || !cloudSelectedPaths.length" @click="parseSelectedCloud">{{ cloudLoading ? tx('parsing', '解析中...') : `${tx('parseSelected', '解析选中')} ${cloudSelectedPaths.length || ''}` }}</button></div>
               </div>
             </template>
 
@@ -99,7 +99,7 @@
                 <span class="ft__secondary">{{ modalMode === 'organize' ? tx('groupSort', 'Group Order') : tx('existingGroups', 'Existing Groups') }}</span>
                 <template v-for="g in groups" :key="g.id">
                   <div class="sr-group-item">
-                    <button class="b3-button sr-grow sr-group-label" :class="g.type === 'smart' ? 'b3-button--cancel' : 'b3-button--outline'" type="button" @click="setGroup(g.id, true)"><strong>{{ g.name }}</strong><span class="sr-entry-meta">{{ groupCounts[g.id] || 0 }} 本</span></button>
+                    <button class="b3-button sr-grow sr-group-label" :class="g.type === 'smart' ? 'b3-button--cancel' : 'b3-button--outline'" type="button" @click="setGroup(g.id, true)"><strong>{{ g.name }}</strong><span class="sr-entry-meta">{{ groupCounts[g.id] || 0 }} {{ tx('booksUnit', '本') }}</span></button>
                     <span class="sr-inline" @click.stop><span v-for="a in groupRowActions(g)" :key="a.label" class="block__icon block__icon--show ariaLabel sr-icon-btn sr-icon-btn--sm" data-position="north" data-tooltip-encoding="none" :class="a.warn && 'block__icon--warning'" :aria-label="a.label" @click="a.click"><svg><use :xlink:href="a.icon" /></svg></span></span>
                   </div>
                 </template>
@@ -150,12 +150,12 @@
               </template>
               <template v-else-if="f.key === 'bind'">
                 <input v-if="!editForm.bindDocId" v-model="bindSearch" class="b3-text-field sr-input" :placeholder="tx('searchDoc', 'Search documents...')" @input="searchBindDoc" />
-                <div v-if="bindResults.length" class="sr-chips"><button v-for="d in bindResults.slice(0, 8)" :key="createDocInfo(d).id || d.path" class="sr-chip" type="button" @click.stop="selectBindDoc(d)">{{ d.hPath || d.content || d.name || '无标题' }}</button></div>
+                <div v-if="bindResults.length" class="sr-chips"><button v-for="d in bindResults.slice(0, 8)" :key="createDocInfo(d).id || d.path" class="sr-chip" type="button" @click.stop="selectBindDoc(d)">{{ d.hPath || d.content || d.name || tx('untitled', '无标题') }}</button></div>
                 <div v-else-if="editForm.bindDocId"><div class="sr-chips sr-chips-stack"><span class="sr-chip is-active">{{ editForm.bindDocName }}</span><button class="sr-chip is-danger" type="button" @click="unbindDoc">{{ tx('unbind', 'Unbind') }}</button></div></div>
               </template>
             </div>
 
-            <div class="sr-row sr-actions-end sr-section-line"><button class="b3-button b3-button--cancel" type="button" @click="closePopups">取消</button><button class="b3-button b3-button--text" type="button" @click="saveEdit">保存</button></div>
+            <div class="sr-row sr-actions-end sr-section-line"><button class="b3-button b3-button--cancel" type="button" @click="closePopups">{{ tx('cancel', '取消') }}</button><button class="b3-button b3-button--text" type="button" @click="saveEdit">{{ tx('save', '保存') }}</button></div>
           </template>
 
           <template v-else-if="modalMode === 'detail'">
@@ -189,7 +189,8 @@ type ImportMode = 'file' | 'link' | 'cloud'
 type GroupType = 'folder' | 'smart'
 
 const props = defineProps<{ i18n?: any; coverSize?: number; hiddenItems?: string[] }>()
-const tx = (key: string, fallback: string) => props.i18n?.[key] || fallback
+import { t as i18nT } from '@/i18n'
+const tx = (key: string, fallback: string, params?: Record<string, string | number>) => i18nT(key, fallback, params, props.i18n)
 const localizedStatusMap = computed(() => ({ unread: tx('unread', 'Unread'), reading: tx('reading', 'Reading'), finished: tx('finished', 'Finished') }))
 const sortLabel = (value: string, fallback: string) => tx(({ time: 'sortByTime', added: 'sortByAdded', progress: 'sortByProgress', rating: 'sortByRating', readTime: 'sortByReadTime', name: 'sortByName', author: 'sortByAuthor', update: 'sortByUpdate' } as Record<string, string>)[value] || value, fallback)
 const emit = defineEmits<{ read: [book: Book] }>()
@@ -296,15 +297,20 @@ const filterSections = computed(() => buildFilterSections(stats.value, allTags.v
 }))
 const importDisplayItems = computed(() => importItems.value.map(item => ({ type: 'import' as const, data: item })))
 const cloudDisplayItems = computed(() => cloudNodesToItems(cloudResults.value))
-const batchRatingOptions = computed(() => [...RATING_OPTIONS, [0, '清除评分']] as Array<[number, string]>)
+const batchRatingOptions = computed(() => [
+  [5, tx('ratingFilter5', '★★★★★ 仅5星')],
+  [4, tx('ratingFilter4', '★★★★☆ 4星及以上')],
+  [3, tx('ratingFilter3', '★★★☆☆ 3星及以上')],
+  [0, tx('clearRating', '清除评分')],
+] as Array<[number, string]>)
 const parseList = (value: string) => Array.from(new Set(value.split(/[,，\n]/).map(t => t.trim()).filter(Boolean)))
 const importTagList = computed(() => parseList(importBulkTags.value))
 const batchTagList = computed(() => parseList(batchTags.value))
 const optionChip = (key: string, label: string, active: boolean, click: () => void) => ({ key, label, active, click })
 const importApplyRows = computed(() => [
-  { key: 'groups', label: '导入到分组', items: importFolderGroups.value.map(g => optionChip(g.id, g.name, importBulkGroups.value.includes(g.id), () => toggleImportGroup(g.id))) },
-  { key: 'status', label: '导入后状态', items: [optionChip('none', '不改状态', !importBulkStatus.value, () => importBulkStatus.value = ''), ...STATUS_OPTIONS.map(([v, label]) => optionChip(v, label, importBulkStatus.value === v, () => importBulkStatus.value = v))] },
-  { key: 'rating', label: '导入后评分', items: [optionChip('0', '不评分', !importBulkRating.value, () => importBulkRating.value = 0), ...STAR_OPTIONS.map(v => optionChip(String(v), '★'.repeat(v), importBulkRating.value === v, () => importBulkRating.value = v))] },
+  { key: 'groups', label: tx('importToGroup', '导入到分组'), items: importFolderGroups.value.map(g => optionChip(g.id, g.name, importBulkGroups.value.includes(g.id), () => toggleImportGroup(g.id))) },
+  { key: 'status', label: tx('statusAfterImport', '导入后状态'), items: [optionChip('none', tx('keepStatus', '不改状态'), !importBulkStatus.value, () => importBulkStatus.value = ''), ...STATUS_OPTIONS.map(([v]) => optionChip(v, localizedStatusMap.value[v], importBulkStatus.value === v, () => importBulkStatus.value = v))] },
+  { key: 'rating', label: tx('ratingAfterImport', '导入后评分'), items: [optionChip('0', tx('noRating', '不评分'), !importBulkRating.value, () => importBulkRating.value = 0), ...STAR_OPTIONS.map(v => optionChip(String(v), '★'.repeat(v), importBulkRating.value === v, () => importBulkRating.value = v))] },
 ].filter(row => row.items.length))
 const actionLabels = computed(() => ({ tags: [['add', tx('add', 'Add')], ['remove', tx('remove', 'Remove')], ['set', tx('replace', 'Replace')]], groups: [['add', tx('addToGroup', 'Add to group')], ['remove', tx('removeFromGroup', 'Remove from group')], ['set', tx('setGroup', 'Set groups')]] } as const))
 const batchRows = computed(() => {
@@ -328,7 +334,7 @@ const confirmBatchRemove = () => { if (selectedCount.value) confirmDelete.value 
 const setImportMode = (mode: ImportMode) => { editingGroup.value = null; resetImport(); importMode.value = mode }
 const groupRowActions = (g: GroupConfig) => {
   const i = groups.value.findIndex(item => item.id === g.id)
-  return [i > 0 && { label: '上移', icon: '#iconUp', click: () => moveGroup(g, -1 as const) }, i < groups.value.length - 1 && { label: '下移', icon: '#iconDown', click: () => moveGroup(g, 1 as const) }, { label: '打开分组', icon: '#iconFolder', click: () => setGroup(g.id, true) }, { label: '编辑信息', icon: '#iconEdit', click: () => startEditGroup(g) }, { label: '删除分组', icon: '#lucide-trash-2', warn: true, click: () => confirmGroupDelete(g) }].filter(Boolean) as any[]
+  return [i > 0 && { label: tx('moveUp', '上移'), icon: '#iconUp', click: () => moveGroup(g, -1 as const) }, i < groups.value.length - 1 && { label: tx('moveDown', '下移'), icon: '#iconDown', click: () => moveGroup(g, 1 as const) }, { label: tx('openGroup', '打开分组'), icon: '#iconFolder', click: () => setGroup(g.id, true) }, { label: tx('editInfo', '编辑信息'), icon: '#iconEdit', click: () => startEditGroup(g) }, { label: tx('deleteGroup', '删除分组'), icon: '#lucide-trash-2', warn: true, click: () => confirmGroupDelete(g) }].filter(Boolean) as any[]
 }
 const handleToolbarAction = (id: string) => {
   closeMenu()
@@ -402,10 +408,10 @@ const reloadStorage = async () => {
     await refresh()
   } catch (error) {
     diagnosticLog('error', 'bookshelf.refresh.failed', { error })
-    showMessage(`书架刷新失败：${error instanceof Error ? error.message : String(error)}`, 3000, 'error')
+    showMessage(`${tx('bookshelfRefreshFailed', '书架刷新失败')}：${error instanceof Error ? error.message : String(error)}`, 3000, 'error')
   }
 }
-const showResult = (success: number, failed: number, ok: string, fail = `成功${success}本，失败${failed}本`, time = 2000) => showMessage(failed ? fail : ok, time, failed ? 'error' : 'info')
+const showResult = (success: number, failed: number, ok: string, fail = tx('batchResultFail', '成功 {success} 本，失败 {failed} 本', { success, failed }), time = 2000) => showMessage(failed ? fail : ok, time, failed ? 'error' : 'info')
 const ratingItems = (handler: (rating: number) => void | Promise<void>, clearLabel = tx('clear', 'Clear')) => [1, 2, 3, 4, 5].map(value => ({ icon: 'iconStar', label: `${'★'.repeat(value)} ${value}`, click: () => handler(value) })).concat([{ type: 'separator' }, { icon: 'iconClose', label: clearLabel, click: () => handler(0) }])
 const statusItems = (handler: (status: BookStatus) => void | Promise<void>) => STATUS_OPTIONS.map(([k]) => ({ icon: MENU_ICONS.status[k], label: localizedStatusMap.value[k], click: () => handler(k) }))
 const assignEditForm = (book: Book) => { const b = book as any; Object.assign(editForm.value, { title: b.title, author: b.author, tags: b.tags.join(', '), rating: b.rating || 0, status: b.status, cover: b.cover || '', groups: b.groups || [], bindDocId: b.bindDocId || '', bindDocName: b.bindDocName || '' }) }
@@ -417,12 +423,16 @@ const toggleBatchTag = (tag: string) => toggleTextList(batchTags, tag)
 const toggleBatchGroup = (gid: string) => toggleArrayItem(batchGroups.value, gid)
 const buildImportPatch = (): BookBulkPatch => ({ ...(importTagList.value.length ? { tags: { add: importTagList.value } } : {}), ...(importBulkStatus.value ? { status: importBulkStatus.value } : {}), ...(importBulkRating.value ? { rating: importBulkRating.value } : {}), ...(importBulkGroups.value.length ? { groups: { add: importBulkGroups.value } } : {}) })
 const buildBatchListPatch = (kind: 'tags' | 'groups', values?: string[]): BookBulkPatch => ({ [kind]: { [kind === 'tags' ? batchTagAction.value : batchGroupAction.value]: values ?? (kind === 'tags' ? batchTagList.value : batchGroups.value) } })
-const batchScopeText = () => `已选 ${selectedCount.value} 本`
+const batchScopeText = () => tx('selectedBooksCount', '已选 {count} 本', { count: selectedCount.value })
 const confirmDeleteText = computed(() => confirmDelete.value?.type === 'batch'
-  ? confirmDelete.value?.phase === 'delete' ? `确认彻底删除 ${confirmDelete.value.count} 本？将删除标注数据` : `确认移除 ${confirmDelete.value.count} 本？将删除托管文件，保留阅读数据`
+  ? confirmDelete.value?.phase === 'delete'
+    ? tx('confirmBatchDeleteData', '确认彻底删除 {count} 本？将删除标注数据', { count: confirmDelete.value.count })
+    : tx('confirmBatchRemove', '确认移除 {count} 本？将删除托管文件，保留阅读数据', { count: confirmDelete.value.count })
   : confirmDelete.value?.type === 'group'
-    ? '确认删除该分组？'
-    : confirmDelete.value?.phase === 'delete' ? '确认彻底删除？将删除标注数据' : '确认移除？将删除托管文件，保留阅读数据')
+    ? tx('confirmDeleteGroup', '确认删除该分组？')
+    : confirmDelete.value?.phase === 'delete'
+      ? tx('confirmDeleteBookData', '确认彻底删除？将删除标注数据')
+      : tx('confirmRemoveBook', '确认移除？将删除托管文件，保留阅读数据'))
 
 const createGroupDraft = (type: GroupType): GroupConfig => ({ id: `group_${Date.now()}`, name: '', icon: type === 'smart' ? '⚡' : '📁', order: groups.value.length, type, coverMode: 'default', cover: '', rules: createDefaultGroupRules() })
 const startEditGroup = (g?: GroupConfig, type: GroupType = 'folder') => {
@@ -434,16 +444,16 @@ const saveGroup = async () => {
   if (!editingGroup.value?.name.trim()) return closePopups()
   const { created } = await bookshelfManager.upsertGroup(editingGroup.value)
   await refresh()
-  showMessage(`已${created ? '创建' : '更新'}：${editingGroup.value.name}`, 2000, 'info')
+  showMessage(`${created ? tx('created', '已创建') : tx('updated', '已更新')}: ${editingGroup.value.name}`, 2000, 'info')
   closePopups()
 }
-const moveGroup = async (group: GroupConfig, offset: -1 | 1) => { if (await bookshelfManager.moveGroup(group.id, offset)) { await refreshGroups(); showMessage(`已${offset < 0 ? '上移' : '下移'}：${group.name}`, 1200, 'info') } }
+const moveGroup = async (group: GroupConfig, offset: -1 | 1) => { if (await bookshelfManager.moveGroup(group.id, offset)) { await refreshGroups(); showMessage(`${offset < 0 ? tx('movedUp', '已上移') : tx('movedDown', '已下移')}: ${group.name}`, 1200, 'info') } }
 const deleteGroup = async (g: GroupConfig) => {
   await bookshelfManager.deleteGroup(g.id)
   if (currentGroup.value === g.id) currentGroup.value = null
   clearConfirmDelete()
   await refresh()
-  showMessage(`已删除：${g.name}`, 2000, 'info')
+  showMessage(`${tx('deleted', '已删除')}: ${g.name}`, 2000, 'info')
 }
 
 const showGroupMenu = (group: GroupConfig, e: MouseEvent) => {
@@ -467,16 +477,16 @@ const moveBookToGroup = async (url: string, groupId: string) => {
   await bookshelfManager.updateBookField(url, 'group', groupId)
   await refresh()
   const group = folderGroups.value.find(item => item.id === groupId)
-  showMessage(`已移动到：${group?.name || '分组'}`, 2000, 'info')
+  showMessage(`${tx('movedTo', '已移动到')}: ${group?.name || tx('group', '分组')}`, 2000, 'info')
 }
 const moveBookToHome = async (url: string) => {
   await bookshelfManager.updateBookField(url, 'group', 'home')
   await refresh()
-  showMessage('已移出分组', 2000, 'info')
+  showMessage(tx('groupsRemoved', '已移出分组'), 2000, 'info')
 }
 const readBook = async (book: Book) => {
   closeMenu(); const full = await bookshelfManager.getBook(book.url)
-  if (!full) return showMessage('加载失败', 3000, 'error')
+  if (!full) return showMessage(tx('loadFailed', '加载失败'), 3000, 'error')
   if (isMobile()) window.dispatchEvent(new CustomEvent('reader:mobile-open', { detail: { book: full } }))
   else emit('read', full)
 }
@@ -484,14 +494,14 @@ const removeBook = async (book: Book, deleteData = false) => {
   const res = await bookshelfManager.removeBook(book.url, deleteData).then(ok => ({ success: ok ? 1 : 0, failed: ok ? 0 : 1 }))
   clearConfirmDelete()
   await refresh()
-  showResult(res.success, res.failed, deleteData ? '已彻底删除' : '已移除并删除托管文件', '删除失败')
+  showResult(res.success, res.failed, deleteData ? tx('permanentlyDeleted', '已彻底删除') : tx('removedAndCleaned', '已移除并删除托管文件'), tx('deleteFailed', '删除失败'))
 }
 const removeBatchBooks = async (deleteData = false) => {
   if (confirmDelete.value?.type !== 'batch') return
   const res = await bookshelfManager.removeBooks(confirmDelete.value.urls, deleteData)
   clearConfirmDelete()
   await refresh()
-  showResult(res.success, res.failed, deleteData ? `已彻底删除 ${res.success} 本` : `已移除并删除托管文件 ${res.success} 本`)
+  showResult(res.success, res.failed, deleteData ? tx('permanentlyDeletedCount', '已彻底删除 {count} 本', { count: res.success }) : tx('removedAndCleanedCount', '已移除并删除托管文件 {count} 本', { count: res.success }))
   if (!res.failed) exitSelection()
 }
 const confirmDeleteAction = async (deleteData = false) => {
@@ -502,15 +512,15 @@ const confirmDeleteAction = async (deleteData = false) => {
   return removeBatchBooks(deleteData)
 }
 const openLocalImport = async () => { setImportMode('file'); await pickAndParseFiles() }
-const parseImportUrls = async () => { try { await parseDraftUrls() } catch (e) { showMessage(e instanceof Error ? e.message : '解析失败', 2000, 'error') } }
+const parseImportUrls = async () => { try { await parseDraftUrls() } catch (e) { showMessage(e instanceof Error ? e.message : tx('parseFailed', '解析失败'), 2000, 'error') } }
 const runCloud = async (fallback: string, fn: () => Promise<void>) => {
   cloudLoading.value = true; cloudError.value = ''
   try { await fn() } catch (e) { cloudError.value = e instanceof Error ? e.message : fallback } finally { cloudLoading.value = false }
 }
-const listCloud = (path = '/') => runCloud('浏览失败', async () => { cloudResults.value = mergeCloudNodes(cloudResults.value, await listCloudNodes(path), path) })
-const searchCloud = () => runCloud('搜索失败', async () => {
+const listCloud = (path = '/') => runCloud(tx('browseFailed', '浏览失败'), async () => { cloudResults.value = mergeCloudNodes(cloudResults.value, await listCloudNodes(path), path) })
+const searchCloud = () => runCloud(tx('searchFailed', '搜索失败'), async () => {
   cloudResults.value = mergeCloudNodes([], await searchCloudNodes(cloudKeyword.value))
-  cloudError.value = cloudResults.value.length ? '' : '未找到电子书'
+  cloudError.value = cloudResults.value.length ? '' : tx('noEbooksFound', '未找到电子书')
 })
 const openCloudInput = async () => {
   const path = normalizeCloudPath(cloudInput.value)
@@ -518,7 +528,7 @@ const openCloudInput = async () => {
     if (isCloudBookPath(path)) return await parseCloudImports([path])
     if (path !== '/') await listCloud('/')
     await listCloud(path)
-  } catch (e) { cloudError.value = e instanceof Error ? e.message : '打开失败' }
+  } catch (e) { cloudError.value = e instanceof Error ? e.message : tx('openFailed', '打开失败') }
 }
 const toggleCloudPath = (path: string) => toggleArrayItem(cloudSelectedPaths.value, path)
 const cloudUrls = (paths: string[]) => Array.from(new Set(paths.map(siyuanCloudUrl))).join('\n')
@@ -528,16 +538,16 @@ const collectCloudBooks = async (path: string): Promise<string[]> => {
 }
 const rememberCloudGroup = async (groupPath: string, paths: string[]) => {
   const gid = `cloud:${normalizeCloudPath(groupPath)}`
-  await bookshelfManager.upsertGroup({ id: gid, name: groupPath === '/' ? '思盘' : groupPath.split('/').pop() || '思盘分组', order: groups.value.length, type: 'folder' })
+  await bookshelfManager.upsertGroup({ id: gid, name: groupPath === '/' ? tx('cloudDrive', '思盘') : groupPath.split('/').pop() || tx('cloudGroup', '思盘分组'), order: groups.value.length, type: 'folder' })
   cloudImportGroups.value = { ...cloudImportGroups.value, ...Object.fromEntries(paths.map(path => [siyuanCloudUrl(path), [gid]])) }
 }
 const parseCloudImports = async (paths: string[]) => { const draft = importDraft.value; await parseDraftUrls(cloudUrls(paths)); importDraft.value = draft }
-const parseSelectedCloud = () => runCloud('导入失败', async () => {
+const parseSelectedCloud = () => runCloud(tx('importFailed', '导入失败'), async () => {
   const files = cloudSelectedPaths.value.filter(isCloudBookPath)
   const folders = await Promise.all(cloudSelectedPaths.value.filter(path => !isCloudBookPath(path)).map(async path => [path, await collectCloudBooks(path)] as const))
   await Promise.all(folders.map(([path, paths]) => rememberCloudGroup(path, paths)))
   files.push(...folders.flatMap(([, paths]) => paths))
-  if (!files.length) { cloudError.value = '未找到电子书'; return }
+  if (!files.length) { cloudError.value = tx('noEbooksFound', '未找到电子书'); return }
   await parseCloudImports(files)
   await refreshGroups()
 })
@@ -547,7 +557,7 @@ const confirmImport = async (mode: 'file' | 'link') => {
   await Promise.all(res.urls.filter(url => cloudImportGroups.value[url]?.length).map(url => bookshelfManager.applyBookPatch(url, { groups: { add: cloudImportGroups.value[url] } }, false)))
   cloudImportGroups.value = {}
   await loadBooks()
-  showResult(res.success, res.failed, `导入${res.success}本`, `成功${res.success}本，失败${res.failed}本`, 3000)
+  showResult(res.success, res.failed, tx('importedBooksCount', '导入 {count} 本', { count: res.success }), undefined, 3000)
   if (!res.failed) closePopups()
 }
 const toggleImportItem = (item: { selected: boolean; error: string; loading: boolean }) => { if (!item.error && !item.loading) item.selected = !item.selected }
@@ -575,7 +585,7 @@ const handleCopyBookLink = async (book: Book) => {
 const revealBookFile = async (book: Book) => {
   closeMenu()
   const raw = String(book.path || book.url || '').split('?')[0]
-  if (!raw) return showMessage('该书没有可定位的位置', 2000, 'error')
+  if (!raw) return showMessage(tx('bookNoLocation', '该书没有可定位的位置'), 2000, 'error')
   const remote = () => (window as any).require?.('@electron/remote')
   const openExternal = (target: string) => {
     if (remote()?.shell?.openExternal) return remote().shell.openExternal(target)
@@ -598,23 +608,29 @@ const revealBookFile = async (book: Book) => {
   if (!exists(local)) {
     if (/^https?:\/\//i.test(String(book.url || ''))) return openExternal(String(book.url))
     await navigator.clipboard.writeText(local).catch(() => {})
-    return showMessage('原件不在本地（可能在网盘或已移动），已复制路径', 2600, 'info')
+    return showMessage(tx('fileNotLocalCopied', '原件不在本地（可能在网盘或已移动），已复制路径'), 2600, 'info')
   }
   try {
     if (remote()?.shell?.showItemInFolder) return remote().shell.showItemInFolder(local)
   } catch {}
   await navigator.clipboard.writeText(local).catch(() => {})
-  showMessage('已复制文件路径', 2000, 'info')
+  showMessage(tx('filePathCopied', '已复制文件路径'), 2000, 'info')
 }
 const importBookAnnotations = async (book: Book) => {
-  if (String(book.format || '').toLowerCase() !== 'pdf') return showMessage('批注导入暂仅支持 PDF', 2000, 'error')
+  if (String(book.format || '').toLowerCase() !== 'pdf') return showMessage(tx('annotationImportPdfOnly', '批注导入暂仅支持 PDF'), 2000, 'error')
   try {
     const result = await importPdfAnnotationsForBook(book.url)
     if (result.canceled) return
     await refresh()
-    showMessage(result.imported ? `已导入 ${result.imported} 条批注，跳过 ${result.skipped} 条` : '未识别到可导入批注', 3000, result.imported ? 'info' : 'error')
+    showMessage(
+      result.imported
+        ? tx('annotationImportResult', '已导入 {imported} 条批注，跳过 {skipped} 条', { imported: result.imported, skipped: result.skipped })
+        : tx('annotationImportEmpty', '未识别到可导入批注'),
+      3000,
+      result.imported ? 'info' : 'error',
+    )
   } catch (e) {
-    showMessage(e instanceof Error ? e.message : '批注导入失败', 3000, 'error')
+    showMessage(e instanceof Error ? e.message : tx('annotationImportFailed', '批注导入失败'), 3000, 'error')
   }
 }
 const toggleBookIR = async (book: Book) => {
@@ -622,11 +638,11 @@ const toggleBookIR = async (book: Book) => {
   await bookshelfManager.updateBook(book.url, { ir: next })
   book.ir = next
   window.dispatchEvent(new CustomEvent('sireader:bookshelf-updated'))
-  showMessage(next.enabled ? '已加入漫游队列' : '已移出漫游队列', 1500, 'info')
+  showMessage(next.enabled ? tx('irAdded', '已加入漫游队列') : tx('irRemoved', '已移出漫游队列'), 1500, 'info')
 }
 const showContextMenu = (book: Book, e: MouseEvent) => {
   e.preventDefault(); const hasBinding = !!(book as any).bindDocId
-  const ratingMenu = ratingItems(rating => updateBookField(book, 'rating', rating, rating ? `已评 ${rating} 星` : '已清除评分'))
+  const ratingMenu = ratingItems(rating => updateBookField(book, 'rating', rating, rating ? tx('ratedStars', '已评 {n} 星', { n: rating }) : tx('ratingCleared', '已清除评分')))
   const moveGroups = filterGroupsByKeyword(groups.value, moveGroupKeyword.value)
   const searchMoveGroups = { icon: 'iconSearch', label: moveGroupKeyword.value ? `${tx('group', 'Group')} (${moveGroupKeyword.value})` : `${tx('group', 'Group')}...`, click: () => {
     const value = window.prompt(tx('group', 'Group'), moveGroupKeyword.value)
@@ -646,23 +662,23 @@ const batchOp = async (op: 'rate' | 'status' | 'remove' | 'tags' | 'groups', val
   if (!can.value('batch-operation')) return showUpgrade('batch-operation')
   const urls = selectedBookUrls.value
   if (!urls.length) return
-  const done = async (res: any, action: string) => { batchMode.value = null; await refresh(); showResult(res.success, res.failed, `${action} ${res.success} 本`); if (!res.failed) exitSelection() }
+  const done = async (res: any, action: string) => { batchMode.value = null; await refresh(); showResult(res.success, res.failed, `${action} ${res.success} ${tx('booksUnit', '本')}`); if (!res.failed) exitSelection() }
   if (op === 'remove') return confirmBatchRemove()
-  if (op === 'rate') return done(await bookshelfManager.batchUpdateRating(urls, Number(value || 0)), value ? '已评分' : '已清除')
-  if (op === 'status') return done(await bookshelfManager.batchUpdateStatus(urls, value as BookStatus), '已更新')
+  if (op === 'rate') return done(await bookshelfManager.batchUpdateRating(urls, Number(value || 0)), value ? tx('rated', '已评分') : tx('cleared', '已清除'))
+  if (op === 'status') return done(await bookshelfManager.batchUpdateStatus(urls, value as BookStatus), tx('updated', '已更新'))
   if (op === 'tags') {
-    if (!batchTagList.value.length) return showMessage('请输入标签', 2000, 'error')
-    return done(await bookshelfManager.batchUpdateBooks(urls, buildBatchListPatch('tags')), '已更新标签')
+    if (!batchTagList.value.length) return showMessage(tx('enterTags', '请输入标签'), 2000, 'error')
+    return done(await bookshelfManager.batchUpdateBooks(urls, buildBatchListPatch('tags')), tx('tagsUpdated', '已更新标签'))
   }
-  if (!batchGroups.value.length) return showMessage('请选择分组', 2000, 'error')
-  return done(await bookshelfManager.batchUpdateBooks(urls, buildBatchListPatch('groups')), '已更新分组')
+  if (!batchGroups.value.length) return showMessage(tx('selectGroup', '请选择分组'), 2000, 'error')
+  return done(await bookshelfManager.batchUpdateBooks(urls, buildBatchListPatch('groups')), tx('groupsUpdated', '已更新分组'))
 }
 const batchClearList = async (kind: 'tags' | 'groups', text: string, ok: string) => {
-  if (!selectedCount.value || !confirm(`确定${text}？`)) return
+  if (!selectedCount.value || !confirm(tx('confirmAction', '确定{action}？', { action: text }))) return
   const res = await bookshelfManager.batchUpdateBooks(selectedBookUrls.value, { [kind]: { set: [] } })
   batchMode.value = null
   await refresh()
-  showResult(res.success, res.failed, `${ok} ${res.success} 本`)
+  showResult(res.success, res.failed, `${ok} ${res.success} ${tx('booksUnit', '本')}`)
   if (!res.failed) exitSelection()
 }
 const completeSelectedData = async () => {
@@ -674,7 +690,7 @@ const completeSelectedData = async () => {
   try {
     const result = await bookshelfManager.batchCompleteBookData(selectedBookUrls.value, (done, total) => { completionProgress.value = { done, total } })
     batchMode.value = null
-    showMessage(`数据补全完成：成功 ${result.success} 本，跳过 ${result.skipped} 本，失败 ${result.failed} 本`, 3000, result.failed ? 'error' : 'info')
+    showMessage(tx('completeDataSummary', '数据补全完成：成功 {success} 本，跳过 {skipped} 本，失败 {failed} 本', result), 3000, result.failed ? 'error' : 'info')
     if (!result.failed) exitSelection()
   } finally { completingData.value = false; completionProgress.value = { done: 0, total: 0 } }
 }
@@ -702,20 +718,19 @@ const saveEdit = async () => {
   const result = editBindOnly.value
     ? { success: await bookshelfManager.updateBook(editingBook.value, { bindDocId: editForm.value.bindDocId || '', bindDocName: editForm.value.bindDocName || '' }) }
     : await bookshelfManager.updateBookInfo(editingBook.value, editForm.value)
-  if (!result.success) return showMessage(result.error || '保存失败', 2000, 'error')
+  if (!result.success) return showMessage(result.error || tx('saveFailed', '保存失败'), 2000, 'error')
   await refresh()
-  showMessage('保存成功', 2000, 'info')
+  showMessage(tx('saveSuccess', '保存成功'), 2000, 'info')
   closePopups()
 }
 const toggleTag = (tag: string) => { const tags = parseList(editForm.value.tags); toggleArrayItem(tags, tag); editForm.value.tags = tags.join(', ') }
 const toggleGroup = (gid: string) => toggleArrayItem(editForm.value.groups, gid)
 const searchBindDoc = async () => { const q = bindSearch.value.trim(); bindResults.value = q ? await searchDocs(q).catch(() => []) : [] }
-const selectBindDoc = (d: any) => { const doc = createDocInfo(d); if (!doc.id) return showMessage('文档 ID 无效', 2000, 'error'); Object.assign(editForm.value, { bindDocId: doc.id, bindDocName: doc.name }); bindSearch.value = ''; bindResults.value = [] }
+const selectBindDoc = (d: any) => { const doc = createDocInfo(d); if (!doc.id) return showMessage(tx('invalidDoc', '文档 ID 无效'), 2000, 'error'); Object.assign(editForm.value, { bindDocId: doc.id, bindDocName: doc.name }); bindSearch.value = ''; bindResults.value = [] }
 const unbindDoc = () => { editForm.value.bindDocId = ''; editForm.value.bindDocName = '' }
 const detailFields = computed(() => {
   if (!panelBook.value || modalMode.value !== 'detail') return []
-  const unknown = tx('unknownAuthor', 'Unknown Author')
-  return buildDetailFields(panelBook.value, groups.value).map(field => field.label === '作者' && ['未知作者', 'Unknown Author', '未知', '-'].includes(String(field.value).trim()) ? { ...field, value: unknown } : field)
+  return buildDetailFields(panelBook.value, groups.value)
 })
 
 const handleBookshelfUpdated = () => { void reloadStorage() }

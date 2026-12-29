@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { t } from '@/i18n'
 import { buildBookMetadata, bookshelfManager, dataIdFromFingerprint, fileFingerprint, hasBookBulkPatch, type BookBulkPatch, type BookFormat, urlFingerprint } from '@/bookshelf/bookshelf'
 import { createLocalFileRef, filterSupportedBookFiles, materializeNativeFile, normalizeBookTitle, saveBookFile, saveCoverFile, toFileUrl } from '@/core/storage'
 import { kernelDownloadUrl } from '@/api'
@@ -93,10 +94,10 @@ const assertBookFile = async (file: File, format: BookFormat, expectedSizeText =
   const head = new Uint8Array(await file.slice(0, 512).arrayBuffer())
   const textHead = new TextDecoder().decode(head).trim().toLowerCase()
   const brief = textHead.replace(/\s+/g, ' ').slice(0, 120)
-  if (expected && file.size < Math.max(8192, expected * 0.2)) throw new Error(`下载内容不完整：${formatBytes(file.size)} / ${expectedSizeText}，文件头=${brief || '-'}`)
-  if (textHead.startsWith('<!doctype') || textHead.startsWith('<html') || textHead.includes('<html')) throw new Error(`下载内容不是书籍文件，文件头=${brief || '-'}`)
-  if (format === 'epub' && !(head[0] === 0x50 && head[1] === 0x4b)) throw new Error(`下载内容不是有效 EPUB，文件头=${brief || '-'}`)
-  if (format === 'pdf' && !textHead.startsWith('%pdf')) throw new Error(`下载内容不是有效 PDF，文件头=${brief || '-'}`)
+  if (expected && file.size < Math.max(8192, expected * 0.2)) throw new Error(t('downloadIncomplete', '下载内容不完整：{actual} / {expected}，文件头={head}', { actual: formatBytes(file.size), expected: expectedSizeText, head: brief || '-' }))
+  if (textHead.startsWith('<!doctype') || textHead.startsWith('<html') || textHead.includes('<html')) throw new Error(t('downloadNotBook', '下载内容不是书籍文件，文件头={head}', { head: brief || '-' }))
+  if (format === 'epub' && !(head[0] === 0x50 && head[1] === 0x4b)) throw new Error(t('downloadInvalidEpub', '下载内容不是有效 EPUB，文件头={head}', { head: brief || '-' }))
+  if (format === 'pdf' && !textHead.startsWith('%pdf')) throw new Error(t('downloadInvalidPdf', '下载内容不是有效 PDF，文件头={head}', { head: brief || '-' }))
 }
 const importTags = (info?: RemoteBookInfo) => info?.tags || [info?.sourceName, info?.language, info?.published].filter(Boolean)
 const remoteMetadata = (info?: RemoteBookInfo) => buildBookMetadata({ publisher: info?.publisher, published: info?.published, language: info?.language, identifier: info?.identifier, intro: info?.intro, series: info?.series, sourceName: info?.sourceName, fileSize: info?.fileSize })
@@ -154,7 +155,7 @@ const nodeDownloadFile = ({ url, fileName, headers = [], onProgress }: RemoteDow
       }
       if (status < 200 || status >= 300) {
         response.resume()
-        reject(new Error(`HTTP ${status}: ${response.statusMessage || '下载失败'}`))
+        reject(new Error(`HTTP ${status}: ${response.statusMessage || t('downloadFailed', '下载失败')}`))
         return
       }
       const total = Number(response.headers?.['content-length'] || 0)
@@ -163,12 +164,12 @@ const nodeDownloadFile = ({ url, fileName, headers = [], onProgress }: RemoteDow
       response.on('data', (chunk: Uint8Array) => {
         chunks.push(chunk)
         loaded += chunk.byteLength
-        onProgress?.(total ? `下载中 ${Math.floor((loaded / total) * 100)}%` : `下载中 ${formatBytes(loaded)}`)
+        onProgress?.(total ? `${t('downloading', '下载中')} ${Math.floor((loaded / total) * 100)}%` : `${t('downloading', '下载中')} ${formatBytes(loaded)}`)
       })
       response.on('end', () => resolve(new File(chunks as BlobPart[], fileName, { type: String(response.headers?.['content-type'] || 'application/octet-stream') })))
     })
     request.on('error', reject)
-    request.setTimeout(30000, () => request.destroy(new Error('下载超时')))
+    request.setTimeout(30000, () => request.destroy(new Error(t('downloadTimeout', '下载超时'))))
   })
 }
 
@@ -181,8 +182,8 @@ const browserDownloadFile = async ({ url, fileName, headers = [], onProgress }: 
 }
 
 export const importRemoteBook = async (request: RemoteDownloadRequest) => {
-  if (!request.url) throw new Error('无效的下载链接')
-  request.onProgress?.('连接下载...')
+  if (!request.url) throw new Error(t('invalidDownloadUrl', '无效的下载链接'))
+  request.onProgress?.(t('connectingDownload', '连接下载...'))
   const file = await browserDownloadFile(request)
   const format = (request.bookInfo?.format || file.name.split('.').pop()?.toLowerCase() || 'epub') as BookFormat
   await assertBookFile(file, format, request.bookInfo?.fileSize)
@@ -236,7 +237,7 @@ export const useBookImport = () => {
         item.error = ''
       } catch (error) {
         item.preview = null
-        item.error = error instanceof Error ? error.message : '解析失败'
+        item.error = error instanceof Error ? error.message : t('parseFailed', '解析失败')
         item.selected = false
       } finally {
         item.loading = false
@@ -315,12 +316,12 @@ export const useBookImport = () => {
           let url = ''
           if (item.mode === 'url') url = await bookshelfManager.addUrlBook(item.linkSource, undefined, undefined, item.preview)
           else if (mode === 'file' || item.linkSource) url = await importFile[mode](item)
-          else throw new Error('当前环境不支持以链接方式导入本地文件')
+          else throw new Error(t('localLinkImportUnsupported', '当前环境不支持以链接方式导入本地文件'))
           item.error = ''
           if (url) urls.push(url)
           success++
         } catch (error) {
-          item.error = error instanceof Error ? error.message : '导入失败'
+          item.error = error instanceof Error ? error.message : t('importFailed', '导入失败')
           failed++
         } finally {
           item.loading = false

@@ -3,10 +3,10 @@
     <!-- 顶部栏：历史导航 + 可编辑搜词 + 联想下拉 + 视图切换 + 复制 -->
     <header class="dm-head">
       <div class="dm-nav">
-        <button type="button" class="sr-btn--icon" :disabled="histIdx <= 0" title="后退" @click="goHistory(-1)">
+        <button type="button" class="sr-btn--icon" :disabled="histIdx <= 0" :title="t('backNav', '后退')" @click="goHistory(-1)">
           <svg><use xlink:href="#iconLeft" /></svg>
         </button>
-        <button type="button" class="sr-btn--icon" :disabled="histIdx >= history.length - 1" title="前进" @click="goHistory(1)">
+        <button type="button" class="sr-btn--icon" :disabled="histIdx >= history.length - 1" :title="t('forwardNav', '前进')" @click="goHistory(1)">
           <svg><use xlink:href="#iconRight" /></svg>
         </button>
       </div>
@@ -17,7 +17,7 @@
           ref="inputRef"
           v-model="draft"
           type="text"
-          placeholder="输入单词回车查询…"
+          :placeholder="t('dictSearchPlaceholder', '输入单词回车查询…')"
           @input="onDraftInput"
           @keydown.enter.prevent="submitWord(draft)"
           @blur="hideSuggestLater"
@@ -36,13 +36,13 @@
         </div>
       </div>
 
-      <div class="sr-seg" role="group" aria-label="视图模式">
-        <button type="button" :class="{ on: viewMode === 'single' }" title="单本切换" @click="setViewMode('single')">单本</button>
-        <button type="button" :class="{ on: viewMode === 'all' }" title="多词典聚合" @click="setViewMode('all')">聚合</button>
+      <div class="sr-seg" role="group" :aria-label="t('viewMode', '视图模式')">
+        <button type="button" :class="{ on: viewMode === 'single' }" :title="t('dictSingleModeTitle', '单本切换')" @click="setViewMode('single')">{{ t('dictSingleMode', '单本') }}</button>
+        <button type="button" :class="{ on: viewMode === 'all' }" :title="t('dictAllModeTitle', '多词典聚合')" @click="setViewMode('all')">{{ t('dictAllMode', '聚合') }}</button>
       </div>
 
       <button type="button" class="sr-btn" :class="{ 'sr-btn--ok': copied }" @click="copyVisible">
-        {{ copied ? '已复制' : '复制' }}
+        {{ copied ? t('copied', '已复制') : t('copy', '复制') }}
       </button>
     </header>
 
@@ -58,7 +58,7 @@
       >
         <svg v-if="tab.icon.startsWith('#')"><use :xlink:href="tab.icon" /></svg>
         <img v-else :src="tab.icon" alt="" />
-        <span>{{ tab.name }}</span>
+        <span>{{ tabLabel(tab) }}</span>
       </button>
     </nav>
 
@@ -66,17 +66,17 @@
     <main ref="bodyRef" class="dm-body sr-scroll-clean">
       <!-- 模式 1：单本视图 -->
       <template v-if="viewMode === 'single'">
-        <div v-if="singleState.loading" class="dm-empty"><span class="dm-spin" /><span>查询中…</span></div>
+        <div v-if="singleState.loading" class="dm-empty"><span class="dm-spin" /><span>{{ t('dictQuerying', '查询中…') }}</span></div>
         <div v-else-if="singleState.status === 'gated'" class="dm-empty">
-          <div class="dm-empty-title">📖 需要体验会员</div>
+          <div class="dm-empty-title">📖 {{ t('dictNeedTrial', '需要体验会员') }}</div>
           <div>{{ singleState.message }}</div>
-          <button type="button" class="b3-button b3-button--outline" @click="openLicense">去激活</button>
+          <button type="button" class="b3-button b3-button--outline" @click="openLicense">{{ t('dictActivate', '去激活') }}</button>
         </div>
         <div v-else-if="singleState.status === 'error'" class="dm-empty">
-          <div class="dm-err">查询失败</div>
+          <div class="dm-err">{{ t('dictQueryFailed', '查询失败') }}</div>
           <small>{{ singleState.message }}</small>
         </div>
-        <div v-else-if="singleState.status !== 'ok' || !singleState.data" class="dm-empty">{{ word ? `未找到「${word}」的释义` : '输入单词回车即可查词' }}</div>
+        <div v-else-if="singleState.status !== 'ok' || !singleState.data" class="dm-empty">{{ word ? t('dictNotFoundWord', '未找到「{word}」的释义', { word }) : t('dictEmptyPrompt', '输入单词回车即可查词') }}</div>
         <iframe
           v-else-if="'isIframe' in singleState.data"
           :src="singleState.data.url"
@@ -102,12 +102,12 @@
           <header class="dm-agg-head" @click="toggleCollapse(item.tab.id)">
             <svg v-if="item.tab.icon.startsWith('#')" class="dm-agg-ic"><use :xlink:href="item.tab.icon" /></svg>
             <img v-else :src="item.tab.icon" class="dm-agg-ic" alt="" />
-            <b>{{ item.tab.name }}</b>
-            <span v-if="item.tab.local" class="dm-pill">本地</span>
+            <b>{{ tabLabel(item.tab) }}</b>
+            <span v-if="item.tab.local" class="dm-pill">{{ t('local', '本地') }}</span>
             <span v-if="item.loading" class="dm-mini-spin" />
-            <span v-else-if="item.status === 'empty'" class="dm-agg-st">无释义</span>
-            <span v-else-if="item.status === 'gated'" class="dm-agg-st">需会员</span>
-            <span v-else-if="item.status === 'error'" class="dm-agg-st is-err">失败</span>
+            <span v-else-if="item.status === 'empty'" class="dm-agg-st">{{ t('dictNoDef', '无释义') }}</span>
+            <span v-else-if="item.status === 'gated'" class="dm-agg-st">{{ t('dictMemberOnly', '需会员') }}</span>
+            <span v-else-if="item.status === 'error'" class="dm-agg-st is-err">{{ t('failed', '失败') }}</span>
             <svg class="dm-chev" :class="{ open: !collapsed[item.tab.id] }"><use xlink:href="#iconDown" /></svg>
           </header>
           <div v-if="!collapsed[item.tab.id] && item.status === 'ok' && item.data" class="dm-agg-body">
@@ -128,12 +128,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { openMembershipPanel } from '@/core/license'
+import { t } from '@/i18n'
 import type { DictCardData } from './online'
 import {
   DICT_POS_COLOR, getActiveDictTabs, mountMdxEntry, offlineDictManager, queryDictById,
   type DictLookupResult, type DictTabMeta, type MdxEntryData,
 } from './service'
 
+const DICT_NAME_KEYS: Record<string, string> = { youdao: 'dictYoudao', bing: 'dictBing', cambridge: 'dictCambridge', haici: 'dictHaici', mxnzp: 'dictMxnzp', ciyu: 'dictCiyu', zdic: 'dictZdic' }
+const tabLabel = (tab: DictTabMeta) => DICT_NAME_KEYS[tab.id] ? t(DICT_NAME_KEYS[tab.id], tab.name) : tab.name
 const props = defineProps<{ initialWord: string }>()
 
 const VIEW_MODE_KEY = 'sireader:dict:view-mode'
@@ -206,7 +209,7 @@ const esc = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt
 
 function renderCardHtml(d: DictCardData) {
   const ph = d.phonetics?.length
-    ? d.phonetics.map(p => `<span class="dm-ph">${esc(p.text)}${p.audio ? `<button type="button" class="dm-audio" data-audio="${esc(p.audio)}" title="发音">🔊</button>` : ''}</span>`).join('')
+    ? d.phonetics.map(p => `<span class="dm-ph">${esc(p.text)}${p.audio ? `<button type="button" class="dm-audio" data-audio="${esc(p.audio)}" title="${esc(t('dictPronounce', '发音'))}">🔊</button>` : ''}</span>`).join('')
     : d.phonetic ? `<span class="dm-ph">${esc(d.phonetic)}</span>` : ''
   const badges = (d.badges || []).map(b => `<span class="dm-badge${b.accent ? ' is-accent' : ''}">${esc(b.text)}</span>`).join('')
 
@@ -224,7 +227,7 @@ function renderCardHtml(d: DictCardData) {
   }).join('')
 
   const examples = d.examples?.length
-    ? `<div class="dm-block-title">例句</div><div class="dm-sec">${d.examples.map(e => `<div class="dm-ex"><div class="dm-ex-en">${esc(e.en)}</div>${e.zh ? `<div class="dm-ex-zh">${esc(e.zh)}</div>` : ''}</div>`).join('')}</div>`
+    ? `<div class="dm-block-title">${esc(t('dictExamples', '例句'))}</div><div class="dm-sec">${d.examples.map(e => `<div class="dm-ex"><div class="dm-ex-en">${esc(e.en)}</div>${e.zh ? `<div class="dm-ex-zh">${esc(e.zh)}</div>` : ''}</div>`).join('')}</div>`
     : ''
   const extras = d.extras?.length
     ? `<div class="dm-extras">${d.extras.map(e => `<div class="dm-extra-row"><span class="dm-extra-k">${esc(e.label)}</span><span class="dm-extra-v">${esc(e.text)}</span></div>`).join('')}</div>`

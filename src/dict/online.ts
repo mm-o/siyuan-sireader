@@ -1,4 +1,5 @@
 import { forwardProxy } from '@/api'
+import { t } from '@/i18n'
 
 export interface OnlineDict { id: string; name: string; icon: string; enabled: boolean; url?: string; desc?: string }
 export interface DictCardData {
@@ -38,7 +39,7 @@ const parseLine = (raw: string) => {
     for (const m of raw.matchAll(re)) {
       const c = m[1].trim()
       if (c && c.length <= 20) {
-        extras.push({ label: /^(复|单|口|旧|俗|书|文|方|古)$/.test(c) ? '用法' : '标注', text: c })
+        extras.push({ label: /^(复|单|口|旧|俗|书|文|方|古)$/.test(c) ? t('dictUsage', '用法') : t('dictTag', '标注'), text: c })
         text = text.replace(m[0], '')
       }
     }
@@ -65,7 +66,7 @@ export const ONLINE_QUERIES: Record<string, (w: string) => Promise<DictCardData 
         const parsed = parseLine(p); ex.push(parsed.extras)
         return { pos: parsed.pos, text: e.entry === word ? parsed.text : `${e.entry} — ${parsed.text}` }
       }))
-      return { word: entries[0].entry, meanings, extras: [...mergeExtras(ex), { label: '来源', text: '有道词典' }] }
+      return { word: entries[0].entry, meanings, extras: [...mergeExtras(ex), { label: t('source', '来源'), text: t('dictYoudao', '有道词典') }] }
     } catch { return null }
   },
   async haici(word) {
@@ -80,7 +81,7 @@ export const ONLINE_QUERIES: Record<string, (w: string) => Promise<DictCardData 
       return {
         word: entry, phonetic, phonetics: audio && phonetic ? [{ text: phonetic, audio }] : undefined,
         meanings: parsed.map(({ pos, text }) => ({ pos, text })),
-        extras: [...mergeExtras(parsed.map(p => p.extras)), { label: '来源', text: '海词词典' }],
+        extras: [...mergeExtras(parsed.map(p => p.extras)), { label: t('source', '来源'), text: t('dictHaici', '海词词典') }],
       }
     } catch { return null }
   },
@@ -95,7 +96,7 @@ export const ONLINE_QUERIES: Record<string, (w: string) => Promise<DictCardData 
         const phonetics = (['us', 'uk'] as const).map(r => {
           const b = doc.querySelector(`.${r}`), ipa = b?.querySelector('.pron .ipa')?.textContent?.trim() || ''
           const src = b?.querySelector('[type="audio/mpeg"]')?.getAttribute('src') || ''
-          return ipa ? { text: `${r === 'us' ? '美' : '英'} /${ipa}/`, audio: src ? CAMBRIDGE_BASE + src : '' } : null
+          return ipa ? { text: `${r === 'us' ? t('dictUS', '美') : t('dictUK', '英')} /${ipa}/`, audio: src ? CAMBRIDGE_BASE + src : '' } : null
         }).filter(Boolean) as { text: string; audio?: string }[]
         const meanings: { pos: string; text: string }[] = [], examples: { en: string; zh: string }[] = []
         doc.querySelectorAll('.entry-body__el').forEach(el => {
@@ -110,7 +111,7 @@ export const ONLINE_QUERIES: Record<string, (w: string) => Promise<DictCardData 
             }
           })
         })
-        return { word: head, phonetics, meanings, examples, extras: [{ label: '来源', text: '剑桥词典' }] }
+        return { word: head, phonetics, meanings, examples, extras: [{ label: t('source', '来源'), text: t('dictCambridge', '剑桥词典') }] }
       } catch { return null }
     }
     return (await fetchPath('dictionary/english-chinese-simplified')) || (await fetchPath('dictionary/english'))
@@ -125,7 +126,7 @@ export const ONLINE_QUERIES: Record<string, (w: string) => Promise<DictCardData 
         word: d.word + (d.traditional && d.traditional !== d.word ? `（繁：${d.traditional}）` : ''),
         phonetic: d.pinyin || '',
         badges: [d.radicals ? { text: `部首 ${d.radicals}` } : null, d.strokes ? { text: `${d.strokes} 画` } : null].filter(Boolean) as any,
-        meanings, extras: [{ label: '来源', text: '汉字词典' }],
+        meanings, extras: [{ label: t('source', '来源'), text: t('dictMxnzp', '汉字词典') }],
       }
     } catch { return null }
   },
@@ -141,7 +142,7 @@ export const ONLINE_QUERIES: Record<string, (w: string) => Promise<DictCardData 
       return {
         word: entry, phonetic, meanings: defs.map(text => ({ pos: '', text })),
         examples: texts(doc, '.example-list li, .sent-item').slice(0, 4).map(en => ({ en, zh: '' })),
-        extras: [{ label: '来源', text: '词语词典' }, ...(origin ? [{ label: '出处', text: origin }] : []), ...(syn.length ? [{ label: '近义', text: syn.join('、') }] : []), ...(ant.length ? [{ label: '反义', text: ant.join('、') }] : [])],
+        extras: [{ label: t('source', '来源'), text: t('dictCiyu', '词语词典') }, ...(origin ? [{ label: t('dictOrigin', '出处'), text: origin }] : []), ...(syn.length ? [{ label: t('dictSynonym', '近义'), text: syn.join('、') }] : []), ...(ant.length ? [{ label: t('dictAntonym', '反义'), text: ant.join('、') }] : [])],
       }
     } catch { return null }
   },
@@ -152,7 +153,7 @@ export const ONLINE_QUERIES: Record<string, (w: string) => Promise<DictCardData 
       if (!defs.length) return null
       const phonetic = doc.querySelector('.z_title .z_pyth')?.textContent?.trim()?.replace(/\s+/g, ' ') || ''
       const b1 = doc.querySelector('.z_info span:nth-child(2)')?.textContent?.trim(), b2 = doc.querySelector('.z_info span:nth-child(4)')?.textContent?.trim()
-      return { word: entry, phonetic, badges: [b1 ? { text: b1 } : null, b2 ? { text: b2 } : null].filter(Boolean) as any, meanings: defs.map(text => ({ pos: '', text })), extras: [{ label: '来源', text: '汉典' }] }
+      return { word: entry, phonetic, badges: [b1 ? { text: b1 } : null, b2 ? { text: b2 } : null].filter(Boolean) as any, meanings: defs.map(text => ({ pos: '', text })), extras: [{ label: t('source', '来源'), text: t('dictZdic', '汉典') }] }
     } catch { return null }
   },
 }

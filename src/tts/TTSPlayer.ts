@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { showMessage } from 'siyuan'
+import { t } from '@/i18n'
 import { TTS } from 'foliate-js/tts.js'
 import { textWalker } from 'foliate-js/text-walker.js'
 import { Overlayer } from 'foliate-js/overlayer.js'
@@ -213,11 +214,11 @@ export class EdgeTTSPlayer {
     const rate = this.config.rate || 1
     if (this.mode === 'offline') {
       const voice = offlineVoiceModel(this.config.voice)
-      if (!voice) throw new Error('无效的离线语音模型')
+      if (!voice) throw new Error(t('ttsInvalidOfflineModel', '无效的离线语音模型'))
       if (this.offlineManifest?.id !== voice.modelId) {
         if (!isPrefetch) this.config.onStatus?.('loading-model')
         const manifest = await this.offlineManager.getManifest(voice.modelId)
-        if (!manifest.installed) throw new Error(`离线模型“${manifest.name}”尚未安装`)
+        if (!manifest.installed) throw new Error(t('ttsOfflineModelNotInstalled', '离线模型“{name}”尚未安装', { name: manifest.name }))
         await OfflineTTS.initializeOfflineTTS(manifest)
         this.offlineManifest = manifest
       }
@@ -258,7 +259,7 @@ export class EdgeTTSPlayer {
   private playLocal(item: SentenceItem, ticket: number) {
     return new Promise<void>((resolve, reject) => {
       if (this.stopped || this.paused || ticket !== this.ticket) return resolve()
-      if (!hasSpeechSynthesis()) return reject(new Error('当前环境不支持系统本机语音'))
+      if (!hasSpeechSynthesis()) return reject(new Error(t('ttsLocalUnsupported', '当前环境不支持系统本机语音')))
       if (window.speechSynthesis.speaking || window.speechSynthesis.pending) window.speechSynthesis.cancel()
       const utterance = new SpeechSynthesisUtterance(item.text)
       const voice = window.speechSynthesis.getVoices().find((v: any) => v.name === this.config.voice)
@@ -376,7 +377,7 @@ export class EdgeTTSPlayer {
       this.prefetchCache.clear()
       if (this.textSource) {
         const first = await this.ensureSentence(0)
-        if (!first) throw new Error('当前页面没有可朗读的文字内容')
+        if (!first) throw new Error(t('ttsNoReadableText', '当前页面没有可朗读的文字内容'))
       } else {
         const range = this.startRange
         this.startRange = undefined
@@ -470,7 +471,7 @@ export class TTSController {
     return null
   }
 
-  async speak(text: string, config: any, title = '选中文本') {
+  async speak(text: string, config: any, title = t('selectedText', '选中文本')) {
     const content = cleanText(text || '')
     if (!config?.enabled || !content) return
     const permitted = await this.resolvePermittedConfig(config)
@@ -493,13 +494,13 @@ export class TTSController {
       this.player = player
       await player.play()
     } catch (error) {
-      showMessage((error instanceof Error ? error.message : String(error)) || 'TTS 播放失败', 3000, 'error')
+      showMessage((error instanceof Error ? error.message : String(error)) || t('ttsPlayFailed', 'TTS 播放失败'), 3000, 'error')
     } finally {
       if (this.operation === operation) this.reset()
     }
   }
 
-  async toggle(getReader: () => any, config: any, selection?: { text: string; range?: Range }, title = '朗读中') {
+  async toggle(getReader: () => any, config: any, selection?: { text: string; range?: Range }, title = t('ttsReading', '朗读中')) {
     if (!config?.enabled) return
     if (this.isActive.value) return this.togglePause()
     const permitted = await this.resolvePermittedConfig(config)
@@ -514,7 +515,7 @@ export class TTSController {
           ? target.createTTSSource()
           : null
       const { view, doc, renderer, location } = customSource ? { view: null, doc: null, renderer: null, location: null } : this.getDocument(() => target)
-      if (!customSource && !view && !doc?.body) throw new Error('无法获取文档内容')
+      if (!customSource && !view && !doc?.body) throw new Error(t('ttsCannotGetDocContent', '无法获取文档内容'))
       const startRange = customSource ? undefined : (selection?.range || (renderer && doc && this.getVisibleRange(renderer, doc, location)))
       this.title.value = title
       const player = new EdgeTTSPlayer(customSource || view || doc, {
@@ -528,7 +529,7 @@ export class TTSController {
       if (this.operation === operation && this.player === player) this.reset()
     } catch (error) {
       this.reset()
-      showMessage((error instanceof Error ? error.message : String(error)) || 'TTS 播放失败', 3000, 'error')
+      showMessage((error instanceof Error ? error.message : String(error)) || t('ttsPlayFailed', 'TTS 播放失败'), 3000, 'error')
     }
   }
 

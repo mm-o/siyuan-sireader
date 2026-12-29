@@ -1,5 +1,6 @@
 import { createApp, h, reactive, type App } from 'vue'
 import { isMobile } from '@/utils/mobile'
+import { t } from '@/i18n'
 import HoverDictCard, { type HoverAnchor } from './HoverDictCard.vue'
 import { lookupHoverDict, type DictLookupResult } from './service'
 
@@ -133,7 +134,7 @@ const showHit = (hit: HoverWordHit) => {
   Object.assign(state, { visible: true, word: hit.word, anchor: hit.anchor, loading: true, status: 'empty', data: undefined, message: undefined })
   void lookupHoverDict(hit.word)
     .then(r => { if (id === seq) Object.assign(state, { loading: false, dictId: r.dictId, dictName: r.dictName, status: r.status, data: r.data, message: r.message }) })
-    .catch(e => { if (id === seq) Object.assign(state, { loading: false, status: 'error', message: (e as Error)?.message || '查询失败' }) })
+    .catch(e => { if (id === seq) Object.assign(state, { loading: false, status: 'error', message: (e as Error)?.message || t('dictQueryFailed', '查询失败') }) })
 }
 
 const scheduleResolve = (ctx: PointerContext, delay: number, isAlt: boolean) => {

@@ -73,22 +73,22 @@
                 <option v-if="currentFallbackVoice" :value="currentFallbackVoice.name">
                   {{ currentFallbackVoice.displayName }}
                 </option>
-                <optgroup v-if="customVoices.length" label="自定义神经语音">
+                <optgroup v-if="customVoices.length" :label="props.i18n?.ttsCustomNeuralVoices || '自定义神经语音'">
                   <option v-for="v in customVoices" :key="v.name" :value="v.name">
                     {{ v.displayName || v.name }}
                   </option>
                 </optgroup>
-                <optgroup v-if="localVoices.length" label="系统本机语音">
+                <optgroup v-if="localVoices.length" :label="props.i18n?.ttsLocalVoices || '系统本机语音'">
                   <option v-for="v in localVoices" :key="v.name" :value="v.name">
                     {{ v.displayName || v.name }}
                   </option>
                 </optgroup>
-                <optgroup v-if="offlineVoices.length" label="离线神经模型">
+                <optgroup v-if="offlineVoices.length" :label="props.i18n?.ttsOfflineModels || '离线神经模型'">
                   <option v-for="v in offlineVoices" :key="v.name" :value="v.name">
                     {{ v.displayName || v.name }}
                   </option>
                 </optgroup>
-                <optgroup v-if="favoriteOnlineVoices.length" label="在线收藏语音">
+                <optgroup v-if="favoriteOnlineVoices.length" :label="props.i18n?.ttsFavoriteOnlineVoices || '在线收藏语音'">
                   <option v-for="v in favoriteOnlineVoices" :key="v.name" :value="v.name">
                     {{ v.displayName || v.name }}
                   </option>
@@ -184,8 +184,8 @@ const ttsSettings = computed(() => settings.value?.tts || null)
 
 const statusText = computed(() => {
   if (tts.paused.value) return props.i18n?.ttsPaused || 'Paused'
-  if (tts.status.value === 'loading-model') return '正在加载离线模型…'
-  if (tts.status.value === 'synthesizing') return '正在合成语音…'
+  if (tts.status.value === 'loading-model') return props.i18n?.ttsLoadingModel || '正在加载离线模型…'
+  if (tts.status.value === 'synthesizing') return props.i18n?.ttsSynthesizing || '正在合成语音…'
   return props.i18n?.ttsReading || 'Reading aloud'
 })
 

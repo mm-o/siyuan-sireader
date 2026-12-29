@@ -2,6 +2,7 @@
  * 书架管理 - 极简架构
  */
 import { getDatabase, type Book } from '@/core/database';
+import { t } from '@/i18n';
 export { bookshelfSortValue, compareSortValues as compareBookshelfValues } from '@/core/database';
 import { loadBookFile, materializeNativeFile, normalizeBookTitle, normalizeNativePath, normalizeSiyuanCloudUrl, readDirEntries, removeManagedFile, saveBookFile, saveCoverFile, saveOptionalCover, toBookUrl, touchBookRecordFiles, SIYUAN_CLOUD_BASE } from '@/core/storage';
 import { diagnosticLog } from '@/core/diagnostics';
@@ -66,27 +67,45 @@ export const getNextViewMode = (mode: BookshelfViewMode): BookshelfViewMode => {
   return values[(values.indexOf(mode) + 1) % values.length];
 };
 export const buildFilterSections = (stats: { byStatus: Record<BookStatus, number>; byFormat: Record<string, number> }, allTags: Array<{ tag: string; count: number }>): BookshelfSection[] => [
-  { key: 'status', label: '状态', options: STATUS_OPTIONS.map(([value, label]) => ({ value, label, count: stats.byStatus[value] })) },
-  { key: 'rating', label: '评分', options: RATING_OPTIONS.map(([value, label]) => ({ value, label, count: 0 })) },
-  { key: 'format', label: '格式', options: FORMAT_OPTIONS.map(value => ({ value, label: value.toUpperCase(), count: stats.byFormat[value] })) },
-  { key: 'tags', label: '标签', options: allTags.slice(0, 20).map(({ tag, count }) => ({ value: tag, label: tag, count })) },
+  { key: 'status', label: t('status', '状态'), options: STATUS_OPTIONS.map(([value, label]) => ({ value, label: t(value, label), count: stats.byStatus[value] })) },
+  { key: 'rating', label: t('rating', '评分'), options: [
+    { value: 0, label: t('ratingFilterAll', '☆☆☆☆☆ 全部'), count: 0 },
+    { value: 5, label: t('ratingFilter5', '★★★★★ 仅5星'), count: 0 },
+    { value: 4, label: t('ratingFilter4', '★★★★☆ 4星及以上'), count: 0 },
+    { value: 3, label: t('ratingFilter3', '★★★☆☆ 3星及以上'), count: 0 },
+  ] },
+  { key: 'format', label: t('format', '格式'), options: FORMAT_OPTIONS.map(value => ({ value, label: value.toUpperCase(), count: stats.byFormat[value] })) },
+  { key: 'tags', label: t('tags', '标签'), options: allTags.slice(0, 20).map(({ tag, count }) => ({ value: tag, label: tag, count })) },
 ];
-export const buildEditFields = () => [{ key: 'title', label: '书名', type: 'text', placeholder: '书名' }, { key: 'author', label: '作者', type: 'text', placeholder: '作者' }, { key: 'cover', label: '封面', type: 'text', placeholder: '封面图片 URL' }, { key: 'rating', label: '评分', type: 'select', options: [{ value: 0, label: '无评分' }, ...STAR_OPTIONS.map(value => ({ value, label: `${'★'.repeat(value)} ${value}星` }))] }, { key: 'status', label: '状态', type: 'select', options: STATUS_SELECT_OPTIONS }, { key: 'tags', label: '标签', type: 'tags', placeholder: '用逗号分隔' }, { key: 'groups', label: '分组', type: 'groups' }, { key: 'bind', label: '绑定文档', type: 'bind' }];
+export const buildEditFields = () => [
+  { key: 'title', label: t('bookTitle', '书名'), type: 'text', placeholder: t('bookTitle', '书名') },
+  { key: 'author', label: t('author', '作者'), type: 'text', placeholder: t('author', '作者') },
+  { key: 'cover', label: t('cover', '封面'), type: 'text', placeholder: t('coverUrlPlaceholder', '封面图片 URL') },
+  { key: 'rating', label: t('rating', '评分'), type: 'select', options: [{ value: 0, label: t('noRating', '无评分') }, ...STAR_OPTIONS.map(value => ({ value, label: `${'★'.repeat(value)} ${t('starCount', '{n}星', { n: value })}` }))] },
+  { key: 'status', label: t('status', '状态'), type: 'select', options: STATUS_OPTIONS.map(([value, label]) => ({ value, label: t(value, label) })) },
+  { key: 'tags', label: t('tags', '标签'), type: 'tags', placeholder: t('tagsCommaHint', '用逗号分隔') },
+  { key: 'groups', label: t('group', '分组'), type: 'groups' },
+  { key: 'bind', label: t('bindDocument', '绑定文档'), type: 'bind' },
+];
 export const buildGroupFields = (group: GroupConfig | null, allTags: Array<{ tag: string; count: number }>) => !group ? [] : [
-  { key: 'name', label: '名称', type: 'text', placeholder: '分组名称' },
-  { key: 'coverMode', label: '封面样式', type: 'chips', options: [{ value: 'default', label: '默认·分组图标' }, { value: 'books', label: '书籍内·四宫格' }, { value: 'custom', label: '自定义·整张封面' }], single: true },
-  { key: 'cover', label: '封面', type: 'text', placeholder: '封面图片 URL' },
+  { key: 'name', label: t('sourceName', '名称'), type: 'text', placeholder: t('groupNamePlaceholder', '分组名称') },
+  { key: 'coverMode', label: t('coverStyle', '封面样式'), type: 'chips', options: [
+    { value: 'default', label: t('coverModeDefault', '默认·分组图标') },
+    { value: 'books', label: t('coverModeBooks', '书籍内·四宫格') },
+    { value: 'custom', label: t('coverModeCustom', '自定义·整张封面') },
+  ], single: true },
+  { key: 'cover', label: t('cover', '封面'), type: 'text', placeholder: t('coverUrlPlaceholder', '封面图片 URL') },
   ...(group.type === 'smart' ? [
-    { key: 'tags', label: '标签', type: 'chips', options: allTags.slice(0, 10).map(({ tag }) => ({ value: tag, label: tag })) },
-    { key: 'format', label: '格式', type: 'chips', options: FORMAT_SELECT_OPTIONS },
-    { key: 'status', label: '状态', type: 'chips', options: STATUS_SELECT_OPTIONS },
-    { key: 'rating', label: '评分', type: 'chips', options: [{ value: 0, label: '全部' }, ...STAR_OPTIONS.map(value => ({ value, label: `≥${value}星` }))], single: true },
+    { key: 'tags', label: t('tags', '标签'), type: 'chips', options: allTags.slice(0, 10).map(({ tag }) => ({ value: tag, label: tag })) },
+    { key: 'format', label: t('format', '格式'), type: 'chips', options: FORMAT_SELECT_OPTIONS },
+    { key: 'status', label: t('status', '状态'), type: 'chips', options: STATUS_OPTIONS.map(([value, label]) => ({ value, label: t(value, label) })) },
+    { key: 'rating', label: t('rating', '评分'), type: 'chips', options: [{ value: 0, label: t('all', '全部') }, ...STAR_OPTIONS.map(value => ({ value, label: t('starAtLeast', '≥{n}星', { n: value }) }))], single: true },
   ] : []),
 ];
 const fmt = {
   bytes: (n: number) => { const k = 1024, i = n < k ? 0 : Math.floor(Math.log(n) / Math.log(k)); return `${(n / Math.pow(k, i)).toFixed(1)} ${['B', 'KB', 'MB', 'GB'][i]}`; },
-  date: (ts: number) => ts ? new Date(ts).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-',
-  time: (s: number) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? `${h}小时${m}分钟` : `${m}分钟`; },
+  date: (ts: number) => ts ? new Date(ts).toLocaleString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-',
+  time: (s: number) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60); return h ? t('durationHM', '{h}小时{m}分钟', { h, m }) : t('durationM', '{m}分钟', { m }); },
 };
 export const buildBookMetadata = (meta: any = {}) => ({ publisher: meta.publisher, publishDate: meta.published || meta.publishDate, language: meta.language, isbn: meta.identifier || meta.isbn, description: meta.intro || meta.description, series: meta.series, sourceName: meta.sourceName, fileSize: meta.fileSize })
 export interface SiyuanCloudNode { name: string; path: string; parent: string; is_dir: boolean; size?: number }
@@ -173,7 +192,32 @@ export const applyBookArrayPatch = (current: string[] = [], patch?: BookArrayPat
 export const hasBookBulkPatch = (patch?: BookBulkPatch) => !!patch && !!(patch.tags || patch.groups || patch.status || patch.rating !== undefined || patch.progress !== undefined)
 export const buildDetailFields = (book: any, groups: GroupConfig[]): BookshelfDetailField[] => {
   const m = book?.meta || {};
-  return !book ? [] : [['书名', book.title], ['作者', book.author], ['格式', book.format.toUpperCase()], ['进度', `${book.progress || 0}%`], ['状态', STATUS_MAP[book.status]], ['评分', book.rating ? '★'.repeat(book.rating) : '未评分'], ['章节', `${book.chapter || 0}/${book.total || '-'}`], ['时长', fmt.time(book.time || 0)], ['大小', fmt.bytes(book.size || 0)], ['添加', fmt.date(book.added)], ['最后阅读', fmt.date(book.read)], book.finished && ['完成', fmt.date(book.finished)], book.tags.length && ['标签', book.tags.join(', ')], book.groups.length && ['分组', groups.filter(g => book.groups.includes(g.id)).map(g => g.name).join(', ')], book.bindDocName && ['绑定文档', book.bindDocName], m.publisher && ['出版社', m.publisher], m.publishDate && ['出版日期', m.publishDate], m.isbn && ['ISBN', m.isbn], m.series && ['系列', m.series], m.description && ['简介', m.description], book.path && ['路径', book.path, true]].filter(Boolean).map(([label, value, mono]) => ({ label, value, mono })) as BookshelfDetailField[];
+  const authorVal = book?.author && !['未知作者', 'Unknown Author', '未知', '-'].includes(String(book.author).trim())
+    ? book.author
+    : t('unknownAuthor', '未知作者');
+  return !book ? [] : [
+    [t('bookTitle', '书名'), book.title],
+    [t('author', '作者'), authorVal],
+    [t('format', '格式'), book.format.toUpperCase()],
+    [t('progress', '进度'), `${book.progress || 0}%`],
+    [t('status', '状态'), t(book.status, STATUS_MAP[book.status as BookStatus] || book.status)],
+    [t('rating', '评分'), book.rating ? '★'.repeat(book.rating) : t('noRating', '未评分')],
+    [t('chapter', '章节'), `${book.chapter || 0}/${book.total || '-'}`],
+    [t('readingDuration', '时长'), fmt.time(book.time || 0)],
+    [t('fileSize', '大小'), fmt.bytes(book.size || 0)],
+    [t('addedTime', '添加'), fmt.date(book.added)],
+    [t('lastRead', '最后阅读'), fmt.date(book.read)],
+    book.finished && [t('done', '完成'), fmt.date(book.finished)],
+    book.tags.length && [t('tags', '标签'), book.tags.join(', ')],
+    book.groups.length && [t('group', '分组'), groups.filter(g => book.groups.includes(g.id)).map(g => g.name).join(', ')],
+    book.bindDocName && [t('bindDocument', '绑定文档'), book.bindDocName],
+    m.publisher && [t('publisher', '出版社'), m.publisher],
+    m.publishDate && [t('publishDate', '出版日期'), m.publishDate],
+    m.isbn && ['ISBN', m.isbn],
+    m.series && [t('series', '系列'), m.series],
+    m.description && [t('intro', '简介'), m.description],
+    book.path && [t('filePath', '路径'), book.path, true],
+  ].filter(Boolean).map(([label, value, mono]) => ({ label, value, mono })) as BookshelfDetailField[];
 };
 
 export class BookshelfManager {
@@ -529,7 +573,7 @@ export class BookshelfManager {
 
   async updateBookInfo(url: string, formData: { title: string; author: string; tags: string; rating: number; status: BookStatus; cover: string; groups: string[]; bindDocId?: string; bindDocName?: string }) {
     const book = await this.getBook(url)
-    if (!book || !formData.title.trim()) return { success: false, error: '书名不能为空' }
+    if (!book || !formData.title.trim()) return { success: false, error: t('bookTitleRequired', '书名不能为空') }
     const tags = formData.tags.split(/[,，]/).map(t => t.trim()).filter(t => t)
     await this.updateBook(url, { title: formData.title.trim(), author: formData.author.trim(), tags, rating: formData.rating || undefined, status: formData.status, cover: formData.cover.trim() || '', groups: formData.groups, bindDocId: formData.bindDocId || '', bindDocName: formData.bindDocName || '' })
     return { success: true }
@@ -554,7 +598,7 @@ export class BookshelfManager {
   async addLocalLinkBook(file: File, parsedMeta?: any) {
     await this.init()
     const localPath = (file as any)?.path || (file as any)?._path || ''
-    if (!localPath) throw new Error('本地文件链接不可用')
+    if (!localPath) throw new Error(t('localLinkUnavailable', '本地文件链接不可用'))
     const { file: source, format, meta, title } = await this.prepareLocalBook(file, parsedMeta)
     const fingerprint = await fileFingerprint(source), dataId = await dataIdFromFingerprint(fingerprint)
     const url=toBookUrl(localPath)
@@ -600,7 +644,7 @@ export class BookshelfManager {
 
   private async parseUrlBook(url: string) {
     const isHttp = /^https?:\/\//.test(url), isAbsolute = /^[a-zA-Z]:[\\\/]/.test(url) || url.startsWith('/')
-    if (!isHttp && !isAbsolute && !url.includes('/') && !url.includes('\\')) throw new Error('请输入有效的链接或文件路径')
+    if (!isHttp && !isAbsolute && !url.includes('/') && !url.includes('\\')) throw new Error(t('invalidLinkOrPath', '请输入有效的链接或文件路径'))
 
     const filePath = normalizeBookLinkUrl(url)
     const name = this.fileBaseName(url), format = this.getFormat(url)

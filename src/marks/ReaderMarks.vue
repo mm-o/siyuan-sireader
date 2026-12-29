@@ -158,7 +158,8 @@ const markRenderLimit = ref(MARK_RENDER_STEP)
 const dateFormatter = new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 const formatDateTime = (ts?: number | string | Date) => dateFormatter.format(toTimestamp(ts, Date.now()))
 const rowKey = (item: any, fallback: string) => String(item?.key || item?.groupId || item?.id || item?.page || fallback)
-const getMarkChapter = (mark: any) => m.isEditing(mark) ? '' : (mark?.chapter || (mark?.page ? `第${mark.page}页` : ''))
+import { t } from '@/i18n'
+const getMarkChapter = (mark: any) => m.isEditing(mark) ? '' : (mark?.chapter || (mark?.page ? t('pageNumberLabel', '第{page}页', { page: mark.page }, props.i18n) : ''))
 
 const visibleMarkRows = computed(() => {
   const rows: any[] = []

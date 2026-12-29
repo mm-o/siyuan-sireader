@@ -7,7 +7,7 @@
         <div class="wd-author">{{ author }}</div>
         <div class="wd-pills">
           <span v-if="progressPct">{{ progressPct }}%</span>
-          <span v-if="readingTimeText">已读 {{ readingTimeText }}</span>
+          <span v-if="readingTimeText">{{ t('wereadReadDuration', '已读 {time}', { time: readingTimeText }) }}</span>
           <span v-if="detail.category">{{ detail.category }}</span>
           <span v-if="ratingText">{{ ratingText }}</span>
           <span v-if="detail.publishTime">{{ detail.publishTime }}</span>
@@ -23,36 +23,36 @@
       </button>
     </div>
 
-    <div v-if="loading" class="wd-empty">加载中…</div>
+    <div v-if="loading" class="wd-empty">{{ t('loading', '加载中') }}…</div>
     <div v-else class="wd-body">
       <template v-if="tab === 'chapters'">
         <div v-if="underlines.length" class="wd-heat-box">
-          <div class="wd-subhead"><span>章节划线热度</span><button type="button" @click="underlines = []">返回目录</button></div>
+          <div class="wd-subhead"><span>{{ t('wereadChapterHeat', '章节划线热度') }}</span><button type="button" @click="underlines = []">{{ t('wereadBackToToc', '返回目录') }}</button></div>
           <div v-for="u in underlines.slice(0, 15)" :key="u.range" class="wd-heat-row">
-            <span>{{ u.range }}</span><i><b :style="{ width: `${heatPct(u)}%` }" /></i><em>{{ u.count || 0 }} 人</em>
+            <span>{{ u.range }}</span><i><b :style="{ width: `${heatPct(u)}%` }" /></i><em>{{ t('wereadPeopleCount', '{count} 人', { count: u.count || 0 }) }}</em>
           </div>
         </div>
         <template v-else>
           <div v-for="c in chapters" :key="uidOf(c)" class="wd-item is-click" :style="{ paddingLeft: `${Math.max(0, Number(c.level || 1) - 1) * 14 + 8}px` }" @click="jumpChapter(c)">
-            <span class="wd-item-title">{{ c.title || '未命名章节' }}</span>
-            <span class="wd-muted">{{ c.wordCount ? `${c.wordCount}字` : '' }}</span>
-            <button type="button" class="wd-mini-btn" title="章节热度" @click.stop="loadHeat(uidOf(c))">热度</button>
+            <span class="wd-item-title">{{ c.title || t('unnamedChapter', '未命名章节') }}</span>
+            <span class="wd-muted">{{ c.wordCount ? t('wereadWordCount', '{count}字', { count: c.wordCount }) : '' }}</span>
+            <button type="button" class="wd-mini-btn" :title="t('wereadChapterHeatShort', '章节热度')" @click.stop="loadHeat(uidOf(c))">{{ t('wereadHeat', '热度') }}</button>
           </div>
-          <div v-if="!chapters.length" class="wd-empty">暂无目录</div>
+          <div v-if="!chapters.length" class="wd-empty">{{ t('noToc', '暂无目录') }}</div>
         </template>
       </template>
 
       <template v-else-if="tab === 'marks'">
         <div v-for="m in highlightMarks" :key="m.id" class="wd-card is-click" @click="jumpMark(m)">
           <div class="wd-card-text">{{ m.text }}</div>
-          <div class="wd-card-foot"><span>{{ m.chapter }}</span><span>我的划线</span></div>
+          <div class="wd-card-foot"><span>{{ m.chapter }}</span><span>{{ t('wereadMyHighlights', '我的划线') }}</span></div>
         </div>
-        <div v-if="bestMarks.length" class="wd-subhead"><span>热门划线</span><em>{{ bestMarks.length }}</em></div>
+        <div v-if="bestMarks.length" class="wd-subhead"><span>{{ t('wereadPopularHighlights', '热门划线') }}</span><em>{{ bestMarks.length }}</em></div>
         <div v-for="m in bestMarks" :key="m.id" class="wd-card is-click" @click="jumpMark(m)">
           <div class="wd-card-text">{{ m.text }}</div>
-          <div class="wd-card-foot"><span>{{ m.chapter }}</span><span>{{ m.totalCount ? `${m.totalCount} 人` : '热门' }}</span></div>
+          <div class="wd-card-foot"><span>{{ m.chapter }}</span><span>{{ m.totalCount ? t('wereadPeopleCount', '{count} 人', { count: m.totalCount }) : t('wereadPopular', '热门') }}</span></div>
         </div>
-        <div v-if="!highlightMarks.length && !bestMarks.length" class="wd-empty">暂无划线</div>
+        <div v-if="!highlightMarks.length && !bestMarks.length" class="wd-empty">{{ t('wereadNoHighlights', '暂无划线') }}</div>
       </template>
 
       <template v-else-if="tab === 'bookmarks'">
@@ -60,7 +60,7 @@
           <div class="wd-card-text">{{ m.text || m.chapter }}</div>
           <div class="wd-card-foot"><span>{{ m.chapter }}</span><span v-if="m.range">{{ m.range }}</span></div>
         </div>
-        <div v-if="!bookmarkMarks.length" class="wd-empty">暂无书签</div>
+        <div v-if="!bookmarkMarks.length" class="wd-empty">{{ t('noBookmarks', '暂无书签') }}</div>
       </template>
 
       <template v-else-if="tab === 'reviews'">
@@ -69,7 +69,7 @@
           <div class="wd-card-text">{{ m.note }}</div>
           <div class="wd-card-foot"><span>{{ m.chapter }}</span><span>{{ m.tags?.[0] || '' }}</span></div>
         </div>
-        <div v-if="!reviewMarks.length" class="wd-empty">暂无想法</div>
+        <div v-if="!reviewMarks.length" class="wd-empty">{{ t('wereadNoReviews', '暂无想法') }}</div>
       </template>
 
       <template v-else-if="tab === 'similar'">
@@ -77,15 +77,15 @@
           <img v-if="b.cover" :src="b.cover" :alt="b.title" />
           <div><b>{{ b.title }}</b><span>{{ b.author }}</span></div>
         </div>
-        <div v-if="!similarBooks.length" class="wd-empty">暂无相似推荐</div>
+        <div v-if="!similarBooks.length" class="wd-empty">{{ t('wereadNoSimilar', '暂无相似推荐') }}</div>
       </template>
     </div>
 
     <div class="wd-foot">
-      <button class="b3-button b3-button--outline" type="button" :disabled="syncing" @click="syncToSiyuan">{{ syncing ? '同步中…' : '同步到思源' }}</button>
-      <button class="b3-button b3-button--outline" type="button" :disabled="inLocal" @click="addToLocal">{{ inLocal ? '已在本地书架' : '加入本地书架' }}</button>
+      <button class="b3-button b3-button--outline" type="button" :disabled="syncing" @click="syncToSiyuan">{{ syncing ? t('syncingEllipsis', '同步中…') : t('wereadSyncToSiyuan', '同步到思源') }}</button>
+      <button class="b3-button b3-button--outline" type="button" :disabled="inLocal" @click="addToLocal">{{ inLocal ? t('alreadyInLocalShelf', '已在本地书架') : t('addToLocalShelfBtn', '加入本地书架') }}</button>
       <span class="wd-sp" />
-      <button class="b3-button b3-button--text" type="button" @click="openNow">打开阅读</button>
+      <button class="b3-button b3-button--text" type="button" @click="openNow">{{ t('openRead', '打开阅读') }}</button>
     </div>
   </div>
 </template>
@@ -101,16 +101,17 @@ import {
 } from '@/weread/agent'
 import { getWereadChapterUid, toWereadBookmarkMark, toWereadHighlightMark, toWereadReviewMark } from '@/weread/context'
 import { syncWereadBook } from '@/weread/sync'
+import { t } from '@/i18n'
 
 const props = defineProps<{ book: any }>()
 const emit = defineEmits<{ pick: [book: any]; close: [] }>()
 
 const TABS = [
-  { id: 'chapters', label: '目录' },
-  { id: 'marks', label: '划线' },
-  { id: 'bookmarks', label: '书签' },
-  { id: 'reviews', label: '想法' },
-  { id: 'similar', label: '相似' },
+  { id: 'chapters', label: t('toc', '目录') },
+  { id: 'marks', label: t('wereadTabHighlights', '划线') },
+  { id: 'bookmarks', label: t('bookmark', '书签') },
+  { id: 'reviews', label: t('wereadTabReviews', '想法') },
+  { id: 'similar', label: t('wereadTabSimilar', '相似') },
 ] as const
 
 const tab = ref<(typeof TABS)[number]['id']>('chapters')
@@ -131,27 +132,29 @@ const similarBooks = ref<any[]>([])
 const underlines = ref<any[]>([])
 
 const bookId = computed(() => wereadBookIdOf(props.book))
-const title = computed(() => detail.value?.title || props.book?.title || '微信读书')
-const author = computed(() => detail.value?.author || props.book?.author || '未知作者')
+const title = computed(() => detail.value?.title || props.book?.title || t('weread', '微信读书'))
+const author = computed(() => detail.value?.author || props.book?.author || t('unknownAuthor', '未知作者'))
 const cover = computed(() => detail.value?.cover || props.book?.cover || '')
 const progressPct = computed(() => Number(progress.value?.book?.progress || progress.value?.progress || props.book?.progress || 0))
 const readingTimeText = computed(() => {
   const s = Number(progress.value?.book?.readingTime || 0)
   if (!s) return ''
-  return s < 3600 ? `${Math.round(s / 60)} 分钟` : `${Math.round(s / 360) / 10} 小时`
+  return s < 3600
+    ? t('minutesCount', '{count} 分钟', { count: Math.round(s / 60) })
+    : t('hoursCount', '{count} 小时', { count: Math.round(s / 360) / 10 })
 })
 const ratingText = computed(() => {
   const r = Number(detail.value?.newRating || detail.value?.rating || 0)
-  return r ? `${(r / 100).toFixed(1)} 分` : ''
+  return r ? t('scorePoints', '{score} 分', { score: (r / 100).toFixed(1) }) : ''
 })
 
 const uidOf = (c: any) => getWereadChapterUid(c)
-const highlightMarks = computed(() => highlights.value.map((x, i) => toWereadHighlightMark(x, i, '我的划线', bookId.value, chapters.value)))
-const bestMarks = computed(() => bestBookmarks.value.slice(0, 20).map((x, i) => toWereadHighlightMark(x, i, '热门划线', bookId.value, chapters.value)))
+const highlightMarks = computed(() => highlights.value.map((x, i) => toWereadHighlightMark(x, i, t('wereadMyHighlights', '我的划线'), bookId.value, chapters.value)))
+const bestMarks = computed(() => bestBookmarks.value.slice(0, 20).map((x, i) => toWereadHighlightMark(x, i, t('wereadPopularHighlights', '热门划线'), bookId.value, chapters.value)))
 const bookmarkMarks = computed(() => bookmarks.value.map((x, i) => toWereadBookmarkMark(x, i, bookId.value, chapters.value)))
 const reviewMarks = computed(() => [
-  ...mineReviews.value.map((x, i) => toWereadReviewMark(x, i, '我的想法', bookId.value, chapters.value)),
-  ...publicReviews.value.map((x, i) => toWereadReviewMark(x, i, '公开想法', bookId.value, chapters.value)),
+  ...mineReviews.value.map((x, i) => toWereadReviewMark(x, i, t('wereadMyReviews', '我的想法'), bookId.value, chapters.value)),
+  ...publicReviews.value.map((x, i) => toWereadReviewMark(x, i, t('wereadPublicReviews', '公开想法'), bookId.value, chapters.value)),
 ].filter(x => x.text || x.note))
 
 const countOf = (id: string) =>
@@ -210,27 +213,27 @@ const loadHeat = async (uid: number) => {
   try {
     const data = await fetchWereadChapterUnderlines(apiKey.value, bookId.value, uid)
     underlines.value = data?.underlines || []
-    if (!underlines.value.length) showMessage('本章暂无热度数据', 1500, 'info')
-  } catch (e: any) { showMessage(e?.message || '加载热度失败', 2000, 'error') }
+    if (!underlines.value.length) showMessage(t('wereadNoChapterHeat', '本章暂无热度数据'), 1500, 'info')
+  } catch (e: any) { showMessage(e?.message || t('wereadLoadHeatFailed', '加载热度失败'), 2000, 'error') }
 }
 const jumpChapter = (c: any) => { void openWereadBook({ ...detail.value, bookId: bookId.value, title: title.value }, apiKey.value, getWereadChapterReadUrl(bookId.value, uidOf(c))) }
 const jumpMark = (m: any) => { void openWereadBook({ ...detail.value, bookId: bookId.value, title: title.value }, apiKey.value, m.cfi) }
 const openNow = () => { void openWereadBook({ ...detail.value, bookId: bookId.value, title: title.value }, apiKey.value); emit('close') }
 const syncToSiyuan = async () => {
-  if (!apiKey.value) return showMessage('请先配置微信读书 API Key', 2200, 'error')
+  if (!apiKey.value) return showMessage(t('wereadConfigApiKeyFirst', '请先配置微信读书 API Key'), 2200, 'error')
   syncing.value = true
   try {
     const res = await syncWereadBook({ ...detail.value, bookId: bookId.value, title: title.value }, apiKey.value, { ...((window as any).__sireader_settings || {}) }, undefined, { force: true })
-    showMessage(`已同步：${res.title}`, 2200, 'info')
-  } catch (e: any) { showMessage(`同步失败：${e?.message || '未知错误'}`, 3000, 'error') }
+    showMessage(t('syncedTitle', '已同步：{title}', { title: res.title }), 2200, 'info')
+  } catch (e: any) { showMessage(t('syncFailedReason', '同步失败：{reason}', { reason: e?.message || t('unknownError', '未知错误') }), 3000, 'error') }
   finally { syncing.value = false }
 }
 const addToLocal = async () => {
   try {
     await addWereadBookToLocal({ ...detail.value, bookId: bookId.value, title: title.value, author: author.value, cover: cover.value }, progressPct.value)
     inLocal.value = true
-    showMessage(`《${title.value}》已加入本地书架`, 2000, 'info')
-  } catch (e: any) { showMessage(e?.message || '添加失败', 2500, 'error') }
+    showMessage(t('addedToLocalShelf', '《{title}》已加入本地书架', { title: title.value }), 2000, 'info')
+  } catch (e: any) { showMessage(e?.message || t('addFailed', '添加失败'), 2500, 'error') }
 }
 </script>
 

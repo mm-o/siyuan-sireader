@@ -50,7 +50,7 @@
         ref="noteInput"
         class="b3-text-field sr-note-edit"
         :value="note"
-        :placeholder="(props.i18n?.inputNote || '写下想法或批注…') + '（Enter 保存，Shift+Enter 换行）'"
+        :placeholder="(props.i18n?.inputNote || '写下想法或批注…') + (props.i18n?.noteSaveHint || '（Enter 保存，Shift+Enter 换行）')"
         rows="3"
         @input="emit('update:note', ($event.target as HTMLTextAreaElement).value)"
         @keydown.enter.exact="(e: KeyboardEvent) => { if (!e.isComposing) { e.preventDefault(); emit('save') } }"
@@ -101,16 +101,16 @@
         <div v-if="chapter" class="sr-inline-chapter" :title="chapter">{{ chapter }}</div>
 
         <template v-if="flashcard">
-          <div v-if="flashcard.kind === 'cloze'" class="sr-body-text" :class="{ 'is-revealed': revealed }" :title="revealed ? (flashcard.clozeText || text) : '点击显示挖空答案'">
+          <div v-if="flashcard.kind === 'cloze'" class="sr-body-text" :class="{ 'is-revealed': revealed }" :title="revealed ? (flashcard.clozeText || text) : (props.i18n?.clickToRevealCloze || '点击显示挖空答案')">
             <span v-for="(seg, idx) in clozeSegments" :key="idx" :class="seg.blank ? ['sr-fc-blank', { 'is-hidden': !revealed }] : undefined">{{ seg.text }}</span>
           </div>
           <template v-else-if="flashcard.kind === 'qa'">
             <div class="sr-fc-row" :title="flashcard.front || text">
-              <span class="sr-fc-tag">问</span>
+              <span class="sr-fc-tag">{{ props.i18n?.fcQuestionTag || '问' }}</span>
               <span class="sr-fc-front">{{ flashcard.front || text }}</span>
             </div>
             <div v-if="flashcard.back" class="sr-fc-row">
-              <span class="sr-fc-tag sr-fc-tag--ans">答</span>
+              <span class="sr-fc-tag sr-fc-tag--ans">{{ props.i18n?.fcAnswerTag || '答' }}</span>
               <span v-if="revealed" class="sr-fc-back is-revealed">{{ flashcard.back }}</span>
               <span v-else class="sr-fc-mask">{{ props.i18n?.clickToReveal || '点击显示答案' }}</span>
             </div>
@@ -225,7 +225,14 @@ const props = withDefaults(defineProps<{
 
 const badgeKind = computed<MarkKind>(() => props.flashcard ? 'flashcard' : props.kind)
 const badgeIcon = computed(() => KIND_META[badgeKind.value].icon)
-const badgeLabel = computed(() => props.flashcard ? (FC_LABELS[props.flashcard.kind] || '闪卡') : KIND_META[badgeKind.value].label)
+const badgeLabel = computed(() => {
+  if (props.flashcard) {
+    const k = props.flashcard.kind
+    return props.i18n?.[`fcKind${k[0].toUpperCase()}${k.slice(1)}`] || FC_LABELS[k] || props.i18n?.flashcardShort || '闪卡'
+  }
+  const kindKey = badgeKind.value === 'flashcard' ? 'flashcardShort' : badgeKind.value
+  return props.i18n?.[kindKey] || KIND_META[badgeKind.value].label
+})
 const hasFlashcardAnswer = computed(() => !!props.flashcard && props.flashcard.kind !== 'excerpt')
 const revealed = ref(false)
 watch(() => props.flashcard?.blockId, () => { revealed.value = false })

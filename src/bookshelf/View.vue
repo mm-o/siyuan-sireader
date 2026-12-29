@@ -422,7 +422,7 @@ const groupChips = (group: GroupConfig) => [
   ...(group.rules?.tags || []).slice(0, 2),
   ...((group.rules?.format || []).slice(0, 1).map(v => v.toUpperCase())),
   ...((group.rules?.status || []).slice(0, 1).map(v => props.statusMap[v])),
-  ...(group.rules?.rating ? [`${group.rules.rating}星+`] : []),
+  ...(group.rules?.rating ? [`${group.rules.rating}${props.i18n?.starPlus || '星+'}`] : []),
 ].slice(0, 3)
 const authorText = (item: Item) => {
   if (isGroup(item)) return item.data.type === 'smart' ? (props.i18n?.smartGroup || 'Smart Group') : (props.i18n?.group || 'Group')
