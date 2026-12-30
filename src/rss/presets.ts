@@ -20,14 +20,6 @@ export const RSS_PRESET_FEEDS: RssPresetFeed[] = [
     fetchMode: 'auto',
   },
   {
-    title: '酷壳 CoolShell',
-    url: 'https://coolshell.cn/feed',
-    group: '技术',
-    desc: '深度编程技术与系统架构文章',
-    viewType: 'article',
-    fetchMode: 'auto',
-  },
-  {
     title: '美团技术团队',
     url: 'https://tech.meituan.com/feed/',
     group: '技术',
@@ -96,14 +88,6 @@ export const RSS_PRESET_FEEDS: RssPresetFeed[] = [
     fetchMode: 'auto',
   },
   {
-    title: '36氪',
-    url: 'https://36kr.com/feed',
-    group: '资讯',
-    desc: '科技创投、AI 与商业深度报道',
-    viewType: 'article',
-    fetchMode: 'auto',
-  },
-  {
     title: 'IT之家',
     url: 'https://www.ithome.com/rss/',
     group: '资讯',
@@ -119,14 +103,6 @@ export const RSS_PRESET_FEEDS: RssPresetFeed[] = [
     group: '文化',
     desc: '游戏、文化长图文与播客',
     viewType: 'media',
-    fetchMode: 'auto',
-  },
-  {
-    title: '知乎每日精选',
-    url: 'https://www.zhihu.com/rss',
-    group: '文化',
-    desc: '知乎高赞精选问答与长文',
-    viewType: 'article',
     fetchMode: 'auto',
   },
 

@@ -211,15 +211,61 @@
           <button
             type="button"
             class="rh-ghost-btn ariaLabel"
+            :class="{ on: selectMode }"
+            data-position="south"
+            data-tooltip-encoding="none"
+            :aria-label="t('rssBatchSelect', '多选')"
+            @click="toggleSelectMode"
+          >
+            <MotionIcon icon="list-checks" />
+          </button>
+          <button
+            type="button"
+            class="rh-ghost-btn ariaLabel"
             data-position="south"
             data-tooltip-encoding="none"
             :aria-label="t('rssMarkAllRead', '全部标为已读')"
             @click="handleMarkAllRead"
           >
-            <MotionIcon icon="check" />
+            <MotionIcon icon="check-check" />
           </button>
         </div>
-        <div class="rh-search-box">
+        <div v-if="selectMode" class="rh-batch-bar">
+          <button type="button" class="rh-batch-link" @click="toggleSelectAll">
+            {{ allVisibleSelected ? t('deselectAll', '取消全选') : t('selectAll', '全选') }}
+          </button>
+          <span class="rh-batch-count">{{ selectedIds.size }}</span>
+          <span class="rh-sp" />
+          <button
+            type="button"
+            class="rh-batch-btn"
+            :disabled="!selectedIds.size || !!batchBusy"
+            @click="handleBatchSnapshot"
+          >
+            <MotionIcon icon="download" />
+            <span>{{ batchBusy === 'snapshot' ? t('loading', '加载中…') : t('rssBatchSnapshot', '生成快照') }}</span>
+          </button>
+          <button
+            type="button"
+            class="rh-batch-btn is-primary"
+            :disabled="!selectedIds.size || !!batchBusy"
+            @click="handleBatchSaveDoc"
+          >
+            <MotionIcon icon="file-text" />
+            <span>{{ batchBusy === 'doc' ? t('saving', '保存中…') : t('rssBatchImportDoc', '导入文档') }}</span>
+          </button>
+          <button
+            type="button"
+            class="rh-ghost-btn ariaLabel"
+            data-position="south"
+            data-tooltip-encoding="none"
+            :aria-label="t('cancel', '取消')"
+            @click="exitSelectMode"
+          >
+            <MotionIcon icon="x" />
+          </button>
+        </div>
+        <div v-else class="rh-search-box">
           <MotionIcon icon="search" class="rh-search-icon" />
           <input v-model="search" class="rh-search" :placeholder="t('rssSearchArticles', '搜索标题或摘要…')" />
           <button v-if="search" type="button" class="rh-search-clear" @click="search = ''">
@@ -255,9 +301,12 @@
           v-else
           :key="item.id"
           class="rh-card"
-          :class="{ on: selectedArticle?.id === item.id, unread: !item.read, [`is-${currentViewType}`]: true }"
-          @click="selectedArticle = item"
+          :class="{ on: !selectMode && selectedArticle?.id === item.id, picked: selectMode && selectedIds.has(item.id), unread: !item.read, [`is-${currentViewType}`]: true }"
+          @click="selectMode ? togglePick(item.id) : (selectedArticle = item)"
         >
+          <span v-if="selectMode" class="rh-pick-box" :class="{ on: selectedIds.has(item.id) }">
+            <MotionIcon :icon="selectedIds.has(item.id) ? 'square-check' : 'square'" :animated="false" />
+          </span>
           <!-- 视频 / 媒体画廊封面 -->
           <div v-if="(currentViewType === 'media' || currentViewType === 'video') && item.cover" class="rh-card-hero">
             <img :src="proxyThumb(item.cover, item.url)" loading="lazy" referrerpolicy="no-referrer" @error="onImgError($event, item.cover, item.url)" />
@@ -387,7 +436,7 @@ import { usePlugin } from '@/main'
 import { settingsManager } from '@/composables/useSetting'
 import { openReaderTab } from '@/bookshelf/bookOpen'
 import { buildProxyImageUrl, rewriteImageUrl } from './extractor'
-import { addFeedOptimistic, refreshFeed } from './fetcher'
+import { addFeedOptimistic, backgroundSnapshotArticle, refreshFeed, saveArticleToSiyuanDoc } from './fetcher'
 import { RSS_PRESET_FEEDS } from './presets'
 import { rssStorage } from './storage'
 import { READ_LATER_FEED_ID, type RssArticle, type RssFeed, type RssViewType } from './types'
@@ -814,6 +863,84 @@ const patchArticleOptimistic = async (target: RssArticle, patch: Partial<RssArti
   onArticleUpdated({ ...target, ...patch })
   const updated = await rssStorage.patchArticle(target.feedId, target.id, patch)
   if (updated) onArticleUpdated(updated)
+  if ((patch.starred || patch.readLater) && !(updated || target).hasSnapshot) {
+    void backgroundSnapshotArticle(updated || { ...target, ...patch }, feedMap.value[target.feedId]?.contentSelector)
+  }
+}
+
+const selectMode = ref(false)
+const selectedIds = ref<Set<string>>(new Set())
+const batchBusy = ref<'' | 'snapshot' | 'doc'>('')
+const allVisibleSelected = computed(() =>
+  filteredArticles.value.length > 0 && filteredArticles.value.every(a => selectedIds.value.has(a.id)),
+)
+const toggleSelectMode = () => {
+  selectMode.value = !selectMode.value
+  selectedIds.value = new Set()
+}
+const exitSelectMode = () => {
+  selectMode.value = false
+  selectedIds.value = new Set()
+}
+const togglePick = (id: string) => {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+const toggleSelectAll = () => {
+  selectedIds.value = allVisibleSelected.value ? new Set() : new Set(filteredArticles.value.map(a => a.id))
+}
+const pickedArticles = () => filteredArticles.value.filter(a => selectedIds.value.has(a.id))
+
+const handleBatchSnapshot = async () => {
+  const targets = pickedArticles()
+  if (!targets.length || batchBusy.value) return
+  batchBusy.value = 'snapshot'
+  let created = 0
+  try {
+    for (const item of targets) {
+      if (item.hasSnapshot) continue
+      const updated = await backgroundSnapshotArticle(item, feedMap.value[item.feedId]?.contentSelector)
+      if (updated) {
+        onArticleUpdated(updated)
+        created++
+      }
+    }
+    showMessage(t('rssBatchSnapshotDone', '已生成 {count} 篇本地快照').replace('{count}', String(created)), 2200)
+    exitSelectMode()
+  } finally {
+    batchBusy.value = ''
+  }
+}
+
+const handleBatchSaveDoc = async () => {
+  const targets = pickedArticles()
+  if (!targets.length || batchBusy.value) return
+  batchBusy.value = 'doc'
+  let imported = 0
+  let failed = 0
+  try {
+    for (const item of targets) {
+      try {
+        const res = await saveArticleToSiyuanDoc(item, {
+          feedTitle: feedNameOf(item),
+          contentSelector: feedMap.value[item.feedId]?.contentSelector,
+        })
+        if (!res.skipped) {
+          onArticleUpdated(res.updated)
+          imported++
+        }
+      } catch {
+        failed++
+      }
+    }
+    const msg = t('rssBatchImportDocDone', '已导入 {count} 篇到思源文档').replace('{count}', String(imported))
+    showMessage(failed ? `${msg} (${failed} ${t('failed', '失败')})` : msg, 2500, failed && !imported ? 'error' : 'info')
+    exitSelectMode()
+  } finally {
+    batchBusy.value = ''
+  }
 }
 
 const onArticleUpdated = (updated: RssArticle) => {
@@ -845,6 +972,10 @@ const openArticleInTab = async (article: RssArticle) => {
 }
 
 const onKeydown = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && selectMode.value) {
+    exitSelectMode()
+    return
+  }
   const tag = (e.target as HTMLElement | null)?.tagName
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target as HTMLElement)?.isContentEditable) return
   if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -997,7 +1128,23 @@ onUnmounted(() => {
 .rh-count-pill { font-size: 10.5px; color: var(--b3-theme-on-surface-light); padding: 1px 6px; border-radius: 999px; background: var(--b3-theme-surface); font-variant-numeric: tabular-nums; }
 .rh-ghost-btn { width: 26px; height: 26px; border: none; background: transparent; color: var(--b3-theme-on-surface-variant); border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background .12s, color .12s; }
 .rh-ghost-btn:hover { background: var(--b3-list-hover); color: var(--b3-theme-primary); }
+.rh-ghost-btn.on { background: var(--b3-theme-primary-lightest); color: var(--b3-theme-primary); }
 .rh-ghost-btn svg { width: 14px; height: 14px; }
+
+.rh-batch-bar { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 2px; }
+.rh-batch-link { border: none; background: transparent; color: var(--b3-theme-primary); font-size: 11.5px; font-weight: 500; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
+.rh-batch-link:hover { background: var(--b3-theme-primary-lightest); }
+.rh-batch-count { font-size: 11px; color: var(--b3-theme-on-surface-light); font-variant-numeric: tabular-nums; }
+.rh-batch-btn { height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--b3-border-color) 80%, transparent); background: var(--b3-theme-surface); color: var(--b3-theme-on-background); font-size: 11.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all .12s; }
+.rh-batch-btn svg { width: 12px; height: 12px; }
+.rh-batch-btn:hover:not(:disabled) { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
+.rh-batch-btn.is-primary { background: var(--b3-theme-primary); border-color: var(--b3-theme-primary); color: var(--b3-theme-on-primary); }
+.rh-batch-btn.is-primary:hover:not(:disabled) { opacity: .9; color: var(--b3-theme-on-primary); }
+.rh-batch-btn:disabled { opacity: .45; cursor: not-allowed; }
+.rh-card.picked { background: var(--b3-theme-primary-lightest); border-color: color-mix(in srgb, var(--b3-theme-primary) 45%, transparent); }
+.rh-pick-box { display: inline-flex; align-items: flex-start; padding-top: 2px; color: var(--b3-theme-on-surface-variant); flex-shrink: 0; }
+.rh-pick-box.on { color: var(--b3-theme-primary); }
+.rh-pick-box svg { width: 14px; height: 14px; }
 
 .rh-layout-seg { display: inline-flex; padding: 2px; border-radius: 7px; background: var(--b3-theme-surface); gap: 1px; flex-shrink: 0; }
 .rh-layout-seg button { width: 22px; height: 21px; border: none; border-radius: 5px; background: transparent; color: var(--b3-theme-on-surface-variant); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; transition: all .12s; }

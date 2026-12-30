@@ -11,11 +11,11 @@ Use this file as the first-stop map before opening large Vue files.
 
 - Runtime: SiYuan plugin API
 - Language: TypeScript
-- UI: Vue 3 single-file components
+- UI: Vue 3.5 single-file components + `pulsoicon-vue` on-demand animated icons (`src/components/ui/MotionIcon.vue`)
 - Build: Vite library build, output as a CommonJS SiYuan plugin bundle
 - Storage: plain JSON through SiYuan file APIs plus managed files under `/public/siyuan-sireader`
 - Local data layer: JSON-backed `ReaderDatabase` in [`src/core/database.ts`](../src/core/database.ts)
-- Ebook parsing/rendering: `foliate-js`, EmbedPDF, `jszip`
+- Ebook & Web parsing/rendering: `foliate-js`, EmbedPDF, `jszip`, `defuddle` (RSS/Read Later extraction)
 - Tests: Vitest
 
 ## Primary Entry Points
@@ -42,10 +42,13 @@ Top-level feature domains (each owns its UI, composables, logic, and helpers):
 - [`src/bookshelf`](../src/bookshelf): sidebar bookshelf, 「思阅」full-page overview (`overview/`), shared query/summary helpers (`shared.ts`), book import/opening, and bookshelf manager (`Bookshelf.vue`, `View.vue`, `bookshelf.ts`, `useBookImport.ts`, `bookOpen.ts`).
 - [`src/online`](../src/online): online book sources, search, and online reader (`BookSearch.vue`, `OnlineReader.vue`, `HttpSources.ts`).
 - [`src/weread`](../src/weread): WeRead agent, context bridge, sync, and UI.
+- [`src/rss`](../src/rss): RSS subscriptions & Read Later workbench (`RssHub.vue`, `RssReader.vue`, `RssSidebar.vue`, `RssFeedDialog.vue`, `storage.ts`, `fetcher.ts`, `extractor.ts`, `anchor.ts`, `ttsSource.ts`, `presets.ts`, `types.ts`).
+- [`src/dict`](../src/dict): dictionary & hover quick lookup controller.
+- [`src/flashcard`](../src/flashcard): selection flashcard cloze/QA creation & rendering helpers.
 
 Shared platform & base layers:
 
-- [`src/components`](../src/components): global shell/entry UI (`Reader.vue`, `ReaderToc.vue`, `Settings.vue`, `Stats.vue`, `Translate.vue`, `ui/DockShell.vue`, `ui/ReaderSplash.vue`).
+- [`src/components`](../src/components): global shell/entry UI (`Reader.vue`, `ReaderToc.vue`, `Settings.vue`, `Stats.vue`, `Translate.vue`, `ui/DockShell.vue`, `ui/MotionIcon.vue`, `ui/ReaderSplash.vue`).
 - [`src/composables`](../src/composables): global settings (`useSetting.ts`) and reading stats (`useStats.ts`).
 - [`src/core`](../src/core): shared storage, database, migrations, license, diagnostics, and TXT (`database.ts`, `storage.ts`, `dataMigration.ts`, `legacyDbMigration.ts`, `license.ts`, `diagnostics.ts`, `pageScripts.ts`, `txt/`).
 - [`src/utils`](../src/utils): global utilities (`dictionary.ts`, `icon.ts`, `keyboard.ts`, `jump.ts`, `mobile.ts`, `pluginBridge.ts`, `runtimeAssets.ts`, `translator.ts`).
@@ -263,8 +266,11 @@ robocopy dist E:\Siyuan\data\plugins\siyuan-sireader /E
 | 书库底层存储与迁移 | `src/core/database.ts` + `src/core/storage.ts` |
 | 设置项 | `src/composables/useSetting.ts` + `src/components/Settings.vue` |
 | 微信读书 | `src/weread/` |
+| RSS 订阅 / 稍后读 / 全文翻译 | `src/rss/`（`RssHub.vue` / `RssReader.vue` / `storage.ts` / `fetcher.ts` / `extractor.ts`） |
 | 在线书源与搜索 | `src/online/` |
-| 词典 / 翻译 / 外部插件桥 | `src/utils/dictionary.ts` / `src/utils/translator.ts` / `src/utils/pluginBridge.ts` |
+| 动态图标统一封装 | `src/components/ui/MotionIcon.vue`（按需注册 `pulsoicon-vue/icons/*`） |
+| 词典 / 翻译 / 外部插件桥 | `src/dict/` / `src/utils/dictionary.ts` / `src/utils/translator.ts` / `src/utils/pluginBridge.ts` |
+| 国际化（中英文严格对称） | `src/i18n/index.ts` + `src/i18n/{zh_CN,en_US}.json` |
 
 ### 核心 API 速查（`bookshelfManager`）
 
@@ -305,6 +311,8 @@ await bookshelfManager.saveSetting(key, value)
 | `sireader:open-book-menu` | overview → Bookshelf | 请求弹出原生右键菜单（`cancelable`，`preventDefault` 表示已接管） |
 | `sireader:open-book-panel` | overview → Bookshelf | 请求打开编辑/详情面板 |
 | `sireader:switch-dock-tab` | 任意 → dock | 切换侧栏标签（`detail.tab`） |
+| `sireader:rss-updated` | 广播 | RSS 订阅源/文章/稍后读状态变化 |
+| `sireader:tab-switched` | 广播 | 活动阅读器/RSS 阅读器标签切换（同步侧栏目录与标注） |
 | `sireaderSettingsUpdated` | 广播 | 设置变化 |
 
 ### 用户数据位置
@@ -316,14 +324,16 @@ await bookshelfManager.saveSetting(key, value)
   daily.json        每日阅读时长
   groups.json       分组
   records/          每本书的阅读进度与批注
+  rss/              RSS 订阅源、文章索引与正文快照
 <workspace>/data/public/siyuan-sireader/   书籍文件与封面
 ```
 
-### i18n 约定
+### i18n 与 UI 统一约定
 
-- 组件里统一用 `const t = (key, fallback) => props.i18n?.['overview_' + key] || props.i18n?.[key] || fallback`
-- 「思阅」页的词条在 `src/i18n/{zh_CN,en_US}.json`，键名带 `overview_` 前缀，避免与项目通用键冲突
-- 新增文案必须同时补中英文，否则 `docs:check` 不校验但界面会回退中文
+- 全局统一 `import { t } from '@/i18n'`，中英文 `src/i18n/{zh_CN,en_US}.json` 键集合必须 **100% 对称（0 差异）**。
+- 图标统一使用 `<MotionIcon icon="..." />`（`pulsoicon-vue` 按需注册，仅 `:solid="true"` 保留实心，其余自动防思源全局 `svg { fill: currentColor }` 污染）。
+- 悬浮提示统一使用思源原生 `class="ariaLabel" data-position="..." data-tooltip-encoding="none" :aria-label="..."`，禁止使用浏览器原生 `title`。
+- 滚动条沿用全站极细对称胶囊滚动条规范，确保内容始终居中不偏移。
 
 ### 本地调试
 
@@ -348,6 +358,9 @@ POST http://127.0.0.1:<port>/api/ui/reloadUI             {}
 | `docs:gen` 漏跑 | 改 `CHANGELOG.md` 或版本号后必须跑，否则 CI 在 Docs gate 失败 |
 | SVG 属性 NaN | `Math.max(0, NaN)` 仍是 NaN，模板里直接算坐标要逐项兜底 |
 | `window.prompt` / `confirm` | 思源 webview 不支持，改用页面内弹窗 |
+| 打包后启动 TDZ (`Cannot access 'X' before initialization`) | 工具模块禁止在顶层 `import { registerCleanup } from '@/main'` 并执行副作用；统一导出 `initXxx()` 在 `App.vue` 注册清理。正式打包后建议在 JSDOM 中 `require('./dist/index.js')` 做启动冒烟校验 |
+| 思源 v3.9.1+ 同步写锁冲突 | 禁止在插件启动期建立无条件常驻内核 WebSocket（如 `/ws/broadcast`），跨窗口通信统一使用浏览器原生 `BroadcastChannel` 并在卸载时释放 |
+| 翻译引擎设置读取 | 配置位于 `settings.translation.engine`（默认 `azure`）与 `settings.translation.targetLang`（默认 `zh-CN`），与 `Translate.vue` 同源 |
 
 ## Change Strategy
 
@@ -365,7 +378,8 @@ Examples:
 - Import/open bug: `bookOpen.ts` -> `bookshelf.ts` -> `storage.ts`.
 - Settings bug: `useSetting.ts` -> impacted component.
 - Annotation bug: `MarkManager.ts` -> `MarkPanel.vue` / `useReaderMarks.ts` -> format-specific code.
-- Online/WeRead bug: `BookSearch.vue` / `OnlineReader.vue` -> `HttpSources.ts` or `src/weread`.
+- RSS / Read Later bug: `src/rss/RssHub.vue` / `RssReader.vue` -> `storage.ts` / `fetcher.ts` / `extractor.ts` / `anchor.ts`.
+- Online/WeRead bug: `src/online/BookSearch.vue` / `OnlineReader.vue` -> `HttpSources.ts` or `src/weread`.
 
 ## Risk Areas
 

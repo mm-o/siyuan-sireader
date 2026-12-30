@@ -27,6 +27,7 @@ import { BookSearch } from 'pulsoicon-vue/icons/book-search'
 import { Bookmark } from 'pulsoicon-vue/icons/bookmark'
 import { BookmarkPlus } from 'pulsoicon-vue/icons/bookmark-plus'
 import { Check } from 'pulsoicon-vue/icons/check'
+import { CheckCheck } from 'pulsoicon-vue/icons/check-check'
 import { ChevronDown } from 'pulsoicon-vue/icons/chevron-down'
 import { ChevronLeft } from 'pulsoicon-vue/icons/chevron-left'
 import { ChevronRight } from 'pulsoicon-vue/icons/chevron-right'
@@ -55,6 +56,7 @@ import { Library } from 'pulsoicon-vue/icons/library'
 import { LibraryBig } from 'pulsoicon-vue/icons/library-big'
 import { Link } from 'pulsoicon-vue/icons/link'
 import { List } from 'pulsoicon-vue/icons/list'
+import { ListChecks } from 'pulsoicon-vue/icons/list-checks'
 import { ListTree } from 'pulsoicon-vue/icons/list-tree'
 import { Mail } from 'pulsoicon-vue/icons/mail'
 import { MailOpen } from 'pulsoicon-vue/icons/mail-open'
@@ -99,6 +101,7 @@ const ICON_MAP: Record<string, Component> = {
   'bookmark': Bookmark,
   'bookmark-plus': BookmarkPlus,
   'check': Check,
+  'check-check': CheckCheck,
   'chevron-down': ChevronDown,
   'chevron-left': ChevronLeft,
   'chevron-right': ChevronRight,
@@ -127,6 +130,7 @@ const ICON_MAP: Record<string, Component> = {
   'library-big': LibraryBig,
   'link': Link,
   'list': List,
+  'list-checks': ListChecks,
   'list-tree': ListTree,
   'mail': Mail,
   'mail-open': MailOpen,

@@ -1,9 +1,29 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/api', () => ({
+  forwardProxy: vi.fn(),
+  createDocWithMd: vi.fn(async () => 'doc-new-1'),
+  lsNotebooks: vi.fn(async () => ({ notebooks: [{ id: 'nb-1', closed: false }] })),
+  setBlockAttrs: vi.fn(async () => null),
+}))
+vi.mock('@/composables/useSetting', () => ({
+  settingsManager: { get: vi.fn(async () => ({ notebookId: 'nb-1' })) },
+}))
+vi.mock('@/marks/noteInsert', () => ({ ensureNoteDocument: vi.fn(async () => 'doc-fallback') }))
+vi.mock('@/core/storage', () => ({
+  bookRecordKey: (u: string) => ({ name: u, defaultValue: () => ({}) }),
+  removeManagedFileTransactionally: vi.fn(),
+  storageEngine: { read: vi.fn(), mutate: vi.fn(), remove: vi.fn() },
+  writeManagedFile: vi.fn(),
+}))
+
 import { discoverFeedsFromHtml, exportOpml, inferFeedViewType, parseFeed, parseOpml } from '@/rss/parser'
 import { extractArticleFromHtml, htmlToMarkdown, rewriteImageUrl, sanitizeArticleHtml } from '@/rss/extractor'
 import { applyHighlights, createAnchorFromRange, parseAnchor, resolveAnchorToRange, serializeAnchor } from '@/rss/anchor'
-import { isArticleProtected, pruneFeedItems, type RssArticle, type RssFeed } from '@/rss/types'
+import { backgroundSnapshotArticle, cacheRecentSnapshots, saveArticleToSiyuanDoc } from '@/rss/fetcher'
+import { rssStorage } from '@/rss/storage'
+import { isArticleProtected, pruneFeedItems, resolveAutoSnapshotMode, type RssArticle, type RssFeed } from '@/rss/types'
 
 describe('RSS parser & OPML', () => {
   it('parses RSS 2.0 with content:encoded and media enclosures', () => {
@@ -191,5 +211,51 @@ describe('Storage pruning protection', () => {
     const { kept, removedIds } = pruneFeedItems(items, 2)
     expect(removedIds).toEqual(['old-normal'])
     expect(kept.map(i => i.id)).toEqual(expect.arrayContaining(['old-starred', 'old-annotated', 'old-bound', 'mid-normal', 'new-normal']))
+  })
+
+  it('auto-snapshots starred/readLater fallback and caches only latest N uncached items', async () => {
+    const saved: string[] = []
+    const saveSpy = vi.spyOn(rssStorage, 'saveSnapshot').mockImplementation(async (id) => {
+      saved.push(id)
+      return `/public/siyuan-sireader/rss/snapshots/${id}.html`
+    })
+    const patchSpy = vi.spyOn(rssStorage, 'patchArticle').mockImplementation(async (_f, id, patch) => ({
+      id, feedId: 'f1', guid: id, url: '', title: id, publishedAt: 1, fetchedAt: 1, read: false, starred: false, ...patch,
+    }))
+    try {
+      const make = (id: string, hasSnapshot = false): RssArticle => ({
+        id, feedId: 'f1', guid: id, url: '', title: id, feedContent: `<p>${id}</p>`,
+        publishedAt: 1, fetchedAt: 1, read: false, starred: true, hasSnapshot,
+      })
+      // 已有快照不重复写，无快照回退冻结 feedContent
+      await backgroundSnapshotArticle(make('done', true))
+      await backgroundSnapshotArticle(make('a1', false))
+      expect(saved).toEqual(['a1'])
+
+      // cacheRecentSnapshots 仅处理前 limit 篇内未快照项
+      saved.length = 0
+      await cacheRecentSnapshots([make('n1', false), make('n2', true), make('n3', false), make('old4', false)], '', 3)
+      expect(saved).toEqual(['n1', 'n3'])
+
+      // resolveAutoSnapshotMode 兼容 boolean 与 off / recent / all
+      expect(resolveAutoSnapshotMode(undefined)).toBe('off')
+      expect(resolveAutoSnapshotMode(false)).toBe('off')
+      expect(resolveAutoSnapshotMode(true)).toBe('recent')
+      expect(resolveAutoSnapshotMode('recent')).toBe('recent')
+      expect(resolveAutoSnapshotMode('all')).toBe('all')
+
+      // saveArticleToSiyuanDoc 幂等跳过已绑定，未绑定则写入并回写 bindDocId
+      const skipped = await saveArticleToSiyuanDoc({ ...make('b1', true), bindDocId: 'exist-1' })
+      expect(skipped.skipped).toBe(true)
+      expect(skipped.docId).toBe('exist-1')
+
+      const exported = await saveArticleToSiyuanDoc(make('e1', false), { html: '<p>Hello</p>', feedTitle: 'Blog' })
+      expect(exported.skipped).toBeUndefined()
+      expect(exported.docId).toBe('doc-new-1')
+      expect(exported.updated.bindDocId).toBe('doc-new-1')
+    } finally {
+      saveSpy.mockRestore()
+      patchSpy.mockRestore()
+    }
   })
 })

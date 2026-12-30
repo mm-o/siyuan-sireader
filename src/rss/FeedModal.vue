@@ -93,6 +93,15 @@
             </label>
           </div>
 
+          <label class="fm-field">
+            <span>{{ t('rssAutoSnapshotLabel', '本地快照缓存（多设备同步）') }}</span>
+            <select v-model="form.autoSnapshot" class="b3-select">
+              <option value="off">{{ t('rssAutoSnapshotOff', '关闭（仅标星 / 稍后读自动快照）') }}</option>
+              <option value="recent">{{ t('rssAutoSnapshotRecent', '刷新时自动缓存最近 10 篇') }}</option>
+              <option value="all">{{ t('rssAutoSnapshotAll', '刷新时自动缓存该源全部') }}</option>
+            </select>
+          </label>
+
           <p v-if="errorMsg" class="fm-error">{{ errorMsg }}</p>
 
           <!-- 推荐内置订阅源（按分组筛选，点击立即加入并后台统一动画拉取） -->
@@ -191,7 +200,7 @@ import { addFeedOptimistic, saveUrlToReadLater } from './fetcher'
 import { exportOpml, parseOpml } from './parser'
 import { RSS_PRESET_FEEDS, type RssPresetFeed } from './presets'
 import { rssStorage } from './storage'
-import type { RssArticle, RssFeed, RssFetchMode, RssViewType } from './types'
+import { resolveAutoSnapshotMode, type RssArticle, type RssAutoSnapshotMode, type RssFeed, type RssFetchMode, type RssViewType } from './types'
 
 const props = defineProps<{
   visible: boolean
@@ -251,6 +260,7 @@ const form = reactive({
   viewType: 'article' as RssViewType,
   fetchMode: 'auto' as RssFetchMode,
   contentSelector: '',
+  autoSnapshot: 'off' as RssAutoSnapshotMode,
 })
 
 watch(() => props.visible, open => {
@@ -268,6 +278,7 @@ watch(() => props.visible, open => {
     form.viewType = props.editingFeed.viewType || 'article'
     form.fetchMode = props.editingFeed.fetchMode || 'auto'
     form.contentSelector = props.editingFeed.contentSelector || ''
+    form.autoSnapshot = resolveAutoSnapshotMode(props.editingFeed.autoSnapshot)
   } else {
     form.url = ''
     form.title = ''
@@ -275,6 +286,7 @@ watch(() => props.visible, open => {
     form.viewType = 'article'
     form.fetchMode = 'auto'
     form.contentSelector = ''
+    form.autoSnapshot = 'off'
     readLaterUrl.value = ''
   }
 })
@@ -297,6 +309,7 @@ const submitFeed = async () => {
         viewType: form.viewType,
         fetchMode: form.fetchMode,
         contentSelector: form.contentSelector.trim(),
+        autoSnapshot: form.autoSnapshot,
       }
       await rssStorage.patchFeed(props.editingFeed.id, updated)
       emit('feed-saved', updated)
@@ -309,6 +322,7 @@ const submitFeed = async () => {
         viewType: form.viewType,
         fetchMode: form.fetchMode,
         contentSelector: form.contentSelector,
+        autoSnapshot: form.autoSnapshot,
       })
       emit('feeds-added', [feed])
       emit('close')

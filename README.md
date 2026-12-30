@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.3.1-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.3.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,22 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.3.2 (2026-12-30)
+
+### Added
+
+- **Tiered Local Snapshots for Multi-Device RSS Sync**:
+  - **Auto-snapshot on Star / Read Later**: Starring an article or adding it to Read Later now silently fetches and freezes a local snapshot in the background (falling back to feed content if the page is unreachable) for offline reading across synced devices.
+  - **Per-Feed Auto-Cache Policy**: Each feed now supports choosing between *Off (starred / Read Later only)*, *Auto-cache latest 10 articles on refresh*, or *Auto-cache all articles on refresh*, balancing sync performance with offline availability for summary-only or proxy-only feeds.
+- **Multi-Select Batch Actions in RSS Article List**:
+  - Added a multi-select toggle in the article list toolbar (press `Esc` to exit) with card click selection and Select All / Deselect All.
+  - Batch **save local snapshots** or **import articles to SiYuan documents** in one click, automatically skipping already cached or bound items while preserving source metadata and SiReader backlinks.
+
+### Improved
+
+- **Cleaned Up Broken Preset Feeds**: Removed 3 unreachable or blocked preset feeds (CoolShell, Zhihu Daily, 36Kr), keeping 15 verified working feeds.
+- **Refined Article Toolbar Icons**: Updated the multi-select and mark-all-as-read buttons with clearer animated line icons.
 
 ## v3.3.1 (2026-12-30)
 

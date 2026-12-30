@@ -1,8 +1,11 @@
-import { forwardProxy } from '@/api'
-import { extractArticleFromHtml, sanitizeArticleHtml } from './extractor'
+import { createDocWithMd, forwardProxy, lsNotebooks, setBlockAttrs } from '@/api'
+import { settingsManager } from '@/composables/useSetting'
+import { t } from '@/i18n'
+import { ensureNoteDocument } from '@/marks/noteInsert'
+import { extractArticleFromHtml, htmlToMarkdown, sanitizeArticleHtml } from './extractor'
 import { discoverFeedsFromHtml, faviconForUrl, hashString, inferFeedViewType, parseFeed } from './parser'
 import { rssStorage } from './storage'
-import { READ_LATER_FEED_ID, type RssArticle, type RssFeed, type RssFetchMode, type RssViewType } from './types'
+import { AUTO_SNAPSHOT_LIMIT, READ_LATER_FEED_ID, resolveAutoSnapshotMode, rssArticleBookUrl, type RssArticle, type RssAutoSnapshotMode, type RssFeed, type RssFetchMode, type RssViewType } from './types'
 
 const DEFAULT_HEADERS = [
   { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 SiReader/1.0' },
@@ -61,12 +64,13 @@ const buildArticles = (feedId: string, parsed: ReturnType<typeof parseFeed>): Rs
 /** 乐观添加订阅源：先立刻落盘占位并在左侧显示，随后由调用方触发后台拉取与自动发现 */
 export const addFeedOptimistic = async (
   rawUrl: string,
-  options: { group?: string; title?: string; viewType?: RssViewType; fetchMode?: RssFetchMode; contentSelector?: string } = {},
+  options: { group?: string; title?: string; viewType?: RssViewType; fetchMode?: RssFetchMode; contentSelector?: string; autoSnapshot?: RssAutoSnapshotMode | boolean } = {},
 ): Promise<RssFeed> => {
   const targetUrl = normalizeInputUrl(rawUrl)
   if (!targetUrl) throw new Error('Invalid URL')
   const host = (() => { try { return new URL(targetUrl).hostname } catch { return targetUrl } })()
   const feedId = hashString(targetUrl)
+  const snapMode = resolveAutoSnapshotMode(options.autoSnapshot)
   const feed: RssFeed = {
     id: feedId,
     title: options.title?.trim() || host,
@@ -78,6 +82,7 @@ export const addFeedOptimistic = async (
     viewType: options.viewType || 'article',
     fetchMode: options.fetchMode || 'auto',
     contentSelector: options.contentSelector?.trim() || '',
+    ...(snapMode !== 'off' ? { autoSnapshot: snapMode } : {}),
     lastError: '',
     createdAt: Date.now(),
   }
@@ -112,7 +117,7 @@ export const refreshFeed = async (feed: RssFeed): Promise<{ added: number; notMo
       parsed = parseFeed(res.body, targetUrl)
     }
 
-    const { added } = await rssStorage.mergeFeedItems(feed.id, buildArticles(feed.id, parsed))
+    const { items, added } = await rssStorage.mergeFeedItems(feed.id, buildArticles(feed.id, parsed))
     const isPlaceholderTitle = !feed.lastFetched && (() => { try { return feed.title === new URL(feed.url).hostname } catch { return false } })()
     await rssStorage.patchFeed(feed.id, {
       url: targetUrl,
@@ -126,6 +131,8 @@ export const refreshFeed = async (feed: RssFeed): Promise<{ added: number; notMo
       siteUrl: parsed.siteUrl || feed.siteUrl,
       ...(!feed.lastFetched && feed.viewType === 'article' ? { viewType: inferFeedViewType(targetUrl, parsed.items) } : {}),
     })
+    const snapMode = resolveAutoSnapshotMode(feed.autoSnapshot)
+    if (snapMode !== 'off') void cacheRecentSnapshots(items, feed.contentSelector, snapMode === 'all' ? items.length : AUTO_SNAPSHOT_LIMIT)
     return { added }
   } catch (err: any) {
     const message = err instanceof Error ? err.message : String(err)
@@ -184,6 +191,97 @@ export const freezeFeedContent = async (article: RssArticle): Promise<{ html: st
   await rssStorage.saveSnapshot(article.id, sanitized.html)
   const updated = await rssStorage.patchArticle(article.feedId, article.id, { hasSnapshot: true }) || { ...article, hasSnapshot: true }
   return { html: sanitized.html, updated }
+}
+
+const inflightSnapshots = new Set<string>()
+
+/** 后台静默为单篇文章冻结本地快照（优先抓取原文全文，失败自动降级冻结 Feed 内容） */
+export const backgroundSnapshotArticle = async (article: RssArticle, contentSelector?: string): Promise<RssArticle | null> => {
+  if (article.hasSnapshot || inflightSnapshots.has(article.id)) return null
+  inflightSnapshots.add(article.id)
+  try {
+    if (article.url) {
+      try {
+        const res = await fetchAndFreezeArticle(article, { contentSelector })
+        if (res.html) return res.updated
+      } catch {}
+    }
+    if (article.feedContent || article.summary) {
+      const res = await freezeFeedContent(article)
+      return res.updated
+    }
+    return null
+  } catch {
+    return null
+  } finally {
+    inflightSnapshots.delete(article.id)
+  }
+}
+
+/** 单源刷新后后台串行缓存最近 N 篇未快照文章（温和防反爬、不阻塞刷新流程） */
+export const cacheRecentSnapshots = async (
+  items: RssArticle[],
+  contentSelector?: string,
+  limit = AUTO_SNAPSHOT_LIMIT,
+): Promise<void> => {
+  for (const item of items.slice(0, limit)) {
+    if (!item.hasSnapshot) await backgroundSnapshotArticle(item, contentSelector)
+  }
+}
+
+const formatIsoDate = (ts?: number) => {
+  if (!ts) return ''
+  const d = new Date(ts)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** 统一导出单篇 RSS 文章到思源文档并绑定（单篇与批量多选共用） */
+export const saveArticleToSiyuanDoc = async (
+  article: RssArticle,
+  options: { html?: string; feedTitle?: string; contentSelector?: string } = {},
+): Promise<{ docId: string; docName: string; skipped?: boolean; updated: RssArticle }> => {
+  if (article.bindDocId) {
+    return { docId: article.bindDocId, docName: article.bindDocName || article.title, skipped: true, updated: article }
+  }
+  let current = article
+  let html = options.html || ''
+  if (!html && current.hasSnapshot) html = (await rssStorage.loadSnapshot(current.id)) || ''
+  if (!html) {
+    const snapped = await backgroundSnapshotArticle(current, options.contentSelector)
+    if (snapped) current = snapped
+    if (current.hasSnapshot) html = (await rssStorage.loadSnapshot(current.id)) || ''
+  }
+  if (!html) html = sanitizeArticleHtml(current.feedContent || `<p>${current.summary || ''}</p>`, current.url).html
+
+  const settings = await settingsManager.get()
+  const bookUrl = rssArticleBookUrl(current.id)
+  const safeTitle = current.title.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'RSS Article'
+  const bodyMd = htmlToMarkdown(html, current.url)
+  const backlink = `sireader://open?url=${encodeURIComponent(bookUrl)}`
+  const metaLines = [
+    current.url ? `- **${t('rssOriginalLink', '原文链接')}**: [${current.url}](${current.url})` : '',
+    options.feedTitle ? `- **${t('rssSource', '来源')}**: ${options.feedTitle}` : '',
+    current.author ? `- **${t('author', '作者')}**: ${current.author}` : '',
+    `- **${t('rssPublishedAt', '发布时间')}**: ${formatIsoDate(current.publishedAt)}`,
+    `- **${t('rssOpenInSireader', '思阅回链')}**: [${t('rssBackToReader', '回到思阅阅读')}](${backlink})`,
+  ].filter(Boolean).join('\n')
+  const fullMd = `${metaLines}\n\n---\n\n${bodyMd}`
+
+  let docId = ''
+  if (settings.notebookId) {
+    docId = await createDocWithMd(settings.notebookId, `/${safeTitle}`, fullMd)
+  } else {
+    const notebooks = (await lsNotebooks().catch(() => null))?.notebooks || []
+    const nb = notebooks.find((n: any) => !n.closed)?.id
+    if (nb) docId = await createDocWithMd(nb, `/${safeTitle}`, fullMd)
+    else docId = await ensureNoteDocument(safeTitle, settings, bookUrl)
+  }
+  if (!docId) throw new Error('Failed to create document')
+  await setBlockAttrs(docId, { 'custom-sireader-rss-url': current.url || bookUrl }).catch(() => {})
+  const updated = await rssStorage.patchArticle(current.feedId, current.id, { bindDocId: docId, bindDocName: safeTitle })
+    || { ...current, bindDocId: docId, bindDocName: safeTitle }
+  return { docId, docName: safeTitle, updated }
 }
 
 /** 稍后读：抓取任意网页 URL，用 Defuddle 抽取正文并冻结快照保存 */

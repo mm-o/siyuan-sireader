@@ -354,7 +354,6 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { openTab, showMessage } from 'siyuan'
 import { t } from '@/i18n'
-import { createDocWithMd, lsNotebooks, setBlockAttrs } from '@/api'
 import { usePlugin } from '@/main'
 import { settingsManager } from '@/composables/useSetting'
 import { useLicense } from '@/core/license'
@@ -366,14 +365,13 @@ import { createTooltip, getColorMap, hideTooltip, showTooltip } from '@/marks/Ma
 import MotionIcon from '@/components/ui/MotionIcon.vue'
 import MarkPanel from '@/marks/MarkPanel.vue'
 import { appendBlockWithRetry } from '@/marks/copy'
-import { ensureNoteDocument } from '@/marks/noteInsert'
 import { parseMarkShortcut } from '@/utils/keyboard'
 import { translators } from '@/utils/translator'
 import { getTTSController } from '@/tts/TTSPlayer'
 import type { Annotation } from '@/core/database'
 import { applyHighlights, createAnchorFromRange, parseAnchor, serializeAnchor } from './anchor'
-import { buildProxyImageUrl, extractHeadingsFromElement, htmlToMarkdown, sanitizeArticleHtml, type TocHeading } from './extractor'
-import { fetchAndFreezeArticle, freezeFeedContent } from './fetcher'
+import { buildProxyImageUrl, extractHeadingsFromElement, sanitizeArticleHtml, type TocHeading } from './extractor'
+import { backgroundSnapshotArticle, fetchAndFreezeArticle, freezeFeedContent, saveArticleToSiyuanDoc } from './fetcher'
 import { rssStorage } from './storage'
 import { createRssTTSSource } from './ttsSource'
 import { READ_LATER_FEED_ID, rssArticleBookUrl, type RssArticle, type RssFeed, type RssTextAnchor } from './types'
@@ -446,6 +444,9 @@ const updateArticleLocal = async (patch: Partial<RssArticle>, target = article.v
   if (next && article.value.id === target.id) {
     article.value = next
     emit('updated', next)
+  }
+  if ((patch.starred || patch.readLater) && !(next || optimistic).hasSnapshot) {
+    void backgroundSnapshotArticle(next || optimistic, props.feed?.contentSelector)
   }
 }
 
@@ -1324,30 +1325,13 @@ const handleSaveOrOpenDoc = async () => {
   savingDoc.value = true
   try {
     await ensureSnapshotBeforeMark()
-    const settings = await settingsManager.get()
-    const safeTitle = article.value.title.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'RSS Article'
-    const bodyMd = htmlToMarkdown(renderedHtml.value, article.value.url)
-    const metaLines = [
-      article.value.url ? `- **${t('rssOriginalLink', '原文链接')}**: [${article.value.url}](${article.value.url})` : '',
-      feedTitle.value ? `- **${t('rssSource', '来源')}**: ${feedTitle.value}` : '',
-      article.value.author ? `- **${t('author', '作者')}**: ${article.value.author}` : '',
-      `- **${t('rssPublishedAt', '发布时间')}**: ${formatDate(article.value.publishedAt)}`,
-      `- **${t('rssOpenInSireader', '思阅回链')}**: [${t('rssBackToReader', '回到思阅阅读')}](${buildBacklink()})`,
-    ].filter(Boolean).join('\n')
-    const fullMd = `${metaLines}\n\n---\n\n${bodyMd}`
-
-    let docId = ''
-    if (settings.notebookId) {
-      docId = await createDocWithMd(settings.notebookId, `/${safeTitle}`, fullMd)
-    } else {
-      const notebooks = (await lsNotebooks().catch(() => null))?.notebooks || []
-      const nb = notebooks.find((n: any) => !n.closed)?.id
-      if (nb) docId = await createDocWithMd(nb, `/${safeTitle}`, fullMd)
-      else docId = await ensureNoteDocument(safeTitle, settings, bookUrl.value)
-    }
-    if (!docId) throw new Error('Failed to create document')
-    await setBlockAttrs(docId, { 'custom-sireader-rss-url': article.value.url || bookUrl.value }).catch(() => {})
-    await updateArticleLocal({ bindDocId: docId, bindDocName: safeTitle })
+    const res = await saveArticleToSiyuanDoc(article.value, {
+      html: renderedHtml.value,
+      feedTitle: feedTitle.value,
+      contentSelector: props.feed?.contentSelector,
+    })
+    article.value = res.updated
+    emit('updated', res.updated)
     showMessage(t('rssSavedToSiyuan', '已保存到思源文档'), 2500)
   } catch (err: any) {
     showMessage(`${t('rssSaveDocFailed', '保存思源文档失败')}: ${err?.message || err}`, 3500, 'error')

@@ -1,10 +1,12 @@
 export type RssViewType = 'article' | 'media' | 'video' | 'social'
 export type RssFetchMode = 'auto' | 'feed' | 'fulltext' | 'web'
+export type RssAutoSnapshotMode = 'off' | 'recent' | 'all'
 export type RssSmartView = 'all' | 'today' | 'unread' | 'starred' | 'annotated' | 'readLater'
 
 export const READ_LATER_FEED_ID = '__read_later__'
 export const RSS_BOOK_PREFIX = 'rss://'
 export const MAX_ITEMS_PER_FEED = 200
+export const AUTO_SNAPSHOT_LIMIT = 10
 
 export interface RssEnclosure {
   url: string
@@ -23,6 +25,7 @@ export interface RssFeed {
   viewType: RssViewType
   fetchMode: RssFetchMode
   contentSelector?: string
+  autoSnapshot?: RssAutoSnapshotMode | boolean
   etag?: string
   lastModified?: string
   lastFetched?: number
@@ -110,6 +113,10 @@ export interface OpmlOutline {
 export const rssArticleBookUrl = (articleId: string) => `${RSS_BOOK_PREFIX}${articleId}`
 export const parseRssArticleId = (bookUrl = '') =>
   bookUrl.startsWith(RSS_BOOK_PREFIX) ? bookUrl.slice(RSS_BOOK_PREFIX.length) : ''
+
+/** 兼容旧版 boolean 与新版 off / recent / all 自动快照配置 */
+export const resolveAutoSnapshotMode = (v?: RssAutoSnapshotMode | boolean): RssAutoSnapshotMode =>
+  v === 'all' ? 'all' : (v === true || v === 'recent' ? 'recent' : 'off')
 
 /** 受保护的文章（星标 / 稍后读 / 已绑定思源文档 / 有标注）永不自动清理 */
 export const isArticleProtected = (item: Pick<RssArticle, 'starred' | 'readLater' | 'bindDocId' | 'annotationCount'>) =>
