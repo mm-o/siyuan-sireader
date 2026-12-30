@@ -183,7 +183,7 @@
     <div class="rr-body">
       <!-- 模式 A：沉浸阅读模式 -->
       <div v-show="mode === 'reader'" ref="scrollRef" class="rr-scroll" @scroll.passive="onReaderScroll">
-        <article class="rr-article" :style="articleStyle">
+        <article class="rr-article" :class="'is-trans-' + translateMode" :style="articleStyle">
           <header class="rr-header">
             <div class="rr-meta-top">
               <span v-if="feedTitle" class="rr-source-tag">{{ feedTitle }}</span>
@@ -192,9 +192,10 @@
               <span v-if="article.hasSnapshot" class="rr-snap-tag">{{ t('rssSnapshot', '本地快照') }}</span>
             </div>
             <h1 class="rr-title">
-              <a v-if="article.url" :href="article.url" target="_blank" rel="noopener noreferrer">{{ article.title }}</a>
-              <template v-else>{{ article.title }}</template>
+              <a v-if="article.url" :href="article.url" target="_blank" rel="noopener noreferrer">{{ translateMode === 'replace' && translatedTitle ? translatedTitle : article.title }}</a>
+              <template v-else>{{ translateMode === 'replace' && translatedTitle ? translatedTitle : article.title }}</template>
             </h1>
+            <p v-if="translatedTitle && translateMode === 'bilingual'" class="rr-title-trans">{{ translatedTitle }}</p>
           </header>
 
           <!-- 播客/音频附件常驻播放条 -->
@@ -259,18 +260,18 @@
         </div>
       </div>
 
-      <!-- 环形进度 · 回到顶部悬浮按钮 -->
-      <Transition name="rr-top-fade">
+      <!-- 右下角悬浮操作组：全文翻译（上）+ 环形进度回到顶部（下） -->
+      <div v-if="mode === 'reader'" class="rr-fab-stack">
         <button
-          v-if="mode === 'reader' && showBackTop"
           type="button"
-          class="rr-back-top ariaLabel"
+          class="rr-fab ariaLabel"
+          :class="{ on: translateMode === 'bilingual' || translating, 'is-replace': translateMode === 'replace' }"
           data-position="west"
           data-tooltip-encoding="none"
-          :aria-label="`${t('rssBackToTop', '回到顶部')} · ${Math.round(readProgress * 100)}%`"
-          @click="scrollToTop"
+          :aria-label="translateBtnLabel"
+          @click="handleToggleFullTranslate"
         >
-          <svg class="rr-back-ring" viewBox="0 0 36 36" aria-hidden="true">
+          <svg v-if="translating && translateTotal > 0" class="rr-back-ring" viewBox="0 0 36 36" aria-hidden="true">
             <circle class="rr-back-ring-track" cx="18" cy="18" r="16" />
             <circle
               class="rr-back-ring-fill"
@@ -278,12 +279,37 @@
               cy="18"
               r="16"
               :stroke-dasharray="RING_CIRC"
-              :stroke-dashoffset="RING_CIRC * (1 - readProgress)"
+              :stroke-dashoffset="RING_CIRC * (1 - translateDone / translateTotal)"
             />
           </svg>
-          <MotionIcon icon="arrow-up" :size="15" />
+          <MotionIcon icon="languages" :size="15" />
         </button>
-      </Transition>
+
+        <Transition name="rr-top-fade">
+          <button
+            v-if="showBackTop"
+            type="button"
+            class="rr-fab ariaLabel"
+            data-position="west"
+            data-tooltip-encoding="none"
+            :aria-label="`${t('rssBackToTop', '回到顶部')} · ${Math.round(readProgress * 100)}%`"
+            @click="scrollToTop"
+          >
+            <svg class="rr-back-ring" viewBox="0 0 36 36" aria-hidden="true">
+              <circle class="rr-back-ring-track" cx="18" cy="18" r="16" />
+              <circle
+                class="rr-back-ring-fill"
+                cx="18"
+                cy="18"
+                r="16"
+                :stroke-dasharray="RING_CIRC"
+                :stroke-dashoffset="RING_CIRC * (1 - readProgress)"
+              />
+            </svg>
+            <MotionIcon icon="arrow-up" :size="15" />
+          </button>
+        </Transition>
+      </div>
     </div>
 
     <!-- 统一复用思阅原生标注浮窗（高亮/批注/标签/闪卡/发送到思源/词典/翻译/朗读/快捷键） -->
@@ -342,6 +368,7 @@ import MarkPanel from '@/marks/MarkPanel.vue'
 import { appendBlockWithRetry } from '@/marks/copy'
 import { ensureNoteDocument } from '@/marks/noteInsert'
 import { parseMarkShortcut } from '@/utils/keyboard'
+import { translators } from '@/utils/translator'
 import { getTTSController } from '@/tts/TTSPlayer'
 import type { Annotation } from '@/core/database'
 import { applyHighlights, createAnchorFromRange, parseAnchor, serializeAnchor } from './anchor'
@@ -595,6 +622,218 @@ const RING_CIRC = 2 * Math.PI * 16
 const readProgress = ref(0)
 const showBackTop = ref(false)
 
+// ===== 全文翻译（双语对照 / 源头原生 Text 节点替换，100% 保留表格/加粗/链接/代码等全部排版） =====
+type TranslateMode = 'off' | 'bilingual' | 'replace'
+interface TranslatedTextEntry { node: Text; orig: string; trans: string }
+const BLOCK_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, li, td, th, dt, dd, blockquote, figcaption, summary, div'
+const translating = ref(false)
+const hasTranslation = ref(false)
+const translateMode = ref<TranslateMode>('off')
+const translatedTitle = ref('')
+const translateDone = ref(0)
+const translateTotal = ref(0)
+const translatedEntries: TranslatedTextEntry[] = []
+let translateSeq = 0
+
+const translateBtnLabel = computed(() => {
+  if (translating.value) return `${t('rssTranslating', '正在翻译')} ${translateDone.value}/${translateTotal.value}`
+  if (hasTranslation.value) {
+    if (translateMode.value === 'bilingual') return t('rssTransBilingual', '双语对照 · 点击切换为译文替换')
+    if (translateMode.value === 'replace') return t('rssTransReplace', '译文替换 · 点击恢复原文')
+    return t('rssTransOriginal', '原文模式 · 点击显示双语对照')
+  }
+  return t('rssTranslateArticle', '全文翻译')
+})
+
+const isAlreadyTargetLang = (text: string, lang: string, minLen = 4) => {
+  const clean = text.replace(/https?:\/\/\S+|\s+/g, '')
+  if (clean.length < minLen) return true
+  if (lang.startsWith('zh')) {
+    const cjk = (clean.match(/[\u4e00-\u9fff]/g) || []).length
+    return cjk / clean.length > 0.45
+  }
+  if (lang === 'en') {
+    const latin = (clean.match(/[A-Za-z]/g) || []).length
+    return latin / clean.length > 0.85
+  }
+  return false
+}
+
+/** 源头切换所有已译 Text 节点为原文或译文（零破坏任何 DOM 结构、表格、链接、加粗与标注） */
+const applyTextNodeMode = (mode: TranslateMode) => {
+  const useTrans = mode === 'replace'
+  for (const item of translatedEntries) {
+    if (item.node.isConnected) item.node.nodeValue = useTrans ? item.trans : item.orig
+  }
+}
+
+const resetTranslation = () => {
+  translateSeq++
+  applyTextNodeMode('off')
+  translatedEntries.length = 0
+  translating.value = false
+  hasTranslation.value = false
+  translateMode.value = 'off'
+  translatedTitle.value = ''
+  translateDone.value = 0
+  translateTotal.value = 0
+  contentRef.value?.querySelectorAll('.rr-trans-block').forEach(el => el.remove())
+}
+
+const collectTextNodes = (container: HTMLElement) => {
+  const list: Text[] = []
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT)
+  for (let cur = walker.nextNode() as Text | null; cur; cur = walker.nextNode() as Text | null) {
+    if (!cur.nodeValue?.trim()) continue
+    if (cur.parentElement?.closest('pre, code, kbd, samp, var, script, style, button, svg, math, .rr-trans-block')) continue
+    list.push(cur)
+  }
+  return list
+}
+
+const formatWithSpaces = (orig: string, translated: string) => {
+  const lead = orig.match(/^\s*/)?.[0] || ''
+  const trail = orig.match(/\s*$/)?.[0] || ''
+  return `${lead}${translated.trim()}${trail}`
+}
+
+/** 翻译一组属于同一容器的原生 Text 节点，并按容器类型生成双语对照节点（表格内嵌、块级后置） */
+const translateBlockGroup = async (
+  block: HTMLElement,
+  origNodes: Text[],
+  translate: (s: string) => Promise<string>,
+  seq: number,
+) => {
+  const parts = origNodes.map(n => n.nodeValue!.trim().replace(/\s+/g, ' '))
+  const joined = parts.join('\n')
+  const res = (await translate(joined))?.trim()
+  if (seq !== translateSeq || !res || res === joined) return false
+
+  let translatedParts = res.split(/\r?\n/)
+  if (translatedParts.length !== origNodes.length) {
+    translatedParts = await Promise.all(parts.map(p => translate(p).then(r => r?.trim() || p).catch(() => p)))
+    if (seq !== translateSeq) return false
+  }
+
+  const nextValues = origNodes.map((n, i) => formatWithSpaces(n.nodeValue || '', translatedParts[i] || parts[i]))
+  if (nextValues.every((v, i) => v === origNodes[i].nodeValue)) return false
+
+  // 1. 生成双语对照块：直接克隆原容器并就地替换其对应 Text 节点，100% 保留加粗/斜体/链接/行内代码
+  const isCell = block.tagName === 'TD' || block.tagName === 'TH'
+  const isContainerWrapper = !isCell && Boolean(block.querySelector('p, h1, h2, h3, h4, h5, h6, li, table, blockquote, pre'))
+  if (isContainerWrapper) {
+    const inline = document.createElement('div')
+    inline.className = 'rr-trans-block'
+    inline.textContent = translatedParts.join(' ')
+    block.appendChild(inline)
+  } else {
+    const clone = block.cloneNode(true) as HTMLElement
+    clone.removeAttribute('id')
+    clone.querySelectorAll('[id]').forEach(n => n.removeAttribute('id'))
+    clone.querySelectorAll('button').forEach(n => n.remove())
+    clone.querySelectorAll('mark.sr-rss-hl').forEach(m => m.replaceWith(...Array.from(m.childNodes)))
+    const cloneNodes = collectTextNodes(clone)
+    if (cloneNodes.length === origNodes.length) {
+      cloneNodes.forEach((n, i) => { n.nodeValue = nextValues[i] })
+    } else {
+      clone.textContent = translatedParts.join(' ')
+    }
+    if (isCell) {
+      const cellBox = document.createElement('div')
+      cellBox.className = 'rr-trans-block is-cell'
+      cellBox.append(...Array.from(clone.childNodes))
+      block.appendChild(cellBox)
+    } else {
+      clone.classList.add('rr-trans-block')
+      block.insertAdjacentElement('afterend', clone)
+    }
+  }
+
+  // 2. 记录原 Text 节点的原文/译文映射，替换模式下直接原地改写 nodeValue，零 DOM 破坏
+  origNodes.forEach((node, i) => {
+    const entry: TranslatedTextEntry = { node, orig: node.nodeValue || '', trans: nextValues[i] }
+    translatedEntries.push(entry)
+    if (translateMode.value === 'replace' && node.isConnected) node.nodeValue = entry.trans
+  })
+  return true
+}
+
+const handleToggleFullTranslate = async () => {
+  if (translating.value) {
+    translateSeq++
+    translating.value = false
+    if (translatedEntries.length || translatedTitle.value) hasTranslation.value = true
+    else translateMode.value = 'off'
+    return
+  }
+  if (hasTranslation.value) {
+    const next: TranslateMode = translateMode.value === 'bilingual' ? 'replace' : translateMode.value === 'replace' ? 'off' : 'bilingual'
+    translateMode.value = next
+    applyTextNodeMode(next)
+    return
+  }
+  const root = contentRef.value
+  if (!root) return
+
+  const liveSettings = (window as any).__sireader_settings || readerSettings.value || {}
+  const rawEngine = liveSettings?.translation?.engine as keyof typeof translators | undefined
+  const engineKey: keyof typeof translators = rawEngine && translators[rawEngine] ? rawEngine : 'azure'
+  const targetLang = liveSettings?.translation?.targetLang || 'zh-CN'
+  const engine = translators[engineKey]
+  const seq = ++translateSeq
+
+  // 从源头遍历整篇所有可见 Text 节点并按最近块级容器自动分组（覆盖段落/标题/列表/引用/表格单元格/自定义 div）
+  const groups = new Map<HTMLElement, Text[]>()
+  for (const node of collectTextNodes(root)) {
+    const host = (node.parentElement?.closest(BLOCK_SELECTOR) as HTMLElement | null) || root
+    const bucket = groups.get(host)
+    if (bucket) bucket.push(node)
+    else groups.set(host, [node])
+  }
+
+  const tasks: Array<() => Promise<void>> = []
+  const rawTitle = article.value.title?.trim() || ''
+  if (rawTitle && !isAlreadyTargetLang(rawTitle, targetLang)) {
+    tasks.push(async () => {
+      const res = (await engine.translate(rawTitle, targetLang))?.trim()
+      if (seq === translateSeq && res && res !== rawTitle) translatedTitle.value = res
+    })
+  }
+  for (const [block, nodes] of groups) {
+    const minLen = block.tagName === 'TD' || block.tagName === 'TH' ? 2 : 4
+    const combined = nodes.map(n => n.nodeValue?.trim() || '').join(' ').trim()
+    if (isAlreadyTargetLang(combined, targetLang, minLen)) continue
+    tasks.push(async () => {
+      await translateBlockGroup(block, nodes, s => engine.translate(s, targetLang), seq)
+    })
+  }
+  if (!tasks.length) return
+
+  translating.value = true
+  translateMode.value = 'bilingual'
+  translateDone.value = 0
+  translateTotal.value = tasks.length
+  let cursor = 0
+  let succeeded = 0
+
+  const worker = async () => {
+    while (cursor < tasks.length && seq === translateSeq) {
+      const task = tasks[cursor++]
+      try { await task(); succeeded++ } catch {}
+      if (seq === translateSeq) translateDone.value++
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, tasks.length) }, worker))
+  if (seq !== translateSeq) return
+  translating.value = false
+  if (succeeded > 0) {
+    hasTranslation.value = true
+  } else {
+    translateMode.value = 'off'
+    showMessage(t('translateFailed', '翻译失败，请在设置中检查翻译引擎'), 2800, 'error')
+  }
+}
+
 const updateScrollMetrics = () => {
   const container = scrollRef.value
   if (!container) return
@@ -814,6 +1053,7 @@ const handleFetchFulltext = async () => {
       return
     }
     article.value = res.updated
+    resetTranslation()
     renderedHtml.value = res.html
     emit('updated', article.value)
     await nextTick()
@@ -856,6 +1096,7 @@ const captureFromWebview = async () => {
     if (!rawHtml) throw new Error('Empty page')
     const res = await fetchAndFreezeArticle(article.value, { contentSelector: props.feed?.contentSelector, force: true, rawHtml })
     article.value = res.updated
+    resetTranslation()
     renderedHtml.value = res.html
     mode.value = 'reader'
     emit('updated', article.value)
@@ -1154,6 +1395,7 @@ watch(() => props.article, next => {
 watch(() => props.article.id, () => {
   article.value = { ...props.article }
   mode.value = props.feed?.fetchMode === 'web' ? 'web' : 'reader'
+  resetTranslation()
   if (scrollRef.value) scrollRef.value.scrollTop = 0
   readProgress.value = 0
   showBackTop.value = false
@@ -1200,6 +1442,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  translateSeq++
   tabObserver?.disconnect()
   tabObserver = null
   if (scrollRaf) cancelAnimationFrame(scrollRaf)
@@ -1247,23 +1490,35 @@ onUnmounted(() => {
 .rr-badge { position: absolute; top: 0; right: 0; min-width: 13px; height: 13px; padding: 0 3px; border-radius: 999px; background: var(--b3-theme-primary); color: var(--b3-theme-on-primary); font-size: 9px; line-height: 13px; font-style: normal; font-weight: 600; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 
 /* 阅读区较窄时顶栏文字按钮自动收为纯图标（均有思源 ariaLabel 提示），绝不换行或裁剪 */
-@container rr (max-width: 580px) {
+@container rr (max-width: 620px) {
   .rr-bar { padding: 0 8px; gap: 4px; }
   .rr-mode-seg button { width: 26px; padding: 0; }
-  .rr-mode-seg button span, .rr-btn span { display: none; }
+  .rr-mode-seg button > span:not(.sr-motion-icon), .rr-btn > span:not(.sr-motion-icon) { display: none !important; }
   .rr-btn { width: 27px; padding: 0; border-color: transparent; }
   .rr-actions { gap: 2px; }
 }
 
 .rr-body { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; }
-.rr-back-top { position: absolute; right: 18px; bottom: 18px; z-index: 12; width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%; background: color-mix(in srgb, var(--b3-theme-surface) 88%, transparent); backdrop-filter: blur(10px); color: var(--b3-theme-on-surface-variant); box-shadow: 0 4px 14px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .06); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), color .15s, background .15s, box-shadow .18s; }
-.rr-back-top:hover { color: var(--b3-theme-primary); background: var(--b3-theme-surface); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0, 0, 0, .16); }
-.rr-back-top:active { transform: translateY(0) scale(.95); }
+.rr-fab-stack { position: absolute; right: 18px; bottom: 18px; z-index: 12; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.rr-fab { position: relative; width: 36px; height: 36px; padding: 0; border: none; border-radius: 50%; background: color-mix(in srgb, var(--b3-theme-surface) 88%, transparent); backdrop-filter: blur(10px); color: var(--b3-theme-on-surface-variant); box-shadow: 0 4px 14px rgba(0, 0, 0, .12), 0 1px 3px rgba(0, 0, 0, .06); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: transform .18s cubic-bezier(.34, 1.56, .64, 1), color .15s, background .15s, box-shadow .18s; }
+.rr-fab:hover { color: var(--b3-theme-primary); background: var(--b3-theme-surface); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0, 0, 0, .16); }
+.rr-fab.on { color: var(--b3-theme-primary); background: color-mix(in srgb, var(--b3-theme-primary-lightest) 82%, var(--b3-theme-surface)); }
+.rr-fab.is-replace { background: var(--b3-theme-primary); color: var(--b3-theme-on-primary); }
+.rr-fab.is-replace:hover { background: var(--b3-theme-primary); color: var(--b3-theme-on-primary); filter: brightness(1.08); }
+.rr-fab:active { transform: translateY(0) scale(.95); }
 .rr-back-ring { position: absolute; inset: 0; width: 36px; height: 36px; transform: rotate(-90deg); pointer-events: none; }
 .rr-back-ring-track { fill: none !important; stroke: color-mix(in srgb, var(--b3-border-color) 75%, transparent); stroke-width: 2; }
 .rr-back-ring-fill { fill: none !important; stroke: var(--b3-theme-primary); stroke-width: 2.2; stroke-linecap: round; transition: stroke-dashoffset .12s linear; }
 .rr-top-fade-enter-active, .rr-top-fade-leave-active { transition: opacity .2s ease, transform .2s ease; }
 .rr-top-fade-enter-from, .rr-top-fade-leave-to { opacity: 0; transform: translateY(8px) scale(.88); }
+.rr-title-trans { margin: 8px 0 0; font-size: 15.5px; line-height: 1.55; font-weight: 500; color: var(--b3-theme-on-surface-variant); animation: rr-trans-in .22s ease; }
+.rr-article:not(.is-trans-bilingual) .rr-content :deep(.rr-trans-block) { display: none; }
+/* 双语对照（普通块轻盈左侧竖线；表格单元格内嵌紧凑对照；避免图文块重复出图） */
+.rr-article.is-trans-bilingual .rr-content :deep(.rr-trans-block) { margin: -8px 0 16px; padding: 3px 0 3px 12px; border-left: 2px solid color-mix(in srgb, var(--b3-theme-primary) 42%, transparent); border-radius: 0; background: transparent; color: color-mix(in srgb, var(--b3-theme-on-background) 76%, var(--b3-theme-on-surface-variant)); font-size: .94em; font-weight: 400; line-height: 1.78; list-style: none; animation: rr-trans-in .22s ease; }
+.rr-article.is-trans-bilingual .rr-content :deep(.rr-trans-block.is-cell) { margin: 4px 0 0; padding: 2px 0 0 8px; font-size: .92em; line-height: 1.55; }
+.rr-article.is-trans-bilingual .rr-content :deep(.rr-trans-block :is(img, video, audio, iframe, svg)) { display: none; }
+.rr-article.is-trans-bilingual .rr-content :deep(:is(h1, h2, h3, h4, h5, h6).rr-trans-block) { margin: -6px 0 12px; font-weight: 600; color: var(--b3-theme-on-surface-variant); }
+@keyframes rr-trans-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 .rr-scroll { flex: 1; overflow-y: auto; padding: clamp(18px, 3vw, 32px) clamp(16px, 3.2vw, 36px) 68px; user-select: text; -webkit-user-select: text; }
 .rr-article { max-width: 740px; margin: 0 auto; font-size: var(--rr-font-size, 16px); line-height: var(--rr-line-height, 1.82); font-family: var(--rr-font-family, inherit); user-select: text; -webkit-user-select: text; }
 .rr-article :deep(*) { user-select: text; -webkit-user-select: text; }

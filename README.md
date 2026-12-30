@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.3.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.3.1-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,22 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.3.1 (2026-12-30)
+
+### Added
+
+- **Full-Article Translation in the RSS Immersive Reader**:
+  - Added a frosted circular translation button above the "Back to Top" button at the bottom-right corner, reusing your configured translation engine and target language with a live progress ring while automatically skipping code blocks and paragraphs already in the target language.
+  - Supports one-click cycling across **Bilingual / Translated Only / Original** modes: Bilingual mode displays subtle paired translations beneath paragraphs (and neatly inside table cells without breaking table layout), while Translated Only mode replaces text in place so headings, tables, lists, bold/italic formatting, links, inline code, images, table-of-contents navigation, and highlights all stay intact.
+
+### Improved
+
+- **Better narrow-pane toolbar adaptation in RSS Reader**: Improved automatic icon-only collapsing for the reader top bar in narrow panes or with third-party themes, preventing mode buttons from wrapping into multiple lines.
+
+### Fixed
+
+- **Fixed a startup initialization issue in v3.3.0**: Resolved a plugin load failure that could prevent SiReader from starting properly after updating.
 
 ## v3.3.0 (2026-12-30)
 

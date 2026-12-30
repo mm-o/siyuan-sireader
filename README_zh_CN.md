@@ -7,7 +7,7 @@
 让思源笔记变身专业阅读器，支持 EPUB/PDF/TXT/在线小说  
 专业电子书阅读器，支持 EPUB/PDF/MOBI/TXT/在线小说；PDF 支持高亮、墨迹、形状、表单、印章、签名、图片、截图、搜索、打印、导出和回链，并提供标注笔记、划词闪卡、渐进阅读、词典、翻译、主题与书架管理
 
-[![Version](https://img.shields.io/badge/version-3.3.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.3.1-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,22 @@
 ---
 
 ## 📝 最新更新
+
+## v3.3.1 (2026-12-30)
+
+### 新增
+
+- **RSS 沉浸阅读器新增「全文翻译」悬浮按钮**：
+  - 在阅读区右下角「回到顶部」上方新增磨砂圆形翻译按钮，直接复用思阅设置中的翻译引擎与目标语言，翻译过程外圈实时呈现进度环，并自动跳过已属目标语言的段落与代码块。
+  - 支持**双语对照 / 译文替换 / 原文**三态一键循环切换：双语模式下在原文下方呈现轻盈对照译文（表格单元格自动内嵌对照，不破坏列宽与对齐）；译文替换模式直接原地呈现译文，完整保留标题层级、表格、列表、加粗、斜体、超链接、行内代码、图片、目录跳转与划词标注。
+
+### 优化
+
+- **优化订阅阅读器窄栏顶栏自适应**：在三栏模式或打开思源侧边栏导致阅读区较窄时，顶栏模式切换与操作按钮更稳妥地自动收缩为纯图标显示，避免受第三方主题影响出现文字折行。
+
+### 修复
+
+- **修复 v3.3.0 在部分环境下插件启动加载异常的问题**：解决更新后偶尔导致插件无法正常初始化的启动故障。
 
 ## v3.3.0 (2026-12-30)
 

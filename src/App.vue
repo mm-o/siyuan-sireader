@@ -22,6 +22,7 @@ import BookShelf from '@/bookshelf/Bookshelf.vue'
 import Overview from '@/bookshelf/overview/Overview.vue'
 import QuickNotes from '@/marks/QuickNotes.vue'
 import { createQuickNotesWindow } from '@/marks/quickNotesWindow'
+import { initNoteInsertBridge } from '@/marks/noteInsert'
 import OnlineReader from '@/online/OnlineReader.vue'
 import RssReader from '@/rss/RssReader.vue'
 import { rssStorage } from '@/rss/storage'
@@ -43,9 +44,11 @@ const showStats = ref(false), handleStatsToggle = () => showStats.value = !showS
 const quickNotesWindow = createQuickNotesWindow(plugin)
 const handleOpenQuickNotes = () => quickNotesWindow.open()
 window.addEventListener('sireader:open-quick-notes', handleOpenQuickNotes)
+const stopNoteInsertBridge = initNoteInsertBridge()
 registerCleanup(() => {
   window.removeEventListener('sireader:open-quick-notes', handleOpenQuickNotes)
   quickNotesWindow.destroy()
+  stopNoteInsertBridge()
 })
 
 const WEREAD_TITLE = (plugin.i18n as any)?.weread || '微信读书'

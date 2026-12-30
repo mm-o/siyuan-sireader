@@ -2,7 +2,6 @@ import { fetchSyncPost, showMessage } from 'siyuan'
 import { t } from '@/i18n'
 import * as siyuan from 'siyuan'
 import * as api from '@/api'
-import { registerCleanup } from '@/main'
 import type { ReaderSettings } from '@/composables/useSetting'
 
 // ===== 类型 =====
@@ -219,13 +218,13 @@ export const insertNote = async (text: string, settings: ReaderSettings, title =
   return result
 }
 
-// ===== 新窗口桥接（仅主窗口监听，卸载时自动释放） =====
-if (typeof window !== 'undefined' && !isWindowReader()) {
-  const offWindowBridge = broadcast.on(async payload => {
+// ===== 新窗口桥接（由 App.vue 启动注册，卸载时自动释放，零顶层副作用与循环依赖） =====
+export const initNoteInsertBridge = () => {
+  if (typeof window === 'undefined' || isWindowReader()) return () => {}
+  return broadcast.on(async payload => {
     if (payload.type !== 'document-insert' || !payload.requestId) return
     try { await insertCurrent(payload.text || '', payload.settings || {}, payload.i18n) }
     catch (error: any) { return void broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: false, message: error?.message || t('noteInsertFailed', '插入失败', undefined, payload.i18n) }) }
     broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: true })
   })
-  if (typeof registerCleanup === 'function') registerCleanup(offWindowBridge)
 }

@@ -49,6 +49,7 @@ import { Globe } from 'pulsoicon-vue/icons/globe'
 import { Highlighter } from 'pulsoicon-vue/icons/highlighter'
 import { Inbox } from 'pulsoicon-vue/icons/inbox'
 import { Info } from 'pulsoicon-vue/icons/info'
+import { Languages } from 'pulsoicon-vue/icons/languages'
 import { LayoutGrid } from 'pulsoicon-vue/icons/layout-grid'
 import { Library } from 'pulsoicon-vue/icons/library'
 import { LibraryBig } from 'pulsoicon-vue/icons/library-big'
@@ -120,6 +121,7 @@ const ICON_MAP: Record<string, Component> = {
   'highlighter': Highlighter,
   'inbox': Inbox,
   'info': Info,
+  'languages': Languages,
   'layout-grid': LayoutGrid,
   'library': Library,
   'library-big': LibraryBig,
