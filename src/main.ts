@@ -29,7 +29,7 @@ export async function init(p: Plugin) {
   let resolveAppReady!: () => void
   const appReady = new Promise<void>(resolve => { resolveAppReady = resolve })
   // Window layout restoration does not wait for the plugin's async onload.
-  for (const type of ['epub_reader', 'custom_tab_book_reader', 'online_reader']) p.addTab({
+  for (const type of ['epub_reader', 'custom_tab_book_reader', 'online_reader', 'rss_reader']) p.addTab({
     type,
     init() { return appReady.then(() => readerTabInitializers.get(type)!(this)) },
     resize() { (this as any)._app?.resize?.() },

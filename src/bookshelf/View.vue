@@ -481,7 +481,7 @@ const tagStyle = (tag: string) => {
 .bs-status-dot--finished{background:var(--b3-card-success-color,#2aa775);color:var(--b3-card-success-color,#2aa775)}
 .bs-tree-view .bs-compact-progress{flex:0 0 4ch;width:4ch;margin-left:2px;overflow:hidden;text-align:right;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .bs-home-drop{display:none}
-.bs-grid{display:grid;gap:12px 10px;overflow:auto;scrollbar-gutter:stable;align-content:start;padding:8px 0 8px 8px;box-sizing:border-box}
+.bs-grid{display:grid;gap:12px 10px;overflow:auto;scrollbar-gutter:stable both-edges;align-content:start;padding:8px 4px;box-sizing:border-box}
 .bs-lazy-sentinel{grid-column:1/-1;height:1px;margin:0;padding:0}
 .bs-home-drop{grid-column:1/-1;align-items:center;justify-content:center;min-height:38px;padding:0 12px;border-radius:10px;background:color-mix(in srgb,var(--b3-theme-primary) 8%,transparent);color:var(--b3-theme-on-surface-variant);font-size:12px}
 .bs-home-drop.is-visible{display:flex}

@@ -25,33 +25,31 @@
               decoding="async"
               @error="coverUrl = ''"
             >
-            <svg v-else aria-hidden="true"><use xlink:href="#lucide-volume-2" /></svg>
+            <MotionIcon v-else icon="volume-2" :play="tts.isActive.value && !tts.paused.value" />
           </span>
           <span class="tts-mini-info">
             <strong>{{ tts.title.value || props.i18n?.ttsReadingTitle || 'Reading aloud' }}</strong>
             <span>{{ tts.currentText.value || statusText }}</span>
           </span>
-          <svg class="tts-mini-chevron" :class="{ rotated: expanded }" aria-hidden="true">
-            <use xlink:href="#iconDown" />
-          </svg>
+          <MotionIcon icon="chevron-down" class="tts-mini-chevron" :class="{ rotated: expanded }" />
         </button>
 
         <div class="tts-mini-tools">
           <button :aria-label="props.i18n?.previousSentence || 'Previous sentence'" @click="tts.jump(-1)">
-            <svg><use xlink:href="#iconLeft" /></svg>
+            <MotionIcon icon="chevron-left" />
           </button>
           <button
             class="primary"
             :aria-label="tts.isActive.value && !tts.paused.value ? (props.i18n?.pause || 'Pause') : (props.i18n?.play || 'Play')"
             @click="playOrPause"
           >
-            <svg><use :xlink:href="tts.isActive.value && !tts.paused.value ? '#iconPause' : '#iconPlay'" /></svg>
+            <MotionIcon :icon="tts.isActive.value && !tts.paused.value ? 'pause' : 'play'" />
           </button>
           <button :aria-label="props.i18n?.nextSentence || 'Next sentence'" @click="tts.jump(1)">
-            <svg><use xlink:href="#iconRight" /></svg>
+            <MotionIcon icon="chevron-right" />
           </button>
           <button :aria-label="props.i18n?.ttsStop || 'Stop reading'" @click="stop">
-            <svg><use xlink:href="#iconClose" /></svg>
+            <MotionIcon icon="x" />
           </button>
         </div>
       </div>
@@ -156,6 +154,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import MotionIcon from '@/components/ui/MotionIcon.vue'
 import { settingsManager, type ReaderSettings } from '@/composables/useSetting'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { getTTSController } from './TTSPlayer'

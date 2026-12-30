@@ -19,7 +19,7 @@
         @click="m.toggleFilter(chip.key, chip.value)"
       >
         <span>{{ chip.label }}</span>
-        <svg class="sr-chip-x"><use xlink:href="#lucide-x" /></svg>
+        <MotionIcon icon="x" class="sr-chip-x" />
       </button>
       <button class="sr-chip sr-chip--reset" type="button" @click="m.resetFilter">{{ props.i18n?.resetFilter || '重置' }}</button>
     </div>
@@ -82,10 +82,10 @@
           >
             <template #actions>
               <div class="sr-head-actions">
-                <button class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="props.i18n?.copy || '复制'" @click.stop="m.copyMark(row.mark)"><svg><use xlink:href="#iconCopy" /></svg></button>
-                <button v-if="row.mark.blockId && row.mark.type !== 'bookmark'" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="props.i18n?.openBlock || '打开块'" @click.stop="m.openBlock(row.mark.blockId)" @mouseenter="m.onBlockEnter($event, row.mark.blockId)" @mouseleave="m.hideFloat"><svg><use xlink:href="#iconRef" /></svg></button>
-                <button v-else-if="m.canImport(row.mark)" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="props.i18n?.import || '导入'" @click.stop="m.importMark(row.mark)"><svg><use xlink:href="#iconDownload" /></svg></button>
-                <button v-if="m.canDelete(row.mark)" class="ariaLabel is-danger" data-position="north" data-tooltip-encoding="none" :aria-label="props.i18n?.delete || '删除'" @click.stop="m.deleteMark(row.mark)"><svg><use xlink:href="#iconTrashcan" /></svg></button>
+                <button class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="props.i18n?.copy || '复制'" @click.stop="m.copyMark(row.mark)"><MotionIcon icon="copy" /></button>
+                <button v-if="row.mark.blockId && row.mark.type !== 'bookmark'" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="props.i18n?.openBlock || '打开块'" @click.stop="m.openBlock(row.mark.blockId)" @mouseenter="m.onBlockEnter($event, row.mark.blockId)" @mouseleave="m.hideFloat"><MotionIcon icon="link" /></button>
+                <button v-else-if="m.canImport(row.mark)" class="ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="props.i18n?.import || '导入'" @click.stop="m.importMark(row.mark)"><MotionIcon icon="download" /></button>
+                <button v-if="m.canDelete(row.mark)" class="ariaLabel is-danger" data-position="north" data-tooltip-encoding="none" :aria-label="props.i18n?.delete || '删除'" @click.stop="m.deleteMark(row.mark)"><MotionIcon icon="trash" /></button>
               </div>
             </template>
             <template #extra>
@@ -102,7 +102,7 @@
         <div v-if="showOrganize" class="sr-manage-panel" @click.stop>
           <header class="sr-modal__head">
             <span>{{ props.i18n?.filterAnnotations || '筛选标注' }}</span>
-            <span class="block__icon block__icon--show sr-icon-btn" :aria-label="props.i18n?.close || '关闭'" @click="showOrganize = false"><svg><use xlink:href="#lucide-x" /></svg></span>
+            <span class="block__icon block__icon--show sr-icon-btn" :aria-label="props.i18n?.close || '关闭'" @click="showOrganize = false"><MotionIcon icon="x" /></span>
           </header>
           <div class="sr-modal__body">
             <div v-for="group in m.filterGroups.value" :key="group.key" class="sr-form-item">
@@ -145,6 +145,7 @@
 import { computed, ref, watch } from 'vue'
 import MarkCard from './MarkCard.vue'
 import DockShell from '@/components/ui/DockShell.vue'
+import MotionIcon from '@/components/ui/MotionIcon.vue'
 import { toTimestamp } from '@/marks/MarkManager'
 import { getMarkType, useReaderMarks } from '@/marks/useReaderMarks'
 

@@ -667,7 +667,7 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
 </template>
 
 <style scoped lang="scss">
-.bs-tree{display:flex;flex-direction:column;gap:6px;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;padding:6px;box-sizing:border-box}
+.bs-tree{display:flex;flex-direction:column;gap:6px;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;padding:6px 2px;box-sizing:border-box}
 .bs-tree > :deep(ul.b3-list){flex:0 0 auto;margin:0;padding:0;list-style:none;border:1px solid var(--b3-border-color);border-radius:var(--b3-border-radius);overflow:hidden}
 .bs-tree :deep(.b3-list-item){margin:0;border-radius:0;gap:6px;min-height:28px;line-height:1.35;overflow:visible}
 .bs-tree :deep(.b3-list-item:not(.sr-section-title)){padding:3px 10px}

@@ -25,6 +25,7 @@
             @click.stop="emit('update:colorValue', color.value)"
           ><span class="sr-swatch-key">{{ idx + 1 }}</span></button>
         </div>
+        <span v-if="colorOptions.length && styleOptions.length" class="sr-edit-sep" />
         <div v-if="styleOptions.length" class="sr-style-picker">
           <button
             v-for="style in styleOptions"
@@ -146,21 +147,21 @@
       </template>
       <template v-else-if="flashcard">
         <button type="button" class="sr-text-btn" @click.stop="emit('go')">
-          <svg><use xlink:href="#iconFocus" /></svg>
+          <MotionIcon icon="target" />
           <span>{{ props.i18n?.locateSource || '定位原文' }}</span>
         </button>
         <button v-if="editable" type="button" class="sr-text-btn sr-text-btn--outline" @click.stop="emit('edit')">
-          <svg><use xlink:href="#iconEdit" /></svg>
+          <MotionIcon icon="pencil" />
           <span>{{ props.i18n?.editFlashcard || '编辑闪卡' }}</span>
         </button>
       </template>
       <template v-else>
         <button type="button" class="sr-text-btn" @pointerdown.stop.prevent="beginEdit" @click.stop="beginEdit">
-          <svg><use xlink:href="#iconTags" /></svg>
+          <MotionIcon icon="tag" />
           <span>{{ props.i18n?.inputTags || '标签' }}</span>
         </button>
         <button type="button" class="sr-text-btn sr-text-btn--outline" @pointerdown.stop.prevent="beginEdit" @click.stop="beginEdit">
-          <svg><use xlink:href="#iconEdit" /></svg>
+          <MotionIcon icon="pencil" />
           <span>{{ props.i18n?.note || '编辑' }}</span>
           <kbd class="sr-btn-kbd">N</kbd>
         </button>
@@ -171,6 +172,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import MotionIcon from '@/components/ui/MotionIcon.vue'
 import { focusMobileEditable } from '@/utils/mobile'
 import { MARK_STYLE_KEYS } from '@/utils/keyboard'
 import { parseClozeSegments, type FlashcardStoredMeta } from '@/flashcard'
@@ -315,20 +317,21 @@ button.sr-tag-chip{cursor:pointer;opacity:.62;transition:opacity .12s}
 button.sr-tag-chip:hover,button.sr-tag-chip.active{opacity:1}
 
 .sr-edit-body{display:flex;flex-direction:column;gap:6px;min-width:0}
-.sr-edit-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border:1px solid color-mix(in srgb,var(--b3-border-color) 65%,transparent);border-radius:999px;background:color-mix(in srgb,var(--b3-theme-background) 55%,transparent)}
-.sr-color-picker{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.sr-color-swatch{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;padding:0;border:1px solid #0002;border-radius:50%;cursor:pointer;transition:transform .12s;box-shadow:inset 0 0 0 1px #fff6}
-.sr-swatch-key{font-size:9.5px;font-weight:800;line-height:1;color:rgba(0,0,0,.78);text-shadow:0 1px 0 rgba(255,255,255,.4);pointer-events:none}
-.sr-color-swatch:hover{transform:scale(1.1)}
+.sr-edit-bar{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:6px;padding:2px 0;border:0;background:transparent}
+.sr-edit-sep{width:1px;height:14px;background:color-mix(in srgb,var(--b3-border-color) 75%,transparent);flex-shrink:0}
+.sr-color-picker{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
+.sr-color-swatch{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border:1px solid #0002;border-radius:50%;cursor:pointer;transition:transform .12s;box-shadow:inset 0 0 0 1px #fff5;flex-shrink:0}
+.sr-swatch-key{font-size:8.5px;font-weight:800;line-height:1;color:rgba(0,0,0,.76);text-shadow:0 1px 0 rgba(255,255,255,.35);pointer-events:none}
+.sr-color-swatch:hover{transform:scale(1.12)}
 .sr-color-swatch.active{border-color:var(--b3-theme-primary);box-shadow:0 0 0 1.5px var(--b3-theme-primary),inset 0 0 0 1.5px #fff}
-.sr-style-picker{display:inline-flex;align-items:center;gap:2px}
-.sr-style-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:26px;height:24px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--b3-theme-on-surface-variant);cursor:pointer}
-.sr-kbd{position:absolute;right:2px;bottom:1px;font:700 8.5px/1 ui-monospace,monospace;color:var(--b3-theme-on-surface);opacity:.82;pointer-events:none}
-.sr-style-btn:hover{background:var(--b3-list-hover);color:var(--b3-theme-on-surface)}
+.sr-style-picker{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}
+.sr-style-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:23px;height:22px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--b3-theme-on-surface-variant);cursor:pointer;transition:background .12s,color .12s}
+.sr-kbd{position:absolute;right:1px;bottom:1px;font:700 7.5px/1 ui-monospace,monospace;color:var(--b3-theme-on-surface);opacity:.78;pointer-events:none}
+.sr-style-btn:hover{background:color-mix(in srgb,var(--b3-theme-on-surface) 8%,transparent);color:var(--b3-theme-on-surface)}
 .sr-style-btn.active{background:var(--b3-theme-primary);color:var(--b3-theme-on-primary,#fff)}
 .sr-style-btn.active .sr-kbd{color:var(--b3-theme-on-primary,#fff);opacity:.95}
 .sr-style-svg{width:12px;height:12px}
-.sr-style-icon{font-size:11.5px;font-weight:700;line-height:1;transform:translate(-2px,-1px)}
+.sr-style-icon{font-size:11px;font-weight:700;line-height:1;transform:translate(-2px,-1px)}
 .sr-style-icon[data-type="underline"]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:2px}
 .sr-style-icon[data-type="strikeout"]{text-decoration:line-through;text-decoration-thickness:2px}
 .sr-style-icon[data-type="outline"]{padding:0 2px;border:1px solid currentColor;border-radius:2px}
@@ -339,9 +342,10 @@ button.sr-tag-chip:hover,button.sr-tag-chip.active{opacity:1}
 
 .sr-field-wrap{position:relative;width:100%}
 .sr-field-kbd{position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:1px 4px;border-radius:3px;background:color-mix(in srgb,var(--b3-theme-on-surface) 9%,transparent);color:var(--b3-theme-on-surface);font:700 9px/1.2 ui-monospace,monospace;opacity:.75;pointer-events:none}
-.sr-note-edit{width:100%;box-sizing:border-box;min-height:68px;resize:vertical;padding:6px 8px;font-family:inherit;font-size:12.5px;line-height:1.58}
+.sr-note-edit{width:100%;box-sizing:border-box;min-height:66px;resize:vertical;padding:6px 9px;border-radius:8px;border:1px solid color-mix(in srgb,var(--b3-border-color) 65%,transparent);background:color-mix(in srgb,var(--b3-theme-on-surface) 4.5%,transparent);color:var(--b3-theme-on-surface);font-family:inherit;font-size:12.5px;line-height:1.58;box-shadow:none}
+.sr-note-edit:focus,.sr-tag-input:focus{border-color:var(--b3-theme-primary);background:color-mix(in srgb,var(--b3-theme-on-surface) 6%,transparent);outline:none;box-shadow:none}
 .sr-tag-editor{display:flex;flex-direction:column;gap:5px}
-.sr-tag-input{width:100%;box-sizing:border-box;height:26px;padding-right:34px;font-size:12px}
+.sr-tag-input{width:100%;box-sizing:border-box;height:26px;padding:0 34px 0 9px;border-radius:8px;border:1px solid color-mix(in srgb,var(--b3-border-color) 65%,transparent);background:color-mix(in srgb,var(--b3-theme-on-surface) 4.5%,transparent);color:var(--b3-theme-on-surface);font-size:12px;box-shadow:none}
 .sr-tag-options{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .sr-tag-group-title{flex:0 0 auto;height:18px;padding:0 6px;border:1px dashed var(--b3-border-color);border-radius:4px;background:transparent;color:var(--b3-theme-on-surface-variant);font-size:10.5px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}
 .sr-tag-group-title.active{border-color:var(--b3-theme-primary);color:var(--b3-theme-primary);background:var(--b3-theme-primary-lightest)}

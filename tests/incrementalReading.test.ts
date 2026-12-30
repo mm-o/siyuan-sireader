@@ -153,7 +153,7 @@ describe('incremental reading core', () => {
     vi.stubGlobal('localStorage', dom.window.localStorage)
     const { default: Overview } = await import('@/bookshelf/overview/Overview.vue')
     const html = await renderToString(h(Overview, { i18n: {} }))
-    expect(html).toContain('lucide-dices')
+    expect(html).toContain('pulsoicon-dices')
     vi.unstubAllGlobals()
   })
 })

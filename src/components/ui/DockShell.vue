@@ -11,7 +11,7 @@
         :aria-label="tab.tip"
         @click="$emit('update:activeTab', tab.id)"
       >
-        <svg><use :xlink:href="'#' + tab.icon" /></svg>
+        <MotionIcon :icon="tab.icon" />
       </button>
     </nav>
     <slot />
@@ -31,7 +31,7 @@
           :aria-label="action.label"
           @click.stop="$emit('toolbar-action', action.id, $event)"
         >
-          <svg><use :xlink:href="action.icon" /></svg>
+          <MotionIcon :icon="action.icon" />
         </button>
         <slot name="toolbar-start" />
       </div>
@@ -56,7 +56,7 @@
             :aria-label="props.toolbarMenuAction.label"
             @click.stop="$emit('toolbar-action', props.toolbarMenuAction.id, $event)"
           >
-            <svg><use :xlink:href="props.toolbarMenuAction.icon" /></svg>
+            <MotionIcon :icon="props.toolbarMenuAction.icon" />
           </button>
           <slot name="toolbar-menu" />
         </div>
@@ -72,7 +72,7 @@
           :aria-label="action.label"
           @click.stop="$emit('toolbar-action', action.id, $event)"
         >
-          <svg><use :xlink:href="action.icon" /></svg>
+          <MotionIcon :icon="action.icon" />
         </button>
         <slot name="toolbar-end" />
       </div>
@@ -109,6 +109,7 @@ export const FileTree = defineComponent({
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import MotionIcon from './MotionIcon.vue'
 
 const searchInput = ref<HTMLInputElement>()
 defineExpose({ focusSearch: () => searchInput.value?.focus() })
@@ -198,7 +199,7 @@ defineEmits<{ 'update:activeTab': [tab: string]; 'update:searchValue': [value: s
 .bs-tree-view .b3-list{padding:0;margin:0}
 .bs-tree-view--dense .b3-list-item{padding-right:4px}
 .bs-tree-view .bs-tree-leaf-mark{fill:currentColor;opacity:.7}
-.bs-list{display:flex;flex-direction:column;gap:2px;overflow:auto;scrollbar-gutter:stable;padding:6px 4px 6px 6px;box-sizing:border-box;margin:0;background:transparent}
+.bs-list{display:flex;flex-direction:column;gap:2px;overflow:auto;scrollbar-gutter:stable both-edges;padding:6px 2px;box-sizing:border-box;margin:0;background:transparent}
 .bs-list .b3-list-item{margin:0}
 .bs-row{position:relative;display:flex;align-items:flex-start;gap:10px;min-height:92px;padding:6px 8px 6px 6px;border:none;border-radius:6px;background:transparent;box-sizing:border-box;overflow:hidden;content-visibility:auto;contain-intrinsic-size:auto 96px}
 .bs-row__cover{position:relative;overflow:hidden;flex:0 0 auto;width:58px;height:86px;border-radius:6px;background:var(--b3-theme-surface-lighter)}

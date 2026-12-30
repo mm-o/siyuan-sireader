@@ -23,6 +23,9 @@ import Overview from '@/bookshelf/overview/Overview.vue'
 import QuickNotes from '@/marks/QuickNotes.vue'
 import { createQuickNotesWindow } from '@/marks/quickNotesWindow'
 import OnlineReader from '@/online/OnlineReader.vue'
+import RssReader from '@/rss/RssReader.vue'
+import { rssStorage } from '@/rss/storage'
+import { parseRssArticleId } from '@/rss/types'
 import ReaderToc from '@/components/ReaderToc.vue'
 import ReaderMarks from '@/marks/ReaderMarks.vue'
 import Settings from '@/components/Settings.vue'
@@ -74,9 +77,9 @@ const openWereadReaderLink = async (bookUrl: string, cfi = bookUrl, id?: string)
   book ? openOrActivateBook(plugin, book, settings.value, afterOpen) : openOnlineReaderTab(plugin, WEREAD_TITLE, url, settings.value, afterOpen)
   return true
 }
-// ===== 思阅（整页 tab，内嵌本地书架与微信读书） =====
+// ===== 思阅（整页 tab，内嵌本地书架、微信读书与 RSS 订阅） =====
 const OVERVIEW_TITLE = (plugin.i18n as any)?.overview || '思阅'
-const openOverviewTab = (source?: 'local' | 'weread') => {
+const openOverviewTab = (source?: 'local' | 'weread' | 'rss') => {
   openTab({
     app: (plugin as any).app,
     custom: { icon: READER_ICON_ID, title: OVERVIEW_TITLE, data: source ? { source } : {}, id: `${plugin.name}overview` },
@@ -84,6 +87,7 @@ const openOverviewTab = (source?: 'local' | 'weread') => {
   if (source) window.dispatchEvent(new CustomEvent('sireader:overview-source', { detail: source }))
 }
 const openWereadTab = () => openOverviewTab('weread')
+const openRssTab = () => openOverviewTab('rss')
 plugin.addTab({
   type: 'overview',
   init() {
@@ -95,6 +99,7 @@ plugin.addTab({
       onRead: (book: any) => { void openOrActivateBook(plugin, book, settings.value) },
       onOpenNotes: () => window.dispatchEvent(new CustomEvent('sireader:open-quick-notes')),
     })
+    ;(this as any)._app.use(MotionPlugin)
     ;(this as any)._app.mount(this.element)
   },
   resize() {},
@@ -103,6 +108,7 @@ plugin.addTab({
 plugin.addCommand({ langKey: 'openOverview', langText: (plugin.i18n as any)?.openOverview || `打开${OVERVIEW_TITLE}`, hotkey: '', callback: () => openOverviewTab() })
 
 plugin.addCommand({ langKey: 'openWeread', langText: (plugin.i18n as any)?.openWeread || `打开${WEREAD_TITLE}`, hotkey: '', callback: openWereadTab })
+plugin.addCommand({ langKey: 'openRss', langText: (plugin.i18n as any)?.openRss || '打开订阅', hotkey: '', callback: openRssTab })
 
 let settingsApp: any = null
 let mobileReaderApp: any = null
@@ -132,12 +138,32 @@ const SettingsDock = defineComponent({
     }
     watch(canShowToc, show => !show && activeTab.value === 'toc' && (activeTab.value = 'bookshelf'), { immediate: true })
     watch(tabs, list => list.length && !list.some((t: any) => t.id === activeTab.value) && (activeTab.value = list[0].id), { immediate: true })
-    const handleSwitchTab = (event: Event) => {
-      const tab = (event as CustomEvent)?.detail?.tab
-      if (tab && tabs.value.some((t: any) => t.id === tab)) activeTab.value = tab
+    watch(activeTab, val => { (window as any).__sireader_dock_tab = val }, { immediate: true })
+    const applyDockTab = (tab?: string, toggle = false) => {
+      delete (window as any).__sireader_pending_dock_tab
+      if (!tab || !tabs.value.some((t: any) => t.id === tab)) return
+      const dockBtn = document.querySelector<HTMLElement>(`.dock__item[data-type="${plugin.name}${DOCK_TYPE}"]`)
+      const isOpen = !!dockBtn?.classList.contains('dock__item--active')
+      if (toggle && isOpen && activeTab.value === tab) {
+        dockBtn?.click()
+        return
+      }
+      activeTab.value = tab
+      if (!isOpen) dockBtn?.click()
     }
-    onMounted(() => { ;(window as any)._openLicense = openLicense
-      window.addEventListener('sireader:switch-dock-tab', handleSwitchTab as EventListener) })
+    const handleSwitchTab = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail || {}
+      applyDockTab(detail.tab, !!detail.toggle)
+    }
+    onMounted(() => {
+      ;(window as any)._openLicense = openLicense
+      window.addEventListener('sireader:switch-dock-tab', handleSwitchTab as EventListener)
+      const pending = (window as any).__sireader_pending_dock_tab
+      if (pending) {
+        delete (window as any).__sireader_pending_dock_tab
+        applyDockTab(pending)
+      }
+    })
     onUnmounted(() => {
       if ((window as any)._openLicense === openLicense) delete (window as any)._openLicense
       window.removeEventListener('sireader:switch-dock-tab', handleSwitchTab as EventListener)
@@ -262,6 +288,25 @@ registerReaderTab('online_reader', tab => {
   tab._app = createApp(OnlineReader as Component, { url, title: bookInfo?.title || plugin.i18n?.online_title || '在线阅读', context, mountReader, i18n: plugin.i18n })
   tab._app.mount(tab.element)
 })
+registerReaderTab('rss_reader', async tab => {
+  const { url, bookInfo } = tab.data
+  let article = bookInfo?.article
+  let feed = bookInfo?.feed || null
+  const articleId = article?.id || parseRssArticleId(url || '')
+  if (!article && articleId) {
+    article = await rssStorage.findArticleById(articleId)
+    if (article) {
+      const store = await rssStorage.loadFeeds()
+      feed = store.feeds.find(f => f.id === article.feedId) || null
+    }
+  }
+  if (!article) return showReaderError(tab.element)
+  tab.element.innerHTML = ''
+  tab.element.style.cssText = 'height:100%;overflow:hidden'
+  tab._app = createApp(RssReader as Component, { article, feed, jumpMarkId: bookInfo?.jumpMarkId })
+  tab._app.use(MotionPlugin)
+  tab._app.mount(tab.element)
+})
 
 // 链接打开书籍
 const getLinkTarget = (target: EventTarget | null) => {
@@ -290,6 +335,13 @@ const handleEbookLink = async (e: MouseEvent) => {
   if (parsed) {
     e.preventDefault(), e.stopPropagation()
     if (!parsed.bookUrl) return showMessage(plugin.i18n?.invalidBookLink || 'Invalid book link', 3000, 'error')
+    const rssId = parseRssArticleId(parsed.bookUrl)
+    if (rssId) {
+      const article = await rssStorage.findArticleById(rssId)
+      if (!article) return showMessage(plugin.i18n?.bookNotFound || 'Book not found', 3000, 'error')
+      const feed = (await rssStorage.loadFeeds()).feeds.find(f => f.id === article.feedId) || null
+      return openReaderTab(plugin, article.title, { url: parsed.bookUrl, bookInfo: { article, feed, jumpMarkId: parsed.id } }, `${plugin.name}rss_reader`, settings.value)
+    }
     if (await openWereadReaderLink(parsed.bookUrl, parsed.cfi, parsed.id)) return
     const book = await bookshelfManager.getBook(parsed.bookUrl)
     if (!book) return showMessage(plugin.i18n?.bookNotFound || 'Book not found', 3000, 'error')

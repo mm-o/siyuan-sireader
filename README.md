@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.2.19-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.3.0-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,29 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.3.0 (2026-12-30)
+
+### Added
+
+- **Brand-new RSS Subscriptions & Read Later Workbench** [#75](https://github.com/mm-o/siyuan-sireader/issues/75):
+  - **All-in-One Blog & Feed Subscriptions**: Added a dedicated "Subscriptions" workbench in the SiReader top bar supporting RSS / Atom / JSON Feed, automatic blog feed discovery, group organization, one-click OPML import/export, and 18 curated categorized preset feeds with one-click subscription, concurrent background syncing, and a unified top progress bar; feeds without icons display crisp initial-letter color avatars.
+  - **Dual "Read Later" & "Starred Favorites" Workflow**:
+    - **Read Later (Web Clipping Queue)**: Paste any web article URL to extract clean readable content and freeze a local snapshot that remains accessible even if the original page goes offline; toggle any RSS article in or out of Read Later with one click (or hotkey `L`).
+    - **Starred Favorites (Permanent Collection)**: Star standout articles (hotkey `S`) to build a lasting archive alongside six smart views — All, Today, Unread, Starred, Annotated, and Read Later.
+  - **Adaptive 3-Column Layout & Focus Reading**: Seamlessly switch between **3-column** (full navigation + feed list + reader), **2-column** (compact 52px icon rail + feed list + reader), and **single-column focus mode**, with draggable splitters that snap automatically and reset on double-click; automatically adapts when opening SiYuan sidebars or resizing the window.
+  - **Dual Immersive Reader & Original Web Modes**: Preserves images, audio, video, one-click code copy, and lightbox image zoom, with one-click full-text fetching and live web-page snapshot capture; supports four feed views (Articles, Media Gallery, Video Cards, Social Stream) and full keyboard navigation (`J`/`K` switch, `M` read/unread, `S` star, `L` read later, `O` standalone tab).
+  - **Circular Progress "Back to Top" & Thoughtful Reading Polish**: When scrolling down long articles, a frosted circular floating button appears at the bottom-right with a live progress ring around an animated up-arrow for smooth one-click return to top; switching articles automatically resets scroll position to the start, and opening articles in Unread mode marks them read immediately without causing list jumps.
+  - **Deep Integration with SiReader Notes & Annotations**: Full support for text highlights, notes, tags, hover dictionary & translation, cloze flashcard creation, text-to-speech, one-click saving to SiYuan documents with backlinks, and unified sidebar Table of Contents & Annotations with click-to-toggle and automatic tab lifecycle cleanup.
+
+### Improved
+
+- **Animated Micro-Interaction Icons & Smoother Performance**: Upgraded the core UI framework and rolled out unified animated outline icons with tactile hover/click feedback across major toolbars and panels; merged group collapse arrows and folder icons into a single animated open/closed folder icon.
+- **Unified Visual Polish & Ultra-Slim Scrollbars**: Standardized ultra-slim capsule scrollbars with symmetrical gutters across the bookshelf, sidebars, settings, annotations, and subscriptions so content stays centered without shifting; unified native SiYuan tooltips and refined annotation popup & card aesthetics.
+
+### Fixed
+
+- **Removed unnecessary persistent kernel connection on startup**: Switched cross-window note insertion to native browser local channel with automatic cleanup on plugin unload, preventing persistent plugin connections from interfering with workspace write locks and auto-sync in SiYuan v3.9.1.
 
 ## v3.2.19 (2026-12-29)
 

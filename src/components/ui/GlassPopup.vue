@@ -66,6 +66,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .sr-chip{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--b3-theme-on-surface,#64748b) 8%,transparent);color:var(--b3-theme-on-surface-variant,#64748b);font-size:10.5px;line-height:1.55;white-space:nowrap}
 .sr-field{background:color-mix(in srgb,var(--b3-theme-background,#fff) 62%,transparent);border:1px solid color-mix(in srgb,var(--b3-border-color,rgba(127,127,127,.28)) 65%,transparent);border-radius:11px;color:var(--b3-theme-on-background);box-sizing:border-box}
 .sr-field:focus-within,.sr-field:focus{border-color:var(--b3-theme-primary);outline:none}
-.sr-scroll-clean{scrollbar-width:none;-ms-overflow-style:none}
-.sr-scroll-clean::-webkit-scrollbar{display:none;width:0;height:0}
+/* 思阅全局统一 4px 极细无轨胶囊滚动条（不设 scrollbar-width:thin 避免 Chromium 121+ 覆盖 WebKit 细条） */
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup) ::-webkit-scrollbar,
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup)::-webkit-scrollbar{width:4px!important;height:4px!important;background:transparent!important}
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup) ::-webkit-scrollbar-track,
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup)::-webkit-scrollbar-track{background:transparent!important}
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup) ::-webkit-scrollbar-corner,
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup)::-webkit-scrollbar-corner{background:transparent!important}
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup) ::-webkit-scrollbar-thumb,
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup)::-webkit-scrollbar-thumb{border:0!important;border-radius:999px!important;background:transparent!important;transition:background .15s}
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup) :hover::-webkit-scrollbar-thumb,
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup):hover::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--b3-theme-on-surface-light,#888) 32%,transparent)!important}
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup) ::-webkit-scrollbar-thumb:hover,
+:is(.ov-root,.rh-root,.rr-root,.fm-dialog,.sr-shell,.sr-pane,.reader-container,.sr-glass,.bs-tree,.popup)::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--b3-theme-on-surface-light,#888) 54%,transparent)!important}
+/* 全局对称滚动槽：所有纵向滚动区域在出现滚动条时保持内容绝对水平居中，绝不向左偏移 */
+:is(.ov-wall-wrap.is-scroll,.ov-ir-list,.bs-grid,.bs-list,.bs-tree,.sr-list,.sr-body-scroll,.sr-manage-panel,.sr-cloud-results,.sr-import-list,.sr-import-card,.sr-selection-bar,.rh-nav-scroll,.rh-list-scroll,.rr-scroll,.rr-drawer-list,.fm-body,.fm-presets-list,.dm-body,.sr-hd-mdx,.tr-body,.tr-text,.panel-body,.sr-popup-panel>.sr-main){scrollbar-gutter:stable both-edges}
+.rh-nav.is-rail .rh-nav-scroll{scrollbar-gutter:auto}
+.rh-nav.is-rail .rh-nav-scroll::-webkit-scrollbar{width:0!important;height:0!important}
+.sr-scroll-clean{scrollbar-width:none!important;-ms-overflow-style:none}
+.sr-scroll-clean::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
 </style>

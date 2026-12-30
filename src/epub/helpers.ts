@@ -1,12 +1,12 @@
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { textWalker } from 'foliate-js/text-walker.js'
 import type { ReaderSettings } from '@/composables/useSetting'
 import type { TOCItem } from './types'
 
 /* ---------- 1. Active Reader State ---------- */
 
-const activeView = ref<any>(null)
-const activeReader = ref<any>(null)
+const activeView = shallowRef<any>(null)
+const activeReader = shallowRef<any>(null)
 const activeBookUrl = ref('')
 export const getActiveBookUrl = () => activeBookUrl.value
 
@@ -14,6 +14,7 @@ export const setActiveReader = (view: any, reader?: any, settings?: any, bookUrl
   activeView.value = view
   activeReader.value = reader || null
   activeBookUrl.value = bookUrl
+  ;(window as any).__currentBookUrl = bookUrl
   ;(window as any).__sireader_active_view = view
   ;(window as any).__sireader_active_reader = reader || null
   ;(window as any).__sireader_settings = settings || null
@@ -25,6 +26,7 @@ export const clearActiveReader = (view?: any) => {
   activeView.value = null
   activeReader.value = null
   activeBookUrl.value = ''
+  ;(window as any).__currentBookUrl = ''
   ;(window as any).__sireader_active_view = null
   ;(window as any).__sireader_active_reader = null
   ;(window as any).__sireader_settings = null

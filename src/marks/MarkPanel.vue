@@ -59,12 +59,12 @@
           <template #actions>
             <div class="sr-icon-actions">
               <template v-if="!state.isEditing">
-                <button type="button" @click.stop="handleCopyMark" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><svg><use xlink:href="#iconCopy" /></svg></button>
-                <button v-if="state.currentMark?.blockId" type="button" @click.stop="handleOpenBlock" @mouseenter="handleShowFloat" @mouseleave="hideFloat" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.openBlock || '打开块'"><svg><use xlink:href="#iconRef" /></svg></button>
-                <button v-else-if="!readOnly" type="button" @click.stop="handleImport" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.import || '导入'"><svg><use xlink:href="#iconDownload" /></svg></button>
-                <button v-if="!readOnly" type="button" @click.stop="handleDelete" class="sr-btn--icon is-danger ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.delete || '删除'"><svg><use xlink:href="#iconTrashcan" /></svg></button>
+                <button type="button" @click.stop="handleCopyMark" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.copy || '复制'"><MotionIcon icon="copy" /></button>
+                <button v-if="state.currentMark?.blockId" type="button" @click.stop="handleOpenBlock" @mouseenter="handleShowFloat" @mouseleave="hideFloat" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.openBlock || '打开块'"><MotionIcon icon="link" /></button>
+                <button v-else-if="!readOnly" type="button" @click.stop="handleImport" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.import || '导入'"><MotionIcon icon="download" /></button>
+                <button v-if="!readOnly" type="button" @click.stop="handleDelete" class="sr-btn--icon is-danger ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.delete || '删除'"><MotionIcon icon="trash" /></button>
               </template>
-              <button type="button" @click.stop="closeAll" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.close || '关闭'"><svg><use xlink:href="#iconClose" /></svg></button>
+              <button type="button" @click.stop="closeAll" class="sr-btn--icon ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n?.close || '关闭'"><MotionIcon icon="x" /></button>
             </div>
           </template>
         </MarkCard>
@@ -76,6 +76,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { showMessage } from 'siyuan'
+import MotionIcon from '@/components/ui/MotionIcon.vue'
 import { t } from '@/i18n'
 import type { HighlightColor, Mark, MarkManager } from '@/marks/MarkManager'
 import { COLORS, STYLES, collectMarkTagGroups, formatMarkTags, getMarkTags, parseMarkTags, toggleMarkTags } from '@/marks/MarkManager'
@@ -210,8 +211,8 @@ const place = (size: { w: number; h: number }, options: { gap?: number; fit?: bo
     maxHeight: maxHeight ? `${maxHeight}px` : undefined,
   }
 }
-const menuPosition = computed(() => place({ w: 224, h: 42 }, { avoidAbove: isMobile() }))
-const cardPosition = computed(() => place({ w: 300, h: state.panel === 'translate' ? 360 : state.isEditing ? 340 : 196 }, { gap: 10, fit: true }))
+const menuPosition = computed(() => place({ w: 260, h: 42 }, { avoidAbove: isMobile() }))
+const cardPosition = computed(() => place({ w: 316, h: state.panel === 'translate' ? 360 : state.isEditing ? 340 : 196 }, { gap: 10, fit: true }))
 const sendMenuPosition = computed(() => {
   const height = quickDocs.value.length * 34 + (sendDocs.value.length ? Math.min(sendDocs.value.length, 5) * 34 : 48) + 40
   return place({ w: 256, h: height }, { fit: true })
@@ -670,7 +671,7 @@ const handleImport = async () => {
 .send-input{margin:3px 2px 5px;width:calc(100% - 4px);border-radius:999px!important;padding-left:10px;padding-right:10px}
 .send-empty{padding:12px 8px;text-align:center;color:var(--b3-theme-on-surface-variant);font-size:11.5px;opacity:.65}
 .send-item:hover{background:color-mix(in srgb,var(--b3-theme-primary) 12%,transparent)}
-.sr-popup-panel{position:fixed;z-index:10002!important;width:min(300px,calc(100vw - 20px));max-height:calc(100vh - 24px);pointer-events:auto;cursor:default;padding:9px 10px}
+.sr-popup-panel{position:fixed;z-index:10002!important;width:min(316px,calc(100vw - 20px));max-height:calc(100vh - 24px);pointer-events:auto;cursor:default;padding:10px 11px}
 .sr-popup-panel>.sr-main{display:flex;flex-direction:column;gap:6px;max-height:calc(100vh - 44px);overflow-y:auto;overscroll-behavior:contain}
 .sr-icon-actions{display:flex;align-items:center;gap:2px}
 </style>

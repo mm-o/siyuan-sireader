@@ -24,35 +24,35 @@
       @click.stop
     >
       <button type="button" class="ir-bar__pill" @click="irBarExpanded = !irBarExpanded">
-        <svg><use xlink:href="#lucide-dices"/></svg>
+        <MotionIcon icon="dices" />
         <span>{{ i18n.irRoam || '漫游' }} · {{ i18n.irWeight || '权重' }} {{ irPriority }}<template v-if="irDueRemaining > 0"> · {{ i18n.irDueShort || '待' }} {{ irDueRemaining }}</template></span>
       </button>
       <div v-if="irBarExpanded" class="ir-bar__actions">
         <button type="button" :title="i18n.irBoostTitle || '提高权重并缩短间隔，切到下一本'" @click="finishIRStep('boost')">
-          <svg><use xlink:href="#iconUp"/></svg>{{ i18n.irBoost || '重点' }}
+          <MotionIcon icon="chevron-up" />{{ i18n.irBoost || '重点' }}
         </button>
         <button type="button" :title="i18n.irNextTitle || '正常推进并温和拉长间隔，切到下一本'" @click="finishIRStep('normal')">
-          <svg><use xlink:href="#iconRight"/></svg>{{ i18n.irNext || '下一本' }}
+          <MotionIcon icon="chevron-right" />{{ i18n.irNext || '下一本' }}
         </button>
         <button type="button" :title="i18n.irDeferTitle || '降低权重稍后再看，切到下一本'" @click="finishIRStep('defer')">
-          <svg><use xlink:href="#iconClock"/></svg>{{ i18n.irDefer || '搁置' }}
+          <MotionIcon icon="clock" />{{ i18n.irDefer || '搁置' }}
         </button>
         <button type="button" :title="i18n.irDoneTitle || '移出渐进阅读队列'" @click="finishIRStep('done')">
-          <svg><use xlink:href="#iconCheck"/></svg>{{ i18n.irDone || '移出' }}
+          <MotionIcon icon="check" />{{ i18n.irDone || '移出' }}
         </button>
         <button type="button" class="ir-bar__close" :title="i18n.irExitTitle || '退出漫游继续自由阅读'" @click="stopIRSession">
-          <svg><use xlink:href="#iconClose"/></svg>
+          <MotionIcon icon="x" />
         </button>
       </div>
     </div>
     <div v-if="!loading" class="reader-toolbar-group" :class="{'is-visible':toolbarVisible}">
       <div v-if="showSearch" class="reader-panel" @click.stop>
         <input v-model="searchQuery" class="search-input" :placeholder="i18n.searchPlaceholder||'Search...'" @keydown.enter="handleSearch" @keydown.esc="showSearch=false" ref="searchInputRef">
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click="handleSearch" :aria-label="i18n.search || 'Search'"><svg><use xlink:href="#iconSearch"/></svg></button>
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click="handleSearchPrev" :disabled="!hasSearchResults" :aria-label="i18n.previousResult || 'Previous result'"><svg><use xlink:href="#iconUp"/></svg></button>
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click="handleSearchNext" :disabled="!hasSearchResults" :aria-label="i18n.nextResult || 'Next result'"><svg><use xlink:href="#iconDown"/></svg></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click="handleSearch" :aria-label="i18n.search || 'Search'"><MotionIcon icon="search" /></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click="handleSearchPrev" :disabled="!hasSearchResults" :aria-label="i18n.previousResult || 'Previous result'"><MotionIcon icon="chevron-up" /></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click="handleSearchNext" :disabled="!hasSearchResults" :aria-label="i18n.nextResult || 'Next result'"><MotionIcon icon="chevron-down" /></button>
         <span class="search-count">{{ searchCount }}</span>
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click="handleSearchClear" :aria-label="i18n.clear || 'Clear'"><svg><use xlink:href="#iconClose"/></svg></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click="handleSearchClear" :aria-label="i18n.clear || 'Clear'"><MotionIcon icon="x" /></button>
       </div>
       <div v-if="showQuickMark" class="reader-panel" @click.stop>
         <div class="mark-colors">
@@ -67,20 +67,20 @@
         </div>
       </div>
       <div v-if="!isEmbedPdfMode" class="reader-toolbar" :class="{'is-visible':toolbarVisible}">
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="handlePrev" :aria-label="i18n.prevChapter||'Previous chapter'"><svg><use xlink:href="#iconLeft"/></svg></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="handlePrev" :aria-label="i18n.prevChapter||'Previous chapter'"><MotionIcon icon="chevron-left" /></button>
         <input v-model="progressJump" class="reader-progress-jump" type="number" min="0" max="100" step="1" placeholder="%" :aria-label="i18n.jumpToProgress || 'Jump to reading progress'" @focus="progressJump=String(Math.round(readingProgress*100))" @keydown.enter.prevent="submitProgressJump">
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="handleNext" :aria-label="i18n.nextChapter||'Next chapter'"><svg><use xlink:href="#iconRight"/></svg></button>
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="openToc" :aria-label="i18n.toc||'Table of contents'"><svg><use xlink:href="#iconList"/></svg></button>
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="openQuickNotes" :aria-label="i18n.quickNotes||'Notebook'"><svg><use xlink:href="#lucide-notebook-pen"/></svg></button>
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" :class="{active:hasBookmark}" @click.stop="toggleBookmark" :aria-label="hasBookmark?(i18n.removeBookmark||'Remove bookmark'):(i18n.addBookmark||'Add bookmark')"><svg><use xlink:href="#iconBookmark"/></svg></button>
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" :class="{active:showSearch}" @click.stop="toggleSearch" :aria-label="i18n.search||'Search'"><svg><use xlink:href="#iconSearch"/></svg></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="handleNext" :aria-label="i18n.nextChapter||'Next chapter'"><MotionIcon icon="chevron-right" /></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="openToc" :aria-label="i18n.toc||'Table of contents'"><MotionIcon icon="list-tree" /></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="openQuickNotes" :aria-label="i18n.quickNotes||'Notebook'"><MotionIcon icon="notebook-pen" /></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" :class="{active:hasBookmark}" @click.stop="toggleBookmark" :aria-label="hasBookmark?(i18n.removeBookmark||'Remove bookmark'):(i18n.addBookmark||'Add bookmark')"><MotionIcon icon="bookmark" :solid="hasBookmark" /></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" :class="{active:showSearch}" @click.stop="toggleSearch" :aria-label="i18n.search||'Search'"><MotionIcon icon="search" /></button>
         <button class="toolbar-btn toolbar-mark-btn ariaLabel" data-position="north" data-tooltip-encoding="none" :class="{active:quickMarkMode}" @click.stop="toggleQuickMark" :aria-label="quickMarkMode ? (i18n.exitQuickMark || 'Exit quick annotation') : (i18n.quickMark || 'Quick annotation')">
-          <svg><use xlink:href="#iconMark"/></svg>
+          <MotionIcon icon="highlighter" />
           <span class="mark-indicator" :style="{background:COLORS[quickMarkColor].bg}"></span>
         </button>
-        <button v-if="ttsEnabled" class="toolbar-btn ariaLabel" data-tts-btn data-position="north" data-tooltip-encoding="none" :class="{active:ttsPlaying}" @click.stop="toggleTTS" :aria-label="ttsPlaying?(i18n.ttsPause||'暂停朗读'):(i18n.ttsPlay||'开始朗读')"><svg><use :xlink:href="ttsPlaying?'#iconPause':'#iconPlay'"/></svg></button>
-        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="toggleFullscreen" :aria-label="isFullscreen ? (i18n.exitFullscreen || '退出全屏') : (i18n.fullscreen || '全屏')"><svg><use :xlink:href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'"/></svg></button>
-        <button v-if="isMobile()" class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="handleClose" aria-label="Close"><svg><use xlink:href="#iconClose"/></svg></button>
+        <button v-if="ttsEnabled" class="toolbar-btn ariaLabel" data-tts-btn data-position="north" data-tooltip-encoding="none" :class="{active:ttsPlaying}" @click.stop="toggleTTS" :aria-label="ttsPlaying?(i18n.ttsPause||'暂停朗读'):(i18n.ttsPlay||'开始朗读')"><MotionIcon :icon="ttsPlaying?'pause':'play'" /></button>
+        <button class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="toggleFullscreen" :aria-label="isFullscreen ? (i18n.exitFullscreen || '退出全屏') : (i18n.fullscreen || '全屏')"><MotionIcon :icon="isFullscreen ? 'minimize-2' : 'maximize-2'" /></button>
+        <button v-if="isMobile()" class="toolbar-btn ariaLabel" data-position="north" data-tooltip-encoding="none" @click.stop="handleClose" aria-label="Close"><MotionIcon icon="x" /></button>
       </div>
     </div>
   </div>
@@ -88,6 +88,7 @@
 </template>
 <script setup lang="ts">
 import { ref, shallowRef, computed, watch, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
+import MotionIcon from '@/components/ui/MotionIcon.vue'
 import { Menu, showMessage } from 'siyuan'
 import type { Plugin } from 'siyuan'
 import type { ReaderSettings } from '@/composables/useSetting'

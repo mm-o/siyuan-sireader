@@ -367,12 +367,7 @@ onUnmounted(()=>document.removeEventListener('click',clickOut))
 }
 
 .panel-body{
-  padding:8px;max-height:480px;overflow-y:auto;box-sizing:border-box;
-  
-  &::-webkit-scrollbar{width:6px}
-  &::-webkit-scrollbar-track{background:transparent}
-  &::-webkit-scrollbar-thumb{background:var(--b3-border-color);border-radius:3px;
-    &:hover{background:var(--b3-theme-on-surface-variant)}}
+  padding:8px 4px;max-height:480px;overflow-y:auto;box-sizing:border-box;
   
   .header,.card{
     margin-bottom:6px;padding:6px;background:var(--b3-theme-background);border-radius:6px;

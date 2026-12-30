@@ -8,25 +8,25 @@
       <div class="sr-online__actions">
         <template v-if="isWereadPage">
           <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="t('online_reload', '刷新页面')" @click="reloadFrame">
-            <svg><use xlink:href="#lucide-refresh-cw"></use></svg>
+            <MotionIcon icon="refresh-cw" />
           </button>
           <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="t('online_openExternal', '在浏览器中打开')" @click="openExternal">
-            <svg><use xlink:href="#iconOpenWindow"></use></svg>
+            <MotionIcon icon="external-link" />
           </button>
         </template>
         <template v-else>
           <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'web' }" :aria-label="t('online_showWeb', '显示原网页')" @click="mode = 'web'">
-            <svg><use xlink:href="#lucide-eye"></use></svg><span>{{ t('online_web', '网页') }}</span>
+            <MotionIcon icon="eye" /><span>{{ t('online_web', '网页') }}</span>
           </button>
           <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: mode === 'reader' }" :aria-label="t('online_convertTip', '转换为阅读模式')" :disabled="busy" @click="convert">
-            <svg><use xlink:href="#lucide-book-open-text"></use></svg><span>{{ actionText }}</span>
+            <MotionIcon icon="book-open-text" /><span>{{ actionText }}</span>
           </button>
         </template>
         <button class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :aria-label="isFullscreen ? t('online_exitFullscreen', '退出全屏') : t('online_fullscreen', '全屏')" @click="toggleFullscreen">
-          <svg><use :xlink:href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'"></use></svg>
+          <MotionIcon :icon="isFullscreen ? 'minimize-2' : 'maximize-2'" />
         </button>
         <button v-for="item in toolbarItems" :key="item.id" class="sr-online__btn ariaLabel" data-position="south" data-tooltip-encoding="none" :class="{ active: toolbarActive(item) || activeMenuId === item.id }" :aria-label="item.title" @click.stop="toggleToolbarMenu(item)">
-          <svg v-if="item.icon"><use :xlink:href="item.icon"></use></svg><span v-if="item.text || !item.icon">{{ item.text || item.title }}</span>
+          <MotionIcon v-if="item.icon" :icon="item.icon" /><span v-if="item.text || !item.icon">{{ item.text || item.title }}</span>
         </button>
       </div>
     </div>
@@ -49,6 +49,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import MotionIcon from '@/components/ui/MotionIcon.vue'
 import { showMessage } from 'siyuan'
 import { clearActiveReader, setActiveReader } from '@/epub/helpers'
 import {
@@ -191,7 +192,7 @@ const applyWereadScrollbarTheme = async (url: string) => {
     const id = 'sireader-weread-scrollbar-theme'
     let style = document.getElementById(id)
     if (!style) { style = document.createElement('style'); style.id = id; (document.head || document.documentElement).appendChild(style) }
-    style.textContent = ':root{color-scheme:light dark}*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,currentColor 34%,transparent) transparent}*::-webkit-scrollbar{width:8px;height:8px}*::-webkit-scrollbar-track{background:transparent}*::-webkit-scrollbar-thumb{border:2px solid transparent;border-radius:999px;background-clip:padding-box;background-color:color-mix(in srgb,currentColor 34%,transparent)}*::-webkit-scrollbar-thumb:hover{background-color:color-mix(in srgb,currentColor 52%,transparent)}'
+    style.textContent = ':root{color-scheme:light dark}*::-webkit-scrollbar{width:4px;height:4px;background:transparent}*::-webkit-scrollbar-track,*::-webkit-scrollbar-corner{background:transparent}*::-webkit-scrollbar-thumb{border-radius:999px;background:color-mix(in srgb,currentColor 26%,transparent)}*::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,currentColor 48%,transparent)}'
   })()`).catch(() => {})
 }
 

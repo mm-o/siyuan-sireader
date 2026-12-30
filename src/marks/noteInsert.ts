@@ -2,6 +2,7 @@ import { fetchSyncPost, showMessage } from 'siyuan'
 import { t } from '@/i18n'
 import * as siyuan from 'siyuan'
 import * as api from '@/api'
+import { registerCleanup } from '@/main'
 import type { ReaderSettings } from '@/composables/useSetting'
 
 // ===== 类型 =====
@@ -19,7 +20,6 @@ const escapeSql = (value = '') => String(value).replace(/'/g, "''")
 const sanitize = (title: string, fallback = '读书') => `${(title || fallback).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || fallback}笔记`
 const getSelectionRange = () => window.getSelection()?.rangeCount ? window.getSelection()!.getRangeAt(0) : null
 const getNotebookId = (settings: ReaderSettings) => pickId(settings.notebookId) || pickId(settings.parentDoc?.notebook)
-const getBroadcastUrl = (channel: string) => `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/broadcast?channel=${encodeURIComponent(channel)}`
 const createNodeId = () => {
   const now = new Date()
   const part = (n: number) => String(n).padStart(2, '0')
@@ -28,24 +28,34 @@ const createNodeId = () => {
   return `${stamp}-${suffix}`
 }
 
-// ===== 广播 =====
-const createBroadcast = (channel: string) => {
-  let socket: WebSocket | null = null
+// ===== 同源跨窗口广播（原生 BroadcastChannel，不占用思源内核 WebSocket 长连接） =====
+const createBroadcast = (name: string) => {
+  let channel: BroadcastChannel | null = null
   const listeners = new Set<(payload: Record<string, any>) => void>()
-  const connect = () => {
-    if (socket && socket.readyState < WebSocket.CLOSING) return
-    socket = new WebSocket(getBroadcastUrl(channel))
-    socket.onmessage = event => { try { listeners.forEach(fn => fn(JSON.parse(String(event.data || '{}')))) } catch {} }
-    socket.onclose = () => { socket = null }
+  const ensure = () => {
+    if (typeof BroadcastChannel === 'undefined') return null
+    if (!channel) {
+      channel = new BroadcastChannel(name)
+      channel.onmessage = event => {
+        const data = event.data && typeof event.data === 'object' ? event.data : null
+        if (data) listeners.forEach(fn => { try { fn(data) } catch {} })
+      }
+    }
+    return channel
   }
   return {
-    post: (payload: Record<string, any>) => fetchSyncPost('/api/broadcast/postMessage', { channel, message: JSON.stringify(payload) }),
+    post: (payload: Record<string, any>) => {
+      const ch = ensure()
+      if (!ch) return
+      ch.postMessage(payload)
+      if (!listeners.size) { ch.close(); channel = null }
+    },
     on: (fn: (payload: Record<string, any>) => void) => {
       listeners.add(fn)
-      connect()
+      ensure()
       return () => {
         listeners.delete(fn)
-        if (!listeners.size && socket) socket.close(), socket = null
+        if (!listeners.size && channel) { channel.close(); channel = null }
       }
     },
   }
@@ -209,10 +219,13 @@ export const insertNote = async (text: string, settings: ReaderSettings, title =
   return result
 }
 
-// ===== 新窗口桥接 =====
-broadcast.on(async payload => {
-  if (isWindowReader() || payload.type !== 'document-insert' || !payload.requestId) return
-  try { await insertCurrent(payload.text || '', payload.settings || {}, payload.i18n) }
-  catch (error: any) { return void await broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: false, message: error?.message || t('noteInsertFailed', '插入失败', undefined, payload.i18n) }) }
-  await broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: true })
-})
+// ===== 新窗口桥接（仅主窗口监听，卸载时自动释放） =====
+if (typeof window !== 'undefined' && !isWindowReader()) {
+  const offWindowBridge = broadcast.on(async payload => {
+    if (payload.type !== 'document-insert' || !payload.requestId) return
+    try { await insertCurrent(payload.text || '', payload.settings || {}, payload.i18n) }
+    catch (error: any) { return void broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: false, message: error?.message || t('noteInsertFailed', '插入失败', undefined, payload.i18n) }) }
+    broadcast.post({ type: 'document-insert-ack', requestId: payload.requestId, ok: true })
+  })
+  if (typeof registerCleanup === 'function') registerCleanup(offWindowBridge)
+}

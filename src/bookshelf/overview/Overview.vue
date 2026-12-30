@@ -19,50 +19,56 @@
         >
           {{ t('weread', '微信读书') }}<em v-if="wereadBooks.length">{{ wereadBooks.length }}</em>
         </button>
+        <button type="button" :class="{ on: sourceFilter === 'rss' }" @click="sourceFilter = 'rss'">
+          {{ t('rss', '订阅') }}<em v-if="rssUnreadCount">{{ rssUnreadCount }}</em>
+        </button>
       </div>
 
       <span class="ov-sp" />
 
-      <div class="ov-search">
-        <svg><use href="#iconSearch" xlink:href="#iconSearch" /></svg>
+      <div v-if="sourceFilter !== 'rss'" class="ov-search">
+        <MotionIcon icon="search" />
         <input
           v-model="keyword"
           :placeholder="sourceFilter === 'weread' ? t('wereadSearchPlaceholder', '筛选当前列表 / 回车搜微信书城') : t('searchPlaceholder', '搜索书名 / 作者 / 标签')"
           @keyup.enter="sourceFilter === 'weread' && runWereadSearch()"
         />
         <button v-if="keyword" class="ov-clear" type="button" @click="keyword = ''">
-          <svg><use href="#iconClose" xlink:href="#iconClose" /></svg>
+          <MotionIcon icon="x" />
         </button>
       </div>
 
-      <button class="ov-iconbtn ariaLabel" type="button" data-position="south" data-tooltip-encoding="none" :aria-label="t('refresh', '刷新')" @click="reload">
-        <svg><use href="#lucide-refresh-cw" xlink:href="#lucide-refresh-cw" /></svg>
+      <button v-if="sourceFilter !== 'rss'" class="ov-iconbtn ariaLabel" type="button" data-position="south" data-tooltip-encoding="none" :aria-label="t('refresh', '刷新')" @click="reload">
+        <MotionIcon icon="refresh-cw" />
       </button>
       <button class="ov-iconbtn ariaLabel" type="button" data-position="south" data-tooltip-encoding="none" :aria-label="isFullscreen ? t('exitFullscreen', '退出全屏') : t('fullscreen', '全屏')" @click="toggleFullscreen">
-        <svg><use :href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'" :xlink:href="isFullscreen ? '#iconFullscreenExit' : '#iconFullscreen'" /></svg>
+        <MotionIcon :icon="isFullscreen ? 'minimize-2' : 'maximize-2'" />
       </button>
       <template v-if="sourceFilter === 'local'">
         <button class="ov-batch-btn" :class="{ on: irDueCount > 0 }" type="button" :title="t('irTitle', '渐进阅读')" @click="sheet = 'ir'">
-          <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irRoam', '漫游') }}
+          <MotionIcon icon="dices" />{{ t('irRoam', '漫游') }}
           <span v-if="irDueCount" class="ov-dot">{{ irDueCount }}</span>
         </button>
         <button class="ov-batch-btn" :class="{ on: batchOn }" type="button" @click="toggleBatch">
-          <svg><use href="#iconCheck" xlink:href="#iconCheck" /></svg>{{ t('batch', '批量') }}
+          <MotionIcon icon="check" />{{ t('batch', '批量') }}
         </button>
         <button class="ov-import" type="button" @click="panelOpen = true">
-          <svg><use href="#iconDownload" xlink:href="#iconDownload" /></svg>{{ t('import', '导入') }}
+          <MotionIcon icon="download" />{{ t('import', '导入') }}
         </button>
       </template>
-      <template v-else>
+      <template v-else-if="sourceFilter === 'weread'">
         <button class="ov-batch-btn" :class="{ on: !wereadConnected }" type="button" @click="openWereadKeySheet">
-          <svg><use href="#iconSettings" xlink:href="#iconSettings" /></svg>{{ wereadConnected ? 'API Key' : t('connectWeread', '连接微信读书') }}
+          <MotionIcon icon="settings" />{{ wereadConnected ? 'API Key' : t('connectWeread', '连接微信读书') }}
         </button>
         <button class="ov-import" type="button" :disabled="wereadSyncing || !wereadBooks.length" @click="syncWereadShelf">
-          <svg><use href="#iconDownload" xlink:href="#iconDownload" /></svg>{{ wereadSyncText || t('wereadSyncToSiyuan', '同步到思源') }}
+          <MotionIcon icon="download" />{{ wereadSyncText || t('wereadSyncToSiyuan', '同步到思源') }}
         </button>
       </template>
     </header>
 
+    <RssHub v-if="sourceFilter === 'rss'" />
+
+    <template v-else>
     <StatPanel
       :open="statOpen"
       @update:open="handleToggleStat"
@@ -109,16 +115,14 @@
           @click="pickSort(s.value)"
         >
           {{ s.label }}
-          <svg v-if="sortBy === s.value" class="ov-sort-arrow" :style="{ transform: reverse ? 'rotate(180deg)' : 'none' }">
-            <use href="#iconDown" xlink:href="#iconDown" />
-          </svg>
+          <MotionIcon v-if="sortBy === s.value" icon="chevron-down" class="ov-sort-arrow" :style="{ transform: reverse ? 'rotate(180deg)' : 'none' }" />
         </button>
       </div>
 
       <span class="ov-sp" />
 
       <button class="ov-chip" :class="{ on: filterCount > 0 }" type="button" @click="sheet = 'filter'">
-        <svg><use href="#lucide-sliders-horizontal" xlink:href="#lucide-sliders-horizontal" /></svg>
+        <MotionIcon icon="sliders-horizontal" />
         {{ t('filter', '筛选') }}<span v-if="filterCount" class="ov-dot">{{ filterCount }}</span>
       </button>
 
@@ -134,7 +138,7 @@
           :aria-label="v.label"
           @click="viewMode = v.value"
         >
-          <svg><use :href="v.icon" :xlink:href="v.icon" /></svg>
+          <MotionIcon :icon="v.icon" />
         </button>
       </div>
     </div>
@@ -173,12 +177,12 @@
         @contextmenu="showGroupMenu(g, $event)"
         @dblclick="openRenameGroup(g)"
       >
-        <svg><use :href="g.type === 'smart' ? '#lucide-zap' : '#iconFolder'" :xlink:href="g.type === 'smart' ? '#lucide-zap' : '#iconFolder'" /></svg>
+        <MotionIcon :icon="g.type === 'smart' ? 'zap' : (activeGroup === g.id ? 'folder-open' : 'folder')" />
         {{ g.name }}<em>{{ groupCounts[g.id] || 0 }}</em>
       </button>
       <span class="ov-sp" />
       <button type="button" class="ov-gadd" @click="openCreateGroup">
-        <svg><use href="#iconAdd" xlink:href="#iconAdd" /></svg>{{ t('newGroup', '新建分组') }}
+        <MotionIcon icon="plus" />{{ t('newGroup', '新建分组') }}
       </button>
     </div>
     <div v-else-if="wereadTab === 'shelf' && wereadArchives.length" class="ov-groups">
@@ -194,7 +198,7 @@
         :class="{ on: wereadArchive === a.id }"
         @click="wereadArchive = a.id"
       >
-        <svg><use href="#iconFolder" xlink:href="#iconFolder" /></svg>
+        <MotionIcon :icon="wereadArchive === a.id ? 'folder-open' : 'folder'" />
         {{ a.name }}<em>{{ a.count }}</em>
       </button>
     </div>
@@ -265,16 +269,16 @@
         </div>
         <div class="ov-now-actions">
           <button v-if="displayBook" class="ov-iconbtn" type="button" :aria-label="t('detail', '详情')" @click="openDetail(displayBook)">
-            <svg><use href="#iconInfo" xlink:href="#iconInfo" /></svg>
+            <MotionIcon icon="info" />
           </button>
           <button v-if="displayBook" class="ov-primary" type="button" @click="openBook(displayBook)">
             {{ displayBook.status === 'finished' ? t('reRead', '重新阅读') : t('continueRead', '继续阅读') }}
-            <svg><use href="#iconRight" xlink:href="#iconRight" /></svg>
+            <MotionIcon icon="chevron-right" />
           </button>
           <div v-if="displayBook" class="ov-pager">
-            <button type="button" :aria-label="t('prevBook', '上一本')" @click="step(-1)"><svg><use href="#iconLeft" xlink:href="#iconLeft" /></svg></button>
+            <button type="button" :aria-label="t('prevBook', '上一本')" @click="step(-1)"><MotionIcon icon="chevron-left" /></button>
             <b>{{ focusedCode }}</b><span>/ {{ sorted.length }}</span>
-            <button type="button" :aria-label="t('nextBook', '下一本')" @click="step(1)"><svg><use href="#iconRight" xlink:href="#iconRight" /></svg></button>
+            <button type="button" :aria-label="t('nextBook', '下一本')" @click="step(1)"><MotionIcon icon="chevron-right" /></button>
           </div>
         </div>
         <div v-if="displayBook" class="ov-now-bar">
@@ -312,6 +316,7 @@
         </div>
       </section>
     </div>
+    </template>
 
     <SheetModal v-if="panelOpen" :title="t('importTitle', '添加内容')" size="lg" :i18n="props.i18n" @close="panelOpen = false">
       <ImportPanel :groups="groups" :i18n="props.i18n" @close="panelOpen = false" @done="onImported" />
@@ -378,10 +383,10 @@
         <div class="ov-key-box">
           <input v-model.trim="wereadKeyInput" :type="wereadKeyVisible ? 'text' : 'password'" autocomplete="off" class="b3-text-field ov-input" :placeholder="t('wereadApiKeyPlaceholder', 'wrk- 开头的微信读书 API Key')" @keyup.enter="saveWereadKey" />
           <button class="ov-iconbtn ariaLabel" type="button" data-position="north" data-tooltip-encoding="none" :aria-label="wereadKeyVisible ? t('wereadHideApiKey', '隐藏 API Key') : t('wereadShowApiKey', '显示 API Key')" @click="wereadKeyVisible = !wereadKeyVisible">
-            <svg><use :href="wereadKeyVisible ? '#iconEyeoff' : '#iconEye'" :xlink:href="wereadKeyVisible ? '#iconEyeoff' : '#iconEye'" /></svg>
+            <MotionIcon :icon="wereadKeyVisible ? 'eye-off' : 'eye'" />
           </button>
           <button v-if="wereadKeyInput" class="ov-iconbtn ariaLabel" type="button" data-position="north" data-tooltip-encoding="none" :aria-label="t('wereadCopyApiKey', '复制 API Key')" @click="copyWereadKey">
-            <svg><use href="#iconCopy" xlink:href="#iconCopy" /></svg>
+            <MotionIcon icon="copy" />
           </button>
         </div>
       </div>
@@ -493,15 +498,15 @@
       <div class="ov-ir-head">
         <div class="ov-seg">
           <button type="button" :class="{ on: irMode === 'roam' }" @click="irMode = 'roam'">
-            <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irModeRoam', '漫游模式') }}
+            <MotionIcon icon="dices" />{{ t('irModeRoam', '漫游模式') }}
           </button>
           <button type="button" :class="{ on: irMode === 'priority' }" @click="irMode = 'priority'">
-            <svg><use href="#iconFocus" xlink:href="#iconFocus" /></svg>{{ t('irModePriority', '攻坚模式') }}
+            <MotionIcon icon="target" />{{ t('irModePriority', '攻坚模式') }}
           </button>
         </div>
         <span class="ov-sp" />
         <button class="ov-primary" type="button" :disabled="!irQueue.length" @click="startRoam">
-          <svg><use href="#lucide-dices" xlink:href="#lucide-dices" /></svg>{{ t('irStart', '开始漫游') }}
+          <MotionIcon icon="dices" />{{ t('irStart', '开始漫游') }}
         </button>
       </div>
       <div v-if="irQueue.length" class="ov-ir-list">
@@ -526,7 +531,7 @@
             @change="setIRPriority(b, Number(($event.target as HTMLInputElement).value))"
           />
           <button type="button" class="ov-iconbtn" :title="t('irRemove', '移出渐进')" @click="toggleBookIR(b)">
-            <svg><use href="#iconClose" xlink:href="#iconClose" /></svg>
+            <MotionIcon icon="x" />
           </button>
         </div>
       </div>
@@ -566,8 +571,11 @@ import ShelfWall, { type ShelfMaterial } from './ShelfWall.vue'
 import StatPanel, { type StatsPayload } from './StatPanel.vue'
 import SheetModal from './SheetModal.vue'
 import ImportPanel from './ImportPanel.vue'
+import MotionIcon from '@/components/ui/MotionIcon.vue'
+import RssHub from '@/rss/RssHub.vue'
+import { rssStorage } from '@/rss/storage'
 
-const props = defineProps<{ i18n?: any; initialSource?: 'local' | 'weread' }>()
+const props = defineProps<{ i18n?: any; initialSource?: 'local' | 'weread' | 'rss' }>()
 const emit = defineEmits<{ read: [book: Book]; 'open-notes': [] }>()
 
 /** 复用项目 i18n：缺失时回退中文 */
@@ -603,7 +611,14 @@ const wereadMeta = ref({
   categories: [] as Array<{ name: string; books: number; seconds: number }>,
   longest: [] as Array<{ name: string; seconds: number }>,
 })
-const sourceFilter = ref<'local' | 'weread'>('local')
+const sourceFilter = ref<'local' | 'weread' | 'rss'>('local')
+const rssUnreadCount = ref(0)
+const refreshRssBadge = async () => {
+  try {
+    const items = await rssStorage.loadAllItems()
+    rssUnreadCount.value = items.filter(i => !i.read).length
+  } catch { rssUnreadCount.value = 0 }
+}
 const wereadTabOptions = computed(() => [
   { value: 'shelf' as const, label: t('bookshelf', '书架'), count: wereadBooks.value.length },
   { value: 'notes' as const, label: t('note', '笔记'), count: wereadNotebooks.value.length },
@@ -680,10 +695,10 @@ const RATINGS = computed(() => [
   { value: 5, label: t('rating5', '5 星') },
 ])
 const VIEWS = computed<Array<{ value: ViewMode; label: string; icon: string }>>(() => [
-  { value: 'shelf', label: t('viewShelf', '书脊'), icon: '#lucide-library' },
-  { value: 'grid', label: t('viewGrid', '网格'), icon: '#lucide-layout-grid' },
-  { value: 'list', label: t('viewList', '列表'), icon: '#lucide-list' },
-  { value: 'compact', label: t('viewCompact', '紧凑'), icon: '#lucide-align-justify' },
+  { value: 'shelf', label: t('viewShelf', '书脊'), icon: 'library' },
+  { value: 'grid', label: t('viewGrid', '网格'), icon: 'layout-grid' },
+  { value: 'list', label: t('viewList', '列表'), icon: 'list' },
+  { value: 'compact', label: t('viewCompact', '紧凑'), icon: 'rows-3' },
 ])
 const TARGETS = [15, 30, 60, 90]
 
@@ -1407,14 +1422,15 @@ const scheduleReload = () => {
 
 const onOverviewSource = (e: Event) => {
   const next = (e as CustomEvent).detail
-  if (next === 'local' || next === 'weread') sourceFilter.value = next
+  if (next === 'local' || next === 'weread' || next === 'rss') sourceFilter.value = next
 }
 const onWereadUpdated = () => { void loadWeread(true) }
 
 onMounted(async () => {
   await loadUi()
-  if (props.initialSource === 'local' || props.initialSource === 'weread') sourceFilter.value = props.initialSource
+  if (props.initialSource === 'local' || props.initialSource === 'weread' || props.initialSource === 'rss') sourceFilter.value = props.initialSource
   void load()
+  void refreshRssBadge()
   if (rootRef.value) {
     visibility = new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting
@@ -1428,6 +1444,7 @@ onMounted(async () => {
     observer.observe(rootRef.value)
   }
   window.addEventListener('sireader:bookshelf-updated', scheduleReload)
+  window.addEventListener('sireader:rss-updated', refreshRssBadge)
   window.addEventListener('sireader:storage-changed', scheduleReload)
   window.addEventListener('sireader:marks-updated', scheduleReload)
   window.addEventListener('sireader:overview-source', onOverviewSource)
@@ -1443,6 +1460,7 @@ onBeforeUnmount(() => {
   visibility?.disconnect()
   visibility = null
   window.removeEventListener('sireader:bookshelf-updated', scheduleReload)
+  window.removeEventListener('sireader:rss-updated', refreshRssBadge)
   window.removeEventListener('sireader:storage-changed', scheduleReload)
   window.removeEventListener('sireader:marks-updated', scheduleReload)
   window.removeEventListener('sireader:overview-source', onOverviewSource)
