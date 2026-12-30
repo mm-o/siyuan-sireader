@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.3.2-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.3.3-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,28 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.3.3 (2026-12-30)
+
+### Added
+
+- **New "Cached" Smart View in RSS Navigation**: Lists all articles with local snapshots and their live count in one place, making it easy to review cached items and bulk-clean them via multi-select.
+- **Single & Batch Local Snapshot Deletion**:
+  - Added a "Delete Local Snapshots" action in the multi-select bar to clear snapshot files in bulk while keeping article entries, annotations, and bound SiYuan documents intact.
+  - The "Local Snapshot" badge in the reader header is now clickable to remove the snapshot and smoothly fall back to the original feed content.
+
+### Improved
+
+- **Refined RSS Feed Cards & Responsive Masonry Layout**:
+  - Upgraded the middle article list to crisp elevated cards on a subtle tinted surface with larger cover thumbnails and clearer unread/read visual hierarchy.
+  - Unified status indicators: kept source, time, and star pin in the card header, and placed annotation count, local snapshot (local drive icon), and SiYuan document badges in a consistent bottom footer bar.
+  - Switched the Media Gallery view to a responsive masonry layout (1/2/3 columns by pane width preserving natural aspect ratios), added width-adaptive layouts for Video and Article views, and refined the multi-select bar into a compact single-row icon toolbar that never wraps in narrow panes.
+- **Default to "Unread" View on Open**: Opening the Subscriptions workbench now starts directly in the Unread view.
+
+### Fixed
+
+- **Fixed "Today" badge count not updating after reading**: Changed the Today counter to track today's unread count so it decreases immediately as articles are read or marked all read.
+- **Fixed horizontal overflow in Masonry Gallery view**: Separated the scrolling container from the multi-column layout layer so cards always flow vertically without horizontal scrollbars or right-edge clipping.
 
 ## v3.3.2 (2026-12-30)
 

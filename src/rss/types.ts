@@ -1,7 +1,7 @@
 export type RssViewType = 'article' | 'media' | 'video' | 'social'
 export type RssFetchMode = 'auto' | 'feed' | 'fulltext' | 'web'
 export type RssAutoSnapshotMode = 'off' | 'recent' | 'all'
-export type RssSmartView = 'all' | 'today' | 'unread' | 'starred' | 'annotated' | 'readLater'
+export type RssSmartView = 'all' | 'today' | 'unread' | 'starred' | 'annotated' | 'readLater' | 'cached'
 
 export const READ_LATER_FEED_ID = '__read_later__'
 export const RSS_BOOK_PREFIX = 'rss://'

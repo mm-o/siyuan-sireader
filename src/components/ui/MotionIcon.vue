@@ -47,6 +47,7 @@ import { Folder } from 'pulsoicon-vue/icons/folder'
 import { FolderInput } from 'pulsoicon-vue/icons/folder-input'
 import { FolderOpen } from 'pulsoicon-vue/icons/folder-open'
 import { Globe } from 'pulsoicon-vue/icons/globe'
+import { HardDrive } from 'pulsoicon-vue/icons/hard-drive'
 import { Highlighter } from 'pulsoicon-vue/icons/highlighter'
 import { Inbox } from 'pulsoicon-vue/icons/inbox'
 import { Info } from 'pulsoicon-vue/icons/info'
@@ -121,6 +122,7 @@ const ICON_MAP: Record<string, Component> = {
   'folder-input': FolderInput,
   'folder-open': FolderOpen,
   'globe': Globe,
+  'hard-drive': HardDrive,
   'highlighter': Highlighter,
   'inbox': Inbox,
   'info': Info,

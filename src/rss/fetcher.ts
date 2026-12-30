@@ -132,7 +132,10 @@ export const refreshFeed = async (feed: RssFeed): Promise<{ added: number; notMo
       ...(!feed.lastFetched && feed.viewType === 'article' ? { viewType: inferFeedViewType(targetUrl, parsed.items) } : {}),
     })
     const snapMode = resolveAutoSnapshotMode(feed.autoSnapshot)
-    if (snapMode !== 'off') void cacheRecentSnapshots(items, feed.contentSelector, snapMode === 'all' ? items.length : AUTO_SNAPSHOT_LIMIT)
+    if (snapMode !== 'off') {
+      const targets = snapMode === 'all' ? items : items.slice(0, AUTO_SNAPSHOT_LIMIT)
+      void batchSnapshotArticles(targets, () => feed.contentSelector)
+    }
     return { added }
   } catch (err: any) {
     const message = err instanceof Error ? err.message : String(err)
@@ -218,15 +221,59 @@ export const backgroundSnapshotArticle = async (article: RssArticle, contentSele
   }
 }
 
-/** 单源刷新后后台串行缓存最近 N 篇未快照文章（温和防反爬、不阻塞刷新流程） */
-export const cacheRecentSnapshots = async (
+/** 批量串行生成本地快照（单源自动缓存与列表多选共用，温和防反爬） */
+export const batchSnapshotArticles = async (
   items: RssArticle[],
-  contentSelector?: string,
-  limit = AUTO_SNAPSHOT_LIMIT,
-): Promise<void> => {
-  for (const item of items.slice(0, limit)) {
-    if (!item.hasSnapshot) await backgroundSnapshotArticle(item, contentSelector)
+  getSelector?: (item: RssArticle) => string | undefined,
+  onUpdated?: (updated: RssArticle) => void,
+): Promise<number> => {
+  let count = 0
+  for (const item of items) {
+    if (item.hasSnapshot) continue
+    const updated = await backgroundSnapshotArticle(item, getSelector?.(item))
+    if (updated) {
+      onUpdated?.(updated)
+      count++
+    }
   }
+  return count
+}
+
+/** 批量删除本地快照（仅清理快照文件，保留文章与标注） */
+export const batchDeleteSnapshots = async (
+  items: RssArticle[],
+  onUpdated?: (updated: RssArticle) => void,
+): Promise<number> => {
+  let count = 0
+  for (const item of items) {
+    if (!item.hasSnapshot) continue
+    const updated = await rssStorage.deleteSnapshot(item.feedId, item.id)
+    onUpdated?.(updated || { ...item, hasSnapshot: false })
+    count++
+  }
+  return count
+}
+
+/** 批量导出文章为思源文档（跳过已绑定项） */
+export const batchSaveArticlesToDocs = async (
+  items: RssArticle[],
+  getMeta: (item: RssArticle) => { feedTitle?: string; contentSelector?: string },
+  onUpdated?: (updated: RssArticle) => void,
+): Promise<{ imported: number; failed: number }> => {
+  let imported = 0
+  let failed = 0
+  for (const item of items) {
+    try {
+      const res = await saveArticleToSiyuanDoc(item, getMeta(item))
+      if (!res.skipped) {
+        onUpdated?.(res.updated)
+        imported++
+      }
+    } catch {
+      failed++
+    }
+  }
+  return { imported, failed }
 }
 
 const formatIsoDate = (ts?: number) => {

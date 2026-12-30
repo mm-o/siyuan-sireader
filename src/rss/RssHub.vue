@@ -231,28 +231,51 @@
           </button>
         </div>
         <div v-if="selectMode" class="rh-batch-bar">
-          <button type="button" class="rh-batch-link" @click="toggleSelectAll">
-            {{ allVisibleSelected ? t('deselectAll', '取消全选') : t('selectAll', '全选') }}
+          <button
+            type="button"
+            class="rh-ghost-btn ariaLabel"
+            :class="{ on: allVisibleSelected }"
+            data-position="south"
+            data-tooltip-encoding="none"
+            :aria-label="allVisibleSelected ? t('deselectAll', '取消全选') : t('selectAll', '全选')"
+            @click="toggleSelectAll"
+          >
+            <MotionIcon :icon="allVisibleSelected ? 'square-check' : 'square'" :animated="false" />
           </button>
-          <span class="rh-batch-count">{{ selectedIds.size }}</span>
+          <span class="rh-batch-count">{{ selectedIds.size }} / {{ filteredArticles.length }}</span>
           <span class="rh-sp" />
           <button
             type="button"
-            class="rh-batch-btn"
+            class="rh-ghost-btn ariaLabel"
+            data-position="south"
+            data-tooltip-encoding="none"
+            :aria-label="t('rssBatchSnapshot', '生成快照')"
             :disabled="!selectedIds.size || !!batchBusy"
-            @click="handleBatchSnapshot"
+            @click="runBatch('snapshot')"
           >
             <MotionIcon icon="download" />
-            <span>{{ batchBusy === 'snapshot' ? t('loading', '加载中…') : t('rssBatchSnapshot', '生成快照') }}</span>
           </button>
           <button
             type="button"
-            class="rh-batch-btn is-primary"
+            class="rh-ghost-btn is-danger ariaLabel"
+            data-position="south"
+            data-tooltip-encoding="none"
+            :aria-label="t('rssBatchDeleteSnapshot', '删除本地快照')"
+            :disabled="!pickedHasSnapshot || !!batchBusy"
+            @click="runBatch('clearSnapshot')"
+          >
+            <MotionIcon icon="trash" />
+          </button>
+          <button
+            type="button"
+            class="rh-batch-primary ariaLabel"
+            data-position="south"
+            data-tooltip-encoding="none"
+            :aria-label="t('rssBatchImportDoc', '导入文档')"
             :disabled="!selectedIds.size || !!batchBusy"
-            @click="handleBatchSaveDoc"
+            @click="runBatch('doc')"
           >
             <MotionIcon icon="file-text" />
-            <span>{{ batchBusy === 'doc' ? t('saving', '保存中…') : t('rssBatchImportDoc', '导入文档') }}</span>
           </button>
           <button
             type="button"
@@ -274,15 +297,15 @@
         </div>
       </header>
 
-      <div class="rh-list-scroll" :class="`view-${currentViewType}`">
+      <div class="rh-list-scroll">
         <!-- 当前视图正在同步且暂无文章时，展示柔和骨架屏 -->
-        <template v-if="showListSkeleton">
+        <div v-if="showListSkeleton" class="rh-list-inner">
           <div v-for="n in 6" :key="n" class="rh-skeleton-card">
             <div class="rh-sk-line w-40" />
             <div class="rh-sk-line w-90" />
             <div class="rh-sk-line w-70" />
           </div>
-        </template>
+        </div>
 
         <div v-else-if="!filteredArticles.length" class="rh-list-empty">
           <p>{{ search ? t('noResults', '无结果') : t('rssNoArticles', '暂无文章') }}</p>
@@ -296,17 +319,14 @@
           </div>
         </div>
 
-        <article
-          v-for="item in filteredArticles"
-          v-else
-          :key="item.id"
-          class="rh-card"
-          :class="{ on: !selectMode && selectedArticle?.id === item.id, picked: selectMode && selectedIds.has(item.id), unread: !item.read, [`is-${currentViewType}`]: true }"
-          @click="selectMode ? togglePick(item.id) : (selectedArticle = item)"
-        >
-          <span v-if="selectMode" class="rh-pick-box" :class="{ on: selectedIds.has(item.id) }">
-            <MotionIcon :icon="selectedIds.has(item.id) ? 'square-check' : 'square'" :animated="false" />
-          </span>
+        <div v-else class="rh-list-inner" :class="`view-${currentViewType}`">
+          <article
+            v-for="item in filteredArticles"
+            :key="item.id"
+            class="rh-card"
+            :class="{ on: !selectMode && selectedArticle?.id === item.id, picked: selectMode && selectedIds.has(item.id), unread: !item.read, [`is-${currentViewType}`]: true }"
+            @click="selectMode ? togglePick(item.id) : (selectedArticle = item)"
+          >
           <!-- 视频 / 媒体画廊封面 -->
           <div v-if="(currentViewType === 'media' || currentViewType === 'video') && item.cover" class="rh-card-hero">
             <img :src="proxyThumb(item.cover, item.url)" loading="lazy" referrerpolicy="no-referrer" @error="onImgError($event, item.cover, item.url)" />
@@ -314,50 +334,66 @@
             <span v-else-if="(item.images?.length || 0) > 1" class="rh-img-count">{{ item.images?.length }}</span>
           </div>
 
-          <div class="rh-card-main">
-            <div class="rh-card-meta">
-              <span v-if="!item.read" class="rh-unread-dot" />
-              <span class="rh-card-source">{{ feedNameOf(item) }}</span>
-              <span class="rh-card-dot">·</span>
-              <span class="rh-card-time">{{ relativeTime(item.publishedAt) }}</span>
-              <span class="rh-sp" />
-              <span v-if="item.starred" class="rh-flag is-star ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="t('rssStarred', '星标收藏')">
-                <MotionIcon icon="star" :solid="true" :animated="false" />
-              </span>
-              <span v-if="(item.annotationCount || 0) > 0" class="rh-flag is-mark ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="t('rssMarks', '标注与笔记')">
-                <MotionIcon icon="highlighter" :animated="false" />
-                <span>{{ item.annotationCount }}</span>
-              </span>
-              <span v-if="item.bindDocId" class="rh-flag is-doc ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="t('rssSavedDoc', '思源文档')">
-                <MotionIcon icon="file-check" :animated="false" />
-              </span>
-            </div>
-            <h3 class="rh-card-title">{{ item.title }}</h3>
-            <p v-if="item.summary && currentViewType !== 'media'" class="rh-card-summary">{{ item.summary }}</p>
+          <div class="rh-card-body">
+            <span v-if="selectMode" class="rh-pick-box" :class="{ on: selectedIds.has(item.id) }">
+              <MotionIcon :icon="selectedIds.has(item.id) ? 'square-check' : 'square'" :animated="false" />
+            </span>
 
-            <!-- 短动态多图预览 -->
-            <div v-if="currentViewType === 'social' && (item.images?.length || 0) > 0" class="rh-social-imgs">
-              <img
-                v-for="img in item.images?.slice(0, 4)"
-                :key="img"
-                :src="proxyThumb(img, item.url)"
-                loading="lazy"
-                referrerpolicy="no-referrer"
-                @error="onImgError($event, img, item.url)"
-              />
+            <div class="rh-card-main">
+              <div class="rh-card-meta">
+                <span v-if="!item.read" class="rh-unread-dot" />
+                <span class="rh-card-source">{{ feedNameOf(item) }}</span>
+                <span class="rh-card-dot">·</span>
+                <span class="rh-card-time">{{ relativeTime(item.publishedAt) }}</span>
+                <span class="rh-sp" />
+                <span v-if="item.starred" class="rh-star-pin ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="t('rssStarred', '星标收藏')">
+                  <MotionIcon icon="star" :solid="true" :animated="false" />
+                </span>
+              </div>
+              <h3 class="rh-card-title">{{ item.title }}</h3>
+              <p v-if="item.summary && currentViewType !== 'media'" class="rh-card-summary">{{ item.summary }}</p>
+
+              <!-- 短动态多图预览 -->
+              <div v-if="currentViewType === 'social' && (item.images?.length || 0) > 0" class="rh-social-imgs">
+                <img
+                  v-for="img in item.images?.slice(0, 4)"
+                  :key="img"
+                  :src="proxyThumb(img, item.url)"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  @error="onImgError($event, img, item.url)"
+                />
+              </div>
             </div>
+
+            <!-- 文章流右侧大缩略图 -->
+            <img
+              v-if="currentViewType === 'article' && item.cover"
+              :src="proxyThumb(item.cover, item.url)"
+              class="rh-card-thumb"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              @error="onImgError($event, item.cover, item.url)"
+            />
           </div>
 
-          <!-- 文章流右侧缩略图 -->
-          <img
-            v-if="currentViewType === 'article' && item.cover"
-            :src="proxyThumb(item.cover, item.url)"
-            class="rh-card-thumb"
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            @error="onImgError($event, item.cover, item.url)"
-          />
-        </article>
+          <!-- 统一卡片状态底栏（跨满整卡，仅存在标注 / 快照 / 思源文档时展示） -->
+          <div v-if="(item.annotationCount || 0) > 0 || item.hasSnapshot || item.bindDocId" class="rh-card-foot">
+            <span v-if="(item.annotationCount || 0) > 0" class="rh-badge is-mark">
+              <MotionIcon icon="highlighter" :animated="false" />
+              <span>{{ item.annotationCount }}</span>
+            </span>
+            <span v-if="item.hasSnapshot" class="rh-badge is-snap">
+              <MotionIcon icon="hard-drive" :animated="false" />
+              <span>{{ t('rssSnapshot', '本地快照') }}</span>
+            </span>
+            <span v-if="item.bindDocId" class="rh-badge is-doc">
+              <MotionIcon icon="file-check" :animated="false" />
+              <span>{{ t('rssSavedDoc', '思源文档') }}</span>
+            </span>
+          </div>
+          </article>
+        </div>
       </div>
     </section>
 
@@ -436,7 +472,7 @@ import { usePlugin } from '@/main'
 import { settingsManager } from '@/composables/useSetting'
 import { openReaderTab } from '@/bookshelf/bookOpen'
 import { buildProxyImageUrl, rewriteImageUrl } from './extractor'
-import { addFeedOptimistic, backgroundSnapshotArticle, refreshFeed, saveArticleToSiyuanDoc } from './fetcher'
+import { addFeedOptimistic, backgroundSnapshotArticle, batchDeleteSnapshots, batchSaveArticlesToDocs, batchSnapshotArticles, refreshFeed } from './fetcher'
 import { RSS_PRESET_FEEDS } from './presets'
 import { rssStorage } from './storage'
 import { READ_LATER_FEED_ID, type RssArticle, type RssFeed, type RssViewType } from './types'
@@ -583,7 +619,7 @@ const resetPaneWidth = (pane: 'nav' | 'list') => {
 const feeds = ref<RssFeed[]>([])
 const groups = ref<string[]>([])
 const allArticles = ref<RssArticle[]>([])
-const activeScope = ref('smart:all')
+const activeScope = ref('smart:unread')
 const selectedArticle = ref<RssArticle | null>(null)
 const search = ref('')
 const onlyUnread = ref(false)
@@ -640,11 +676,12 @@ const smartViews = computed(() => {
   const t0 = todayStart()
   return [
     { id: 'all', label: t('all', '全部'), icon: 'inbox', count: allArticles.value.filter(a => !a.read).length },
-    { id: 'today', label: t('rssToday', '今日'), icon: 'sun', count: allArticles.value.filter(a => a.publishedAt >= t0).length },
+    { id: 'today', label: t('rssToday', '今日'), icon: 'sun', count: allArticles.value.filter(a => !a.read && a.publishedAt >= t0).length },
     { id: 'unread', label: t('rssUnread', '未读'), icon: 'mail', count: allArticles.value.filter(a => !a.read).length },
     { id: 'starred', label: t('rssStarred', '星标收藏'), icon: 'star', count: allArticles.value.filter(a => a.starred).length },
     { id: 'annotated', label: t('rssAnnotated', '已标注'), icon: 'highlighter', count: allArticles.value.filter(a => (a.annotationCount || 0) > 0).length },
     { id: 'readLater', label: t('rssReadLater', '稍后读'), icon: 'bookmark', count: allArticles.value.filter(a => a.feedId === READ_LATER_FEED_ID || a.readLater).length },
+    { id: 'cached', label: t('rssCached', '已缓存'), icon: 'hard-drive', count: allArticles.value.filter(a => a.hasSnapshot).length },
   ]
 })
 
@@ -694,6 +731,7 @@ const filteredArticles = computed(() => {
     if (scope === 'smart:starred' && !a.starred) return false
     if (scope === 'smart:annotated' && !(a.annotationCount || 0)) return false
     if (scope === 'smart:readLater' && a.feedId !== READ_LATER_FEED_ID && !a.readLater) return false
+    if (scope === 'smart:cached' && !a.hasSnapshot) return false
     if (scope.startsWith('feed:') && a.feedId !== scope.slice(5)) return false
     if (scope.startsWith('group:')) {
       const g = scope.slice(6)
@@ -750,6 +788,7 @@ const relativeTime = (ts?: number) => {
 const selectScope = (scope: string) => {
   activeScope.value = scope
   sessionReadIds.value = new Set()
+  if (selectMode.value) exitSelectMode()
   if (layout.value.effectiveCols === 1) {
     selectedArticle.value = null
     return
@@ -870,7 +909,9 @@ const patchArticleOptimistic = async (target: RssArticle, patch: Partial<RssArti
 
 const selectMode = ref(false)
 const selectedIds = ref<Set<string>>(new Set())
-const batchBusy = ref<'' | 'snapshot' | 'doc'>('')
+const batchBusy = ref<'' | 'snapshot' | 'clearSnapshot' | 'doc'>('')
+const pickedArticles = computed(() => filteredArticles.value.filter(a => selectedIds.value.has(a.id)))
+const pickedHasSnapshot = computed(() => pickedArticles.value.some(a => a.hasSnapshot))
 const allVisibleSelected = computed(() =>
   filteredArticles.value.length > 0 && filteredArticles.value.every(a => selectedIds.value.has(a.id)),
 )
@@ -891,52 +932,27 @@ const togglePick = (id: string) => {
 const toggleSelectAll = () => {
   selectedIds.value = allVisibleSelected.value ? new Set() : new Set(filteredArticles.value.map(a => a.id))
 }
-const pickedArticles = () => filteredArticles.value.filter(a => selectedIds.value.has(a.id))
 
-const handleBatchSnapshot = async () => {
-  const targets = pickedArticles()
+const runBatch = async (action: 'snapshot' | 'clearSnapshot' | 'doc') => {
+  const targets = pickedArticles.value
   if (!targets.length || batchBusy.value) return
-  batchBusy.value = 'snapshot'
-  let created = 0
+  batchBusy.value = action
   try {
-    for (const item of targets) {
-      if (item.hasSnapshot) continue
-      const updated = await backgroundSnapshotArticle(item, feedMap.value[item.feedId]?.contentSelector)
-      if (updated) {
-        onArticleUpdated(updated)
-        created++
-      }
+    if (action === 'snapshot') {
+      const n = await batchSnapshotArticles(targets, a => feedMap.value[a.feedId]?.contentSelector, onArticleUpdated)
+      showMessage(t('rssBatchSnapshotDone', '已生成 {count} 篇本地快照').replace('{count}', String(n)), 2200)
+    } else if (action === 'clearSnapshot') {
+      const n = await batchDeleteSnapshots(targets, onArticleUpdated)
+      showMessage(t('rssBatchDeleteSnapshotDone', '已清理 {count} 篇本地快照').replace('{count}', String(n)), 2200)
+    } else {
+      const { imported, failed } = await batchSaveArticlesToDocs(
+        targets,
+        a => ({ feedTitle: feedNameOf(a), contentSelector: feedMap.value[a.feedId]?.contentSelector }),
+        onArticleUpdated,
+      )
+      const msg = t('rssBatchImportDocDone', '已导入 {count} 篇到思源文档').replace('{count}', String(imported))
+      showMessage(failed ? `${msg} (${failed} ${t('failed', '失败')})` : msg, 2500, failed && !imported ? 'error' : 'info')
     }
-    showMessage(t('rssBatchSnapshotDone', '已生成 {count} 篇本地快照').replace('{count}', String(created)), 2200)
-    exitSelectMode()
-  } finally {
-    batchBusy.value = ''
-  }
-}
-
-const handleBatchSaveDoc = async () => {
-  const targets = pickedArticles()
-  if (!targets.length || batchBusy.value) return
-  batchBusy.value = 'doc'
-  let imported = 0
-  let failed = 0
-  try {
-    for (const item of targets) {
-      try {
-        const res = await saveArticleToSiyuanDoc(item, {
-          feedTitle: feedNameOf(item),
-          contentSelector: feedMap.value[item.feedId]?.contentSelector,
-        })
-        if (!res.skipped) {
-          onArticleUpdated(res.updated)
-          imported++
-        }
-      } catch {
-        failed++
-      }
-    }
-    const msg = t('rssBatchImportDocDone', '已导入 {count} 篇到思源文档').replace('{count}', String(imported))
-    showMessage(failed ? `${msg} (${failed} ${t('failed', '失败')})` : msg, 2500, failed && !imported ? 'error' : 'info')
     exitSelectMode()
   } finally {
     batchBusy.value = ''
@@ -1128,20 +1144,18 @@ onUnmounted(() => {
 .rh-count-pill { font-size: 10.5px; color: var(--b3-theme-on-surface-light); padding: 1px 6px; border-radius: 999px; background: var(--b3-theme-surface); font-variant-numeric: tabular-nums; }
 .rh-ghost-btn { width: 26px; height: 26px; border: none; background: transparent; color: var(--b3-theme-on-surface-variant); border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background .12s, color .12s; }
 .rh-ghost-btn:hover { background: var(--b3-list-hover); color: var(--b3-theme-primary); }
+.rh-ghost-btn.is-danger:hover:not(:disabled) { color: var(--b3-theme-error); }
+.rh-ghost-btn:disabled { opacity: .35; cursor: not-allowed; }
 .rh-ghost-btn.on { background: var(--b3-theme-primary-lightest); color: var(--b3-theme-primary); }
 .rh-ghost-btn svg { width: 14px; height: 14px; }
 
-.rh-batch-bar { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 2px; }
-.rh-batch-link { border: none; background: transparent; color: var(--b3-theme-primary); font-size: 11.5px; font-weight: 500; cursor: pointer; padding: 2px 4px; border-radius: 5px; }
-.rh-batch-link:hover { background: var(--b3-theme-primary-lightest); }
-.rh-batch-count { font-size: 11px; color: var(--b3-theme-on-surface-light); font-variant-numeric: tabular-nums; }
-.rh-batch-btn { height: 24px; padding: 0 8px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--b3-border-color) 80%, transparent); background: var(--b3-theme-surface); color: var(--b3-theme-on-background); font-size: 11.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: all .12s; }
-.rh-batch-btn svg { width: 12px; height: 12px; }
-.rh-batch-btn:hover:not(:disabled) { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
-.rh-batch-btn.is-primary { background: var(--b3-theme-primary); border-color: var(--b3-theme-primary); color: var(--b3-theme-on-primary); }
-.rh-batch-btn.is-primary:hover:not(:disabled) { opacity: .9; color: var(--b3-theme-on-primary); }
-.rh-batch-btn:disabled { opacity: .45; cursor: not-allowed; }
-.rh-card.picked { background: var(--b3-theme-primary-lightest); border-color: color-mix(in srgb, var(--b3-theme-primary) 45%, transparent); }
+.rh-batch-bar { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--b3-theme-primary) 6%, var(--b3-theme-surface)); }
+.rh-batch-count { font-size: 11.5px; color: var(--b3-theme-on-surface-light); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rh-batch-primary { width: 28px; height: 24px; border-radius: 6px; border: none; background: var(--b3-theme-primary); color: var(--b3-theme-on-primary); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: opacity .12s; }
+.rh-batch-primary svg { width: 13.5px; height: 13.5px; }
+.rh-batch-primary:hover:not(:disabled) { opacity: .88; }
+.rh-batch-primary:disabled { opacity: .4; cursor: not-allowed; }
+.rh-card.picked { background: color-mix(in srgb, var(--b3-theme-primary-lightest) 70%, var(--b3-theme-background)); border-color: color-mix(in srgb, var(--b3-theme-primary) 50%, transparent); }
 .rh-pick-box { display: inline-flex; align-items: flex-start; padding-top: 2px; color: var(--b3-theme-on-surface-variant); flex-shrink: 0; }
 .rh-pick-box.on { color: var(--b3-theme-primary); }
 .rh-pick-box svg { width: 14px; height: 14px; }
@@ -1166,51 +1180,75 @@ onUnmounted(() => {
 .rh-search-clear { border: none; background: transparent; color: inherit; cursor: pointer; padding: 0; display: inline-flex; align-items: center; }
 .rh-search-clear svg { width: 11px; height: 11px; }
 
-.rh-list-scroll { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
-.rh-list-scroll.view-media { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 8px; }
-.rh-list-empty { grid-column: 1 / -1; text-align: center; padding: 52px 16px; color: var(--b3-theme-on-surface-light); font-size: 13px; }
+/* 外层纯滚动 + 容器查询；内层高度 auto 承载瀑布流/网格，彻底避免定高容器多列向右溢出 */
+.rh-list-scroll { flex: 1; overflow-y: auto; overflow-x: hidden; min-width: 0; padding: 10px; container-type: inline-size; container-name: rh-list; background: color-mix(in srgb, var(--b3-theme-surface) 52%, var(--b3-theme-background)); }
+.rh-list-inner { width: 100%; display: flex; flex-direction: column; gap: 9px; }
+.rh-list-inner.view-media { display: block; column-count: 2; column-gap: 9px; }
+.rh-list-inner.view-media .rh-card { display: inline-flex; width: 100%; box-sizing: border-box; break-inside: avoid; margin-bottom: 9px; }
+.rh-list-empty { text-align: center; padding: 52px 16px; color: var(--b3-theme-on-surface-light); font-size: 13px; }
 .rh-empty-btns { margin-top: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .rh-primary-btn { height: 32px; padding: 0 16px; border-radius: 8px; border: none; background: var(--b3-theme-primary); color: var(--b3-theme-on-primary); cursor: pointer; font-size: 12.5px; font-weight: 500; }
 .rh-secondary-btn { height: 32px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--b3-border-color); background: var(--b3-theme-surface); color: var(--b3-theme-on-background); cursor: pointer; font-size: 12.5px; }
 .rh-secondary-btn:hover { border-color: var(--b3-theme-primary); color: var(--b3-theme-primary); }
 
 /* 骨架屏统一脉冲动画 */
-.rh-skeleton-card { padding: 12px; border-radius: 10px; background: var(--b3-theme-surface); display: flex; flex-direction: column; gap: 8px; }
+.rh-skeleton-card { padding: 12px; border-radius: 11px; background: var(--b3-theme-background); border: 1px solid color-mix(in srgb, var(--b3-border-color) 60%, transparent); display: flex; flex-direction: column; gap: 8px; }
 .rh-sk-line { height: 11px; border-radius: 6px; background: linear-gradient(90deg, color-mix(in srgb, var(--b3-theme-on-surface-light) 10%, transparent) 25%, color-mix(in srgb, var(--b3-theme-on-surface-light) 22%, transparent) 50%, color-mix(in srgb, var(--b3-theme-on-surface-light) 10%, transparent) 75%); background-size: 200% 100%; animation: rh-shimmer 1.3s ease-in-out infinite; }
 .rh-sk-line.w-40 { width: 42%; height: 9px; }
 .rh-sk-line.w-90 { width: 92%; height: 13px; }
 .rh-sk-line.w-70 { width: 68%; }
 @keyframes rh-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
-/* 信息流卡片 */
-.rh-card { position: relative; display: flex; gap: 10px; padding: 10px 11px; border-radius: 10px; border: 1px solid transparent; cursor: pointer; transition: background .12s, border-color .12s; }
-.rh-card.is-media, .rh-card.is-video { flex-direction: column; padding: 8px; border-color: color-mix(in srgb, var(--b3-border-color) 70%, transparent); }
-.rh-card:hover { background: var(--b3-theme-surface); }
-.rh-card.on { background: var(--b3-theme-primary-lightest); border-color: color-mix(in srgb, var(--b3-theme-primary) 35%, transparent); }
-.rh-card.on::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--b3-theme-primary); }
+/* 信息流实体卡片（精致通透层次） */
+.rh-card { position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 11px 12px; border-radius: 11px; background: var(--b3-theme-background); border: 1px solid color-mix(in srgb, var(--b3-border-color) 68%, transparent); box-shadow: 0 1px 2px rgba(0,0,0,.03); cursor: pointer; transition: transform .16s ease, background .14s, border-color .14s, box-shadow .16s; }
+.rh-card:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--b3-theme-primary) 38%, var(--b3-border-color)); box-shadow: 0 4px 12px rgba(0,0,0,.06); }
+.rh-card.on { background: color-mix(in srgb, var(--b3-theme-primary-lightest) 62%, var(--b3-theme-background)); border-color: color-mix(in srgb, var(--b3-theme-primary) 58%, transparent); box-shadow: 0 2px 10px color-mix(in srgb, var(--b3-theme-primary) 12%, transparent); }
+.rh-card.is-media, .rh-card.is-video { padding: 0; gap: 0; }
+.rh-card.is-media .rh-card-body, .rh-card.is-video .rh-card-body { padding: 9px 10px 10px; }
+.rh-card.is-media .rh-card-foot, .rh-card.is-video .rh-card-foot { padding: 7px 10px 9px; margin-top: 0; }
+.rh-card-body { display: flex; align-items: stretch; gap: 11px; min-width: 0; }
 .rh-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.rh-card-meta { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--b3-theme-on-surface-variant); }
-.rh-unread-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--b3-theme-primary); flex-shrink: 0; }
-.rh-card-source { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.rh-card-dot { opacity: .45; }
-.rh-card-time { font-variant-numeric: tabular-nums; opacity: .82; }
+.rh-card-meta { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; color: var(--b3-theme-on-surface-variant); }
+.rh-unread-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--b3-theme-primary); box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--b3-theme-primary) 18%, transparent); flex-shrink: 0; }
+.rh-card-source { min-width: 0; max-width: 135px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.rh-card-dot { opacity: .4; flex-shrink: 0; }
+.rh-card-time { font-variant-numeric: tabular-nums; opacity: .78; white-space: nowrap; flex-shrink: 0; }
+.rh-star-pin { color: #f59e0b; display: inline-flex; align-items: center; flex-shrink: 0; }
+.rh-star-pin svg { width: 12px; height: 12px; }
 .rh-sp { flex: 1; }
-.rh-flag { font-size: 11px; display: inline-flex; align-items: center; gap: 2px; }
-.rh-flag svg { width: 11px; height: 11px; }
-.rh-flag.is-star { color: #f59e0b; }
-.rh-flag.is-mark { color: var(--b3-theme-primary); font-weight: 500; }
-.rh-flag.is-doc { color: var(--b3-theme-on-surface-variant); opacity: .8; }
-.rh-card-title { margin: 0; font-size: 13px; line-height: 1.45; font-weight: 500; color: color-mix(in srgb, var(--b3-theme-on-background) 80%, transparent); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rh-card-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-top: 7px; border-top: 1px solid color-mix(in srgb, var(--b3-border-color) 45%, transparent); }
+.rh-badge { height: 20px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; line-height: 1; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px; background: color-mix(in srgb, var(--b3-theme-on-surface) 6%, transparent); color: var(--b3-theme-on-surface-variant); white-space: nowrap; }
+.rh-badge svg { width: 11px; height: 11px; flex-shrink: 0; }
+.rh-badge.is-mark { background: color-mix(in srgb, var(--b3-theme-primary) 12%, transparent); color: var(--b3-theme-primary); font-weight: 500; }
+.rh-badge.is-snap { background: color-mix(in srgb, #10b981 12%, transparent); color: #059669; }
+.rh-badge.is-doc { background: color-mix(in srgb, var(--b3-theme-on-surface) 7%, transparent); color: var(--b3-theme-on-surface-variant); }
+.rh-card-title { margin: 0; font-size: 13px; line-height: 1.46; font-weight: 500; color: color-mix(in srgb, var(--b3-theme-on-background) 74%, transparent); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rh-card.unread .rh-card-title { font-weight: 650; color: var(--b3-theme-on-background); }
-.rh-card-summary { margin: 0; font-size: 11.5px; line-height: 1.48; color: var(--b3-theme-on-surface-variant); opacity: .86; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rh-card-thumb { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex-shrink: 0; align-self: center; background: var(--b3-theme-surface); }
-.rh-card-hero { position: relative; width: 100%; aspect-ratio: 16 / 10; border-radius: 7px; overflow: hidden; background: var(--b3-theme-surface); }
-.rh-card-hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.rh-play-badge { position: absolute; inset: 0; margin: auto; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: flex; align-items: center; justify-content: center; }
+.rh-card-summary { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--b3-theme-on-surface-variant); opacity: .82; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rh-card-thumb { width: 96px; height: 74px; border-radius: 8px; object-fit: cover; flex-shrink: 0; align-self: center; background: var(--b3-theme-surface); border: 1px solid color-mix(in srgb, var(--b3-border-color) 40%, transparent); }
+.rh-card-hero { position: relative; width: 100%; overflow: hidden; background: var(--b3-theme-surface); }
+.rh-card.is-video .rh-card-hero { aspect-ratio: 16 / 9; }
+.rh-card.is-media .rh-card-hero img { width: 100%; height: auto; max-height: 240px; object-fit: cover; display: block; transition: transform .24s ease; }
+.rh-card.is-video .rh-card-hero img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .24s ease; }
+.rh-card:hover .rh-card-hero img { transform: scale(1.03); }
+.rh-play-badge { position: absolute; inset: 0; margin: auto; width: 36px; height: 36px; border-radius: 50%; background: rgba(0,0,0,.52); backdrop-filter: blur(6px); color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 10px rgba(0,0,0,.22); }
 .rh-play-badge svg { width: 14px; height: 14px; }
-.rh-img-count { position: absolute; right: 6px; bottom: 6px; padding: 1px 6px; border-radius: 4px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; }
-.rh-social-imgs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; margin-top: 4px; }
-.rh-social-imgs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: var(--b3-theme-surface); }
+.rh-img-count { position: absolute; right: 7px; bottom: 7px; padding: 2px 7px; border-radius: 999px; background: rgba(0,0,0,.54); backdrop-filter: blur(6px); color: #fff; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.rh-social-imgs { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 6px; margin-top: 5px; }
+.rh-social-imgs img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 7px; background: var(--b3-theme-surface); }
+
+/* 窄栏自适应（< 270px） */
+@container rh-list (max-width: 269px) {
+  .rh-list-inner.view-media { column-count: 1; }
+  .rh-card { padding: 9px 10px; }
+  .rh-card-thumb { width: 72px; height: 58px; }
+}
+/* 宽栏自适应（>= 460px） */
+@container rh-list (min-width: 460px) {
+  .rh-list-inner.view-media { column-count: 3; }
+  .rh-list-inner.view-video { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 10px; }
+  .rh-card-thumb { width: 112px; height: 80px; }
+}
 
 .rh-reader-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .rh-reader-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--b3-theme-on-surface-light); font-size: 13px; padding: 24px; text-align: center; }

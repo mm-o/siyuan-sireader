@@ -196,6 +196,12 @@ export const rssStorage = {
     }
   },
 
+  /** 删除单篇文章的本地快照文件并清除标记（保留文章、标注与文档绑定） */
+  async deleteSnapshot(feedId: string, articleId: string): Promise<RssArticle | null> {
+    await removeManagedFileTransactionally(snapshotPath(articleId)).catch(() => {})
+    return await this.patchArticle(feedId, articleId, { hasSnapshot: false })
+  },
+
   /** 独立读写单篇 RSS 文章的标注记录（复用 records/<hash>.json，不污染 bookshelf.json） */
   async loadAnnotations(articleId: string): Promise<Annotation[]> {
     const key = bookRecordKey(rssArticleBookUrl(articleId))

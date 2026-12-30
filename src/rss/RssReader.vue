@@ -189,7 +189,18 @@
               <span v-if="feedTitle" class="rr-source-tag">{{ feedTitle }}</span>
               <span v-if="article.author">{{ article.author }}</span>
               <span>{{ formatDate(article.publishedAt) }}</span>
-              <span v-if="article.hasSnapshot" class="rr-snap-tag">{{ t('rssSnapshot', '本地快照') }}</span>
+              <button
+                v-if="article.hasSnapshot"
+                type="button"
+                class="rr-snap-tag ariaLabel"
+                data-position="south"
+                data-tooltip-encoding="none"
+                :aria-label="t('rssDeleteSnapshotTip', '点击删除本地快照')"
+                @click="handleDeleteSnapshot"
+              >
+                <span>{{ t('rssSnapshot', '本地快照') }}</span>
+                <MotionIcon icon="x" :animated="false" />
+              </button>
             </div>
             <h1 class="rr-title">
               <a v-if="article.url" :href="article.url" target="_blank" rel="noopener noreferrer">{{ translateMode === 'replace' && translatedTitle ? translatedTitle : article.title }}</a>
@@ -1112,6 +1123,20 @@ const captureFromWebview = async () => {
   }
 }
 
+const handleDeleteSnapshot = async () => {
+  if (!article.value.hasSnapshot) return
+  const updated = await rssStorage.deleteSnapshot(article.value.feedId, article.value.id)
+  article.value = updated || { ...article.value, hasSnapshot: false }
+  emit('updated', article.value)
+  const sanitized = sanitizeArticleHtml(article.value.feedContent || `<p>${article.value.summary || ''}</p>`, article.value.url)
+  resetTranslation()
+  renderedHtml.value = sanitized.html
+  await nextTick()
+  refreshContentStructure()
+  renderHighlights()
+  showMessage(t('rssSnapshotDeleted', '已删除本地快照'), 1800)
+}
+
 const toggleStar = () => updateArticleLocal({ starred: !article.value.starred })
 const toggleReadLater = () => updateArticleLocal({ readLater: !article.value.readLater })
 const toggleRead = () => updateArticleLocal({ read: !article.value.read })
@@ -1510,7 +1535,9 @@ onUnmounted(() => {
 .rr-header { margin-bottom: 24px; padding-bottom: 16px; border-bottom: 1px solid var(--b3-border-color); }
 .rr-meta-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--b3-theme-on-surface-light); margin-bottom: 10px; }
 .rr-source-tag { padding: 2px 8px; border-radius: 99px; background: var(--b3-theme-primary-lightest); color: var(--b3-theme-primary); font-weight: 500; }
-.rr-snap-tag { padding: 1px 6px; border-radius: 4px; background: var(--b3-theme-surface); border: 1px solid var(--b3-border-color); }
+.rr-snap-tag { display: inline-flex; align-items: center; gap: 3px; padding: 1px 6px; border-radius: 4px; background: var(--b3-theme-surface); border: 1px solid var(--b3-border-color); color: inherit; font-size: inherit; cursor: pointer; transition: border-color .14s, color .14s; }
+.rr-snap-tag svg { width: 10px; height: 10px; opacity: .65; }
+.rr-snap-tag:hover { border-color: var(--b3-theme-error); color: var(--b3-theme-error); }
 .rr-title { margin: 0; font-size: 1.65em; line-height: 1.35; font-weight: 700; }
 .rr-title a { color: inherit; text-decoration: none; }
 .rr-title a:hover { color: var(--b3-theme-primary); }

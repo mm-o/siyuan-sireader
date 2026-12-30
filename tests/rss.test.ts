@@ -13,7 +13,7 @@ vi.mock('@/composables/useSetting', () => ({
 vi.mock('@/marks/noteInsert', () => ({ ensureNoteDocument: vi.fn(async () => 'doc-fallback') }))
 vi.mock('@/core/storage', () => ({
   bookRecordKey: (u: string) => ({ name: u, defaultValue: () => ({}) }),
-  removeManagedFileTransactionally: vi.fn(),
+  removeManagedFileTransactionally: vi.fn(async () => {}),
   storageEngine: { read: vi.fn(), mutate: vi.fn(), remove: vi.fn() },
   writeManagedFile: vi.fn(),
 }))
@@ -21,7 +21,7 @@ vi.mock('@/core/storage', () => ({
 import { discoverFeedsFromHtml, exportOpml, inferFeedViewType, parseFeed, parseOpml } from '@/rss/parser'
 import { extractArticleFromHtml, htmlToMarkdown, rewriteImageUrl, sanitizeArticleHtml } from '@/rss/extractor'
 import { applyHighlights, createAnchorFromRange, parseAnchor, resolveAnchorToRange, serializeAnchor } from '@/rss/anchor'
-import { backgroundSnapshotArticle, cacheRecentSnapshots, saveArticleToSiyuanDoc } from '@/rss/fetcher'
+import { backgroundSnapshotArticle, batchDeleteSnapshots, batchSnapshotArticles, saveArticleToSiyuanDoc } from '@/rss/fetcher'
 import { rssStorage } from '@/rss/storage'
 import { isArticleProtected, pruneFeedItems, resolveAutoSnapshotMode, type RssArticle, type RssFeed } from '@/rss/types'
 
@@ -232,10 +232,12 @@ describe('Storage pruning protection', () => {
       await backgroundSnapshotArticle(make('a1', false))
       expect(saved).toEqual(['a1'])
 
-      // cacheRecentSnapshots 仅处理前 limit 篇内未快照项
+      // batchSnapshotArticles 仅处理未快照项，batchDeleteSnapshots 仅清理已有快照项
       saved.length = 0
-      await cacheRecentSnapshots([make('n1', false), make('n2', true), make('n3', false), make('old4', false)], '', 3)
+      const batch = [make('n1', false), make('n2', true), make('n3', false)]
+      expect(await batchSnapshotArticles(batch)).toBe(2)
       expect(saved).toEqual(['n1', 'n3'])
+      expect(await batchDeleteSnapshots(batch)).toBe(1)
 
       // resolveAutoSnapshotMode 兼容 boolean 与 off / recent / all
       expect(resolveAutoSnapshotMode(undefined)).toBe('off')
