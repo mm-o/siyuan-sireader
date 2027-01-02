@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, h, onMounted, onUnmounted, ref, watch } from 'vue'
 import { showMessage } from 'siyuan'
-import { t } from '@/i18n'
+import { isZhLocale, t } from '@/i18n'
 import type { ReaderSettings, FontFileInfo } from '@/composables/useSetting'
-import { DEFAULT_NAV_ITEMS, isDocAssetExcluded, LINK_FORMAT_PRESETS, NOTE_MODE_LABELS, NOTE_MODE_OPTIONS, NOTE_TARGET_OPTIONS, ONLINE_VOICE_FILTERS, PRESET_THEMES, SectionTitle, SettingItem, SettingRows, SettingSection, UI_CONFIG, getLicenseMedia, settingSectionIcon, useSetting, useConfirm, useDocSearch, useNotebooks, useTTSSettings } from '@/composables/useSetting'
+import { DEFAULT_NAV_ITEMS, getDefaultAnnotationTagPresets, getDefaultLinkFormat, getDefaultWereadExportTemplate, getLinkFormatPresets, isDocAssetExcluded, LINK_KEY_ALIASES, NOTE_MODE_LABELS, NOTE_MODE_OPTIONS, NOTE_TARGET_OPTIONS, ONLINE_VOICE_FILTERS, PRESET_THEMES, SectionTitle, SettingItem, SettingRows, SettingSection, UI_CONFIG, WEREAD_KEY_ALIASES, getLicenseMedia, settingSectionIcon, useSetting, useConfirm, useDocSearch, useNotebooks, useTTSSettings } from '@/composables/useSetting'
 import { bookshelfManager } from '@/bookshelf/bookshelf'
 import { isDesktopFsAvailable, offlineDictManager, onlineDictManager } from '@/dict'
 import { usePlugin } from '@/main'
@@ -61,8 +61,17 @@ const {notebooks,load:loadNotebooks} = useNotebooks()
 const {license,status:licenseStatus,userAvatar,qr,processing,waitingPayment,bind:bindLicense,cancelBind:cancelLicenseBind,recover:recoverLicense,can,showUpgrade} = useLicense(props.i18n)
 const licenseMedia = computed(() => getLicenseMedia(license.value, userAvatar.value || '', props.i18n, licenseStatus.value, waitingPayment.value))
 const ttsFields = computed(() => [...ttsItems, ...ttsOptions.map(item => ({ ...item, desc: ttsI18nKey(item.key,'Desc') }))])
-const linkFormatPresetOptions = Object.keys(LINK_FORMAT_PRESETS) as (keyof typeof LINK_FORMAT_PRESETS)[]
-const linkFormatPresetValue = computed(() => Object.values(LINK_FORMAT_PRESETS).includes(settings.value.linkFormat as any) ? settings.value.linkFormat : '')
+const templateField = (key: 'linkFormat' | 'wereadExportTemplate' | 'annotationTagPresets', icon: string, label: string, defaultValue: string, rows = 4, hint = '', extra?: { presets?: { label: string; value: string }[]; vars?: string[] }) => ({
+  key, type: 'template' as const, icon, label, hint, value: settings.value[key] || '', defaultValue, rows, ...extra,
+  set: (v: string, immediate = false) => (settings.value[key] = v, immediate ? save() : debouncedSave()),
+})
+const insertTemplateVar = (field: any, token: string) => {
+  const el = document.getElementById(`sr-tpl-${field.key}`) as HTMLTextAreaElement | null
+  const val = String(field.value || ''), s = el?.selectionStart ?? val.length, e = el?.selectionEnd ?? val.length
+  field.set(val.slice(0, s) + token + val.slice(e))
+  el && requestAnimationFrame(() => { el.focus(); el.setSelectionRange(s + token.length, s + token.length) })
+}
+const COL_WIDTH_PRESETS = [[0, 'colWidthFull', '全宽'], [640, 'colWidthNarrow', '窄栏'], [760, 'colWidthStandard', '标准'], [900, 'colWidthWide', '宽松']] as const
 const translateEngines = Object.keys(translators)
 const translateEngineLabels = translateEngines.map(key => `translationEngine${key.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join('')}`)
 const defaultDictOptions = computed(() => [
@@ -123,15 +132,22 @@ const noteFields = computed(() => [
   selectField('noteInsertMode', props.i18n.noteInsertMode || '插入方式', settings.value.noteInsertMode, NOTE_MODE_OPTIONS.map(value => ({ value, label: props.i18n[NOTE_MODE_LABELS[value]] || value })), value => (settings.value.noteInsertMode = value as any, save()), settings.value.noteInsertTarget === 'current', props.i18n.noteInsertModeDesc || '「打开文档」时插在光标处，还是文档首尾'),
   selectField('notebookId', props.i18n.notebookId || '笔记笔记本', settings.value.notebookId || '', notebooks.value.map((nb:any) => ({ value: nb.id, label: nb.name })), value => (settings.value.notebookId = value, save()), ['notebook', 'dailynote'].includes(settings.value.noteInsertTarget), props.i18n.notebookDesc || '「笔记本下」的文档归属，「Daily Note」写该笔记本的日记', props.i18n.notSelected || '未选择'),
   searchField('parentDoc', props.i18n.parentDoc || '父文档', settings.value.parentDoc ? [settings.value.parentDoc] : [], insertDoc.state.value.input, insertDoc.state.value.results, value => (insertDoc.state.value.input = value, !value.trim() && (insertDoc.state.value.results = [])), insertDoc.search, doc => insertDoc.select(doc, selectInsertDoc), () => clearInsertDoc(), settings.value.noteInsertTarget === 'document', props.i18n.parentDocDesc || '「文档下」时在这篇文档下新建子文档'),
-  selectField('linkFormatPreset', props.i18n.linkFormatPreset || '模板预设', linkFormatPresetValue.value, linkFormatPresetOptions.map(value => ({ value: LINK_FORMAT_PRESETS[value], label: props.i18n[`linkFormatPreset${value.charAt(0).toUpperCase()}${value.slice(1)}`] || value })), applyLinkFormatPreset, true, props.i18n.linkFormatPresetDesc || '先套预设，再在下面微调', props.i18n.selectPreset || '请选择'),
-  { key: 'linkFormat', type: 'textarea', label: props.i18n.linkFormat || '链接格式', value: settings.value.linkFormat, set: (value:string) => (settings.value.linkFormat = value, debouncedSave()), hint: props.i18n.linkFormatDesc || '变量：书名 作者 章节 位置 链接 文本 笔记 图片；一行里的变量全为空时这行不输出' },
-  { key: 'wereadExportTemplate', type: 'textarea', rows: 8, label: props.i18n.wereadExportTemplate || '微信读书导出模板', value: settings.value.wereadExportTemplate || '', set: (value:string) => (settings.value.wereadExportTemplate = value, debouncedSave()), hint: props.i18n.wereadExportTemplateDesc || '微信读书导出成文档时使用，变量用 {{书名}} {{划线}} 这种写法' },
+  templateField('linkFormat', '#lucide-scroll-text', props.i18n.linkFormat || '链接格式', getDefaultLinkFormat(props.i18n), 4, props.i18n.linkFormatDesc, {
+    presets: Object.entries(getLinkFormatPresets(props.i18n)).map(([k, value]) => ({ label: props.i18n[`linkFormatPreset${k[0].toUpperCase()}${k.slice(1)}`] || k, value })),
+    vars: (isZhLocale(props.i18n) ? Object.values(LINK_KEY_ALIASES) : Object.keys(LINK_KEY_ALIASES)).map(k => `{{${k}}}`),
+  }),
+  {
+    ...templateField('wereadExportTemplate', '#lucide-file-text', props.i18n.wereadExportTemplate || '微信读书导出模板', getDefaultWereadExportTemplate(props.i18n), 8, props.i18n.wereadExportTemplateDesc, {
+      vars: (isZhLocale(props.i18n) ? [...Object.values(WEREAD_KEY_ALIASES), 'bookId', 'ISBN'] : [...Object.keys(WEREAD_KEY_ALIASES), 'bookId', 'ISBN']).map(k => `{{${k}}}`),
+    }),
+    show: settings.value.enableWeread !== false,
+  },
 ].filter((item:any) => item.show !== false))
 // 「同步」与标注相关：什么时候写、长什么样、发到哪。
 const markFields = computed(() => [
   checkboxField('annotationSyncOnAdd', props.i18n.annotationSyncOnAdd || '添加时同步', settings.value.annotationSyncOnAdd, value => (settings.value.annotationSyncOnAdd = value, save()), true, props.i18n.annotationSyncOnAddDesc || '新标注自动写入：绑定了文档就写绑定文档，否则按上面的插入位置'),
   checkboxField('annotationSyncOnDelete', props.i18n.annotationSyncOnDelete || '删除时同步', settings.value.annotationSyncOnDelete, value => (settings.value.annotationSyncOnDelete = value, save()), true, props.i18n.annotationSyncOnDeleteDesc || '删除标注时一并删掉它写入的块'),
-  { key: 'annotationTagPresets', type: 'textarea', label: props.i18n.annotationTagPresets || '标注标签预设', value: settings.value.annotationTagPresets, set: (value:string) => (settings.value.annotationTagPresets = value, debouncedSave()), hint: props.i18n.annotationTagPresetsDesc || '每行一组：分组: 标签1, 标签2' },
+  templateField('annotationTagPresets', '#lucide-bookmark-check', props.i18n.annotationTagPresets || '标注标签预设', getDefaultAnnotationTagPresets(props.i18n), 4, props.i18n.annotationTagPresetsDesc),
   checkboxField('pdfMarkImageWithAnnotations', props.i18n.pdfMarkImageWithAnnotations || '标注图片包含标注样式', !!settings.value.pdfMarkImageWithAnnotations, value => (settings.value.pdfMarkImageWithAnnotations = value, save()), true, props.i18n.pdfMarkImageWithAnnotationsDesc || '形状标注导出成图片时是否带上标注框'),
   searchField('quickSendDocs', props.i18n.quickSendDocs || '快捷发送文档', settings.value.quickSendDocs || [], quickDoc.state.value.input, quickDoc.state.value.results, value => (quickDoc.state.value.input = value, !value.trim() && (quickDoc.state.value.results = [])), quickDoc.search, doc => quickDoc.select(doc, addQuickDoc), (_doc:any, i:number) => removeQuickDoc(i), true, props.i18n.quickSendDocsDesc || '标注卡片「快捷发送」的目标文档，和插入位置无关', 'quickDoc')
 ].filter((item:any) => item.show !== false))
@@ -248,11 +264,6 @@ const bgImageRows = computed(() => backgroundImages.value.map(image => ({
     { key: 'delete', title: removingBackground.value === image.name ? (props.i18n.confirm || '确认') : (props.i18n.delete || '删除'), icon: '#lucide-trash-2', onClick: () => removeBackground(image.name) }
   ]
 })))
-const applyLinkFormatPreset = (format:string) => {
-  if (!format) return
-  settings.value.linkFormat = format
-  save()
-}
 let dragFrom = -1
 const dragStart = (e:DragEvent, i:number) => { dragFrom = i; (e.target as HTMLElement).style.opacity = '0.4' }
 const dragEnd = (e:DragEvent) => { (e.target as HTMLElement).style.opacity = '1'; dragFrom = -1 }
@@ -555,17 +566,27 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
         :i18n="i18n"
         @change="value => toggleAllOverride(group.title, value)"
       />
-      <SettingItem
-        v-for="item in group.items"
-        :key="item.key"
-        :item="item"
-        :model-value="settings[group.title][item.key] ?? (item.type === 'checkbox' ? false : undefined)"
-        :label="i18n[item.key] || item.key"
-        :hint="i18n[item.key + 'Desc'] || ''"
-        :i18n="i18n"
-        @change="value => (settings[group.title][item.key] = value, item.type === 'checkbox' ? save() : debouncedSave())"
-        @input="value => (settings[group.title][item.key] = value, debouncedSave())"
-      />
+      <template v-for="item in group.items" :key="item.key">
+        <SettingItem
+          :item="item"
+          :model-value="settings[group.title][item.key] ?? (item.type === 'checkbox' ? false : undefined)"
+          :label="i18n[item.key] || item.key"
+          :hint="i18n[item.key + 'Desc'] || ''"
+          :i18n="i18n"
+          @change="value => (settings[group.title][item.key] = value, item.type === 'checkbox' ? save() : debouncedSave())"
+          @input="value => (settings[group.title][item.key] = value, debouncedSave())"
+        />
+        <li v-if="item.key === 'maxInlineSize'" class="sr-chips sr-chips--inline">
+          <button
+            v-for="[w, key, fb] in COL_WIDTH_PRESETS"
+            :key="w"
+            type="button"
+            class="sr-chip"
+            :class="{ active: (settings.layoutSettings.maxInlineSize || 0) === w }"
+            @click="settings.layoutSettings.maxInlineSize = w; save()"
+          >{{ i18n[key] || fb }}<template v-if="w"> {{ w }}</template></button>
+        </li>
+      </template>
       <template v-if="group.title === 'textSettings'">
         <SettingItem :item="{key:'overrideFont',type:'checkbox'}" :model-value="settings.textSettings.overrideFont || false" :label="i18n.overrideFont || 'Override book font'" :hint="i18n.overrideFontDesc || ''" :i18n="i18n" @change="value => (settings.textSettings.overrideFont = value, save())" />
         <SectionTitle :title="i18n.customFont || '自定义字体'" :icon="settingSectionIcon('sub', 'customFont')" :open="isSubOpen('customFont')" @toggle="toggleSub('customFont')" />
@@ -598,20 +619,35 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
     </SettingSection>
 
     <SettingSection v-for="section in noteSections" :key="section.key" :title="section.title" :icon="settingSectionIcon('root', section.icon)" :open="isOpen(section.key)" @toggle="toggleAccordion(section.key)">
-      <SettingItem
-        v-for="field in section.fields"
-        :key="field.key"
-        :item="{ ...field, stacked: field.type !== 'checkbox', placeholder: field.type === 'search' ? (i18n?.searchDocPlaceholder || '按回车搜索') : (field.placeholder || '') }"
-        :model-value="field.type === 'search' ? field.input : field.value"
-        :label="field.label"
-        :hint="field.hint || ''"
-        @input="v => field.type === 'search' ? (field.setInput(v), v.trim() && field.search()) : field.set(v)"
-        @change="v => field.type !== 'search' && field.set(v)"
-        @enter="field.search?.()"
-      >
-        <template v-if="field.docs?.length" #before><SettingRows :rows="docRows(field)" :i18n="i18n" /></template>
-        <SettingRows v-if="field.results?.length" :rows="docResultRows(field)" :i18n="i18n" />
-      </SettingItem>
+      <template v-for="field in section.fields" :key="field.key">
+        <template v-if="field.type === 'template'">
+          <SectionTitle :title="field.label" :icon="field.icon" :open="isSubOpen(field.key)" :aria-label="field.hint || ''" @toggle="toggleSub(field.key)">
+            <span v-if="isSubOpen(field.key)" class="b3-list-item__action ariaLabel" data-position="west" data-tooltip-encoding="none" :aria-label="i18n.resetDefault || '恢复默认'" @click.stop="field.set(field.defaultValue, true)"><svg><use xlink:href="#lucide-undo-2" /></svg></span>
+          </SectionTitle>
+          <li v-if="isSubOpen(field.key)" class="sr-tpl">
+            <div v-if="field.presets?.length" class="sr-chips">
+              <button v-for="p in field.presets" :key="p.label" type="button" class="sr-chip" :class="{ active: field.value === p.value }" @click="field.set(p.value, true)">{{ p.label }}</button>
+            </div>
+            <textarea :id="`sr-tpl-${field.key}`" class="b3-text-field sr-full sr-tpl-area" :rows="field.rows" :value="field.value" @input="e => field.set((e.target as HTMLTextAreaElement).value)" />
+            <div v-if="field.vars?.length" class="sr-chips">
+              <button v-for="v in field.vars" :key="v" type="button" class="sr-chip sr-chip--code ariaLabel" data-position="north" data-tooltip-encoding="none" :aria-label="i18n.templateClickToInsert || '点击变量插入光标处'" @click="insertTemplateVar(field, v)">{{ v }}</button>
+            </div>
+          </li>
+        </template>
+        <SettingItem
+          v-else
+          :item="{ ...field, stacked: field.type !== 'checkbox', placeholder: field.type === 'search' ? (i18n?.searchDocPlaceholder || '按回车搜索') : (field.placeholder || '') }"
+          :model-value="field.type === 'search' ? field.input : field.value"
+          :label="field.label"
+          :hint="field.hint || ''"
+          @input="v => field.type === 'search' ? (field.setInput(v), v.trim() && field.search()) : field.set(v)"
+          @change="v => field.type !== 'search' && field.set(v)"
+          @enter="field.search?.()"
+        >
+          <template v-if="field.docs?.length" #before><SettingRows :rows="docRows(field)" :i18n="i18n" /></template>
+          <SettingRows v-if="field.results?.length" :rows="docResultRows(field)" :i18n="i18n" />
+        </SettingItem>
+      </template>
     </SettingSection>
 
     <SettingSection :title="i18n.ttsSettings || '语音朗读'" :icon="settingSectionIcon('root', 'tts')" :open="isOpen('tts')" @toggle="toggleAccordion('tts')">
@@ -630,21 +666,21 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
         <template v-for="section in voiceSections" :key="section.key">
           <SectionTitle :title="section.title" :icon="settingSectionIcon('voice', section.key)" :open="isSubOpen(section.key)" :aria-label="section.hint || ''" @toggle="toggleSub(section.key)" />
           <template v-if="isSubOpen(section.key)">
-            <li v-if="section.key === 'ttsVoices' && ttsVoices.length" class="sr-voice-filter">
-              <button v-for="f in ONLINE_VOICE_FILTERS" :key="f.id" type="button" class="sr-voice-chip" :class="{ active: onlineLangFilter === f.id }" @click="onlineLangFilter = f.id">{{ props.i18n['ttsFilter_' + f.id] || f.label }}</button>
+            <li v-if="section.key === 'ttsVoices' && ttsVoices.length" class="sr-chips sr-chips--row">
+              <button v-for="f in ONLINE_VOICE_FILTERS" :key="f.id" type="button" class="sr-chip" :class="{ active: onlineLangFilter === f.id }" @click="onlineLangFilter = f.id">{{ props.i18n['ttsFilter_' + f.id] || f.label }}</button>
             </li>
             <SettingRows :rows="section.rows" :empty="section.empty" :load-label="section.loadLabel" :loading="loadingTTS" :i18n="i18n" @load="!loadingTTS && loadTTS()" />
           </template>
         </template>
-        <SectionTitle title="自定义神经语音（本地 / OpenAI 兼容）" :icon="settingSectionIcon('voice', 'ttsCustom')" :open="isSubOpen('ttsCustom')" aria-label="直连本机 CosyVoice2 / Fish-Speech / Kokoro-FastAPI / IndexTTS2 或云端兼容接口" @toggle="toggleSub('ttsCustom')" />
+        <SectionTitle :title="i18n.ttsCustomSectionTitle || '自定义神经语音（本地 / OpenAI 兼容）'" :icon="settingSectionIcon('voice', 'ttsCustom')" :open="isSubOpen('ttsCustom')" :aria-label="i18n.ttsCustomSectionHint || '直连本机 CosyVoice2 / Fish-Speech / Kokoro-FastAPI / IndexTTS2 或云端兼容接口'" @toggle="toggleSub('ttsCustom')" />
         <template v-if="isSubOpen('ttsCustom')">
           <SettingItem v-for="f in CUSTOM_TTS_FIELDS" :key="f.key" :item="{ type: (f as any).type || 'text', placeholder: f.placeholder, wide: true }" :model-value="settings.tts.customApi?.[f.key] || ''" :label="f.label" @input="v => updateCustomTTS(f.key, v)" />
           <li class="b3-list-item b3-list-item--hide-action">
-            <span class="b3-list-item__text">保存后会在“我的语音”中显示</span>
-            <button class="b3-button b3-button--outline" @click="activateCustomTTS">设为当前语音</button>
+            <span class="b3-list-item__text">{{ i18n.ttsCustomSaveHint || '保存后会在“我的语音”中显示' }}</span>
+            <button class="b3-button b3-button--outline" @click="activateCustomTTS">{{ i18n.ttsCustomSetCurrent || '设为当前语音' }}</button>
           </li>
         </template>
-        <SectionTitle :title="i18n.ttsOfflinePack || '离线神经模型'" :icon="settingSectionIcon('voice', 'ttsOffline')" :open="isSubOpen('ttsOffline')" aria-label="一键国内加速下载或手动导入离线 TTS 模型" @toggle="toggleSub('ttsOffline')" />
+        <SectionTitle :title="i18n.ttsOfflinePack || '离线神经模型'" :icon="settingSectionIcon('voice', 'ttsOffline')" :open="isSubOpen('ttsOffline')" :aria-label="i18n.ttsOfflineSectionHint || '一键加速下载或手动导入离线 TTS 模型'" @toggle="toggleSub('ttsOffline')" />
         <template v-if="isSubOpen('ttsOffline')">
           <input id="sr-tts-model-folder" type="file" multiple webkitdirectory directory class="fn__none" @change="importOfflineTTS">
           <input ref="ttsModelArchiveInput" type="file" accept=".tar.bz2,application/x-bzip2" class="fn__none" @change="event => importOfflineTTS(event, true)">
@@ -671,7 +707,7 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
 .bs-tree > :deep(ul.b3-list){flex:0 0 auto;margin:0;padding:0;list-style:none;border:1px solid var(--b3-border-color);border-radius:var(--b3-border-radius);overflow:hidden}
 .bs-tree :deep(.b3-list-item){margin:0;border-radius:0;gap:6px;min-height:28px;line-height:1.35;overflow:visible}
 .bs-tree :deep(.b3-list-item:not(.sr-section-title)){padding:3px 10px}
-.bs-tree :deep(.b3-list-item + .b3-list-item),.bs-tree :deep(.b3-list-item + .sr-vip),.bs-tree :deep(.b3-list-item + .sr-voice-filter),.bs-tree :deep(.b3-list-item + .sr-resource-grid){border-top:1px solid color-mix(in srgb,var(--b3-border-color) 55%,transparent)}
+.bs-tree :deep(.b3-list-item + .b3-list-item),.bs-tree :deep(.b3-list-item + .sr-vip),.bs-tree :deep(.b3-list-item + .sr-chips--row),.bs-tree :deep(.b3-list-item + .sr-tpl),.bs-tree :deep(.sr-tpl + .b3-list-item),.bs-tree :deep(.sr-chips--inline + .b3-list-item),.bs-tree :deep(.b3-list-item + .sr-resource-grid){border-top:1px solid color-mix(in srgb,var(--b3-border-color) 55%,transparent)}
 .bs-tree :deep(.sr-section-title){padding:4px 8px;font-size:12.5px;font-weight:600}
 .bs-tree :deep(.sr-section-title:not(:first-child)){font-size:12px;font-weight:500;color:var(--b3-theme-on-surface-light);background:color-mix(in srgb,var(--b3-theme-on-surface) 3%,transparent)}
 .bs-tree :deep(.sr-section-title > .b3-list-item__toggle){padding:0 2px 0 0}
@@ -690,9 +726,15 @@ onUnmounted(() => window.removeEventListener('sireaderSettingsUpdated', syncAnno
 .bs-tree :deep(.sr-resource-preview){display:block;width:100%;height:100%;object-fit:cover}
 .bs-tree :deep(.sr-resource-actions){position:absolute;right:4px;bottom:4px;display:flex;gap:2px;padding:2px;border-radius:4px;background:color-mix(in srgb,var(--b3-theme-background) 80%,transparent)}
 .bs-tree :deep(.sr-resource-actions .b3-list-item__action){display:flex;margin:0}
-.sr-voice-filter{display:flex;flex-wrap:wrap;gap:4px;padding:5px 10px;list-style:none}
-.sr-voice-chip{border:1px solid var(--b3-border-color);border-radius:999px;padding:1px 7px;font-size:11px;background:transparent;color:var(--b3-theme-on-surface-light);cursor:pointer}
-.sr-voice-chip.active{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary);color:var(--b3-theme-on-primary)}
+.sr-chips{display:flex;flex-wrap:wrap;gap:4px;list-style:none}
+.sr-chips--row{padding:5px 10px}
+.sr-chips--inline{padding:0 10px 6px}
+.sr-chip{border:1px solid var(--b3-border-color);border-radius:999px;padding:1px 7px;font-size:11px;line-height:1.45;background:transparent;color:var(--b3-theme-on-surface-light);cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+.sr-chip:hover{border-color:var(--b3-theme-primary);color:var(--b3-theme-primary)}
+.sr-chip.active{border-color:var(--b3-theme-primary);background:var(--b3-theme-primary);color:var(--b3-theme-on-primary)}
+.sr-chip--code{border-radius:4px;padding:1px 5px;font-family:var(--b3-font-family-code)}
+.sr-tpl{display:flex;flex-direction:column;gap:6px;padding:7px 10px;list-style:none}
+.sr-tpl-area{font-family:var(--b3-font-family-code);font-size:12px;line-height:1.45}
 .sr-settings-actions{flex:0 0 auto;display:flex;justify-content:center;gap:6px;padding:2px 0 6px}
 .sr-vip{display:flex;flex-direction:column;gap:6px;padding:8px 10px;list-style:none}
 .sr-vip-row{display:flex;align-items:center;gap:8px;min-width:0}

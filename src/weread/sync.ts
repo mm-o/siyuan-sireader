@@ -1,5 +1,6 @@
 import * as api from '@/api'
-import { DEFAULT_WEREAD_EXPORT_TEMPLATE, type ReaderSettings } from '@/composables/useSetting'
+import { isZhLocale } from '@/i18n'
+import { getDefaultWereadExportTemplate, WEREAD_KEY_ALIASES, type ReaderSettings } from '@/composables/useSetting'
 import { ensureNoteDocument } from '@/marks/noteInsert'
 import { imageSrcToMarkdown } from '@/marks/copy'
 import { callWereadAgentDirect, fetchAllWereadMineReviews, getWereadChapterReadUrl, getWereadReadUrl, wereadBookIdOf } from './agent'
@@ -21,12 +22,12 @@ const rangeStart = (value: unknown) => {
   const n = Number.parseInt(String(value ?? '').split('-')[0], 10)
   return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER
 }
-const formatDuration = (seconds: number) => {
+const formatDuration = (seconds: number, zh = isZhLocale()) => {
   const value = Number(seconds || 0)
   if (!value) return ''
-  if (value < 60) return `${value} 秒`
-  if (value < 3600) return `${Math.round(value / 60)} 分钟`
-  return `${Math.round(value / 360) / 10} 小时`
+  if (value < 60) return zh ? `${value} 秒` : `${value}s`
+  if (value < 3600) return zh ? `${Math.round(value / 60)} 分钟` : `${Math.round(value / 60)}m`
+  return zh ? `${Math.round(value / 360) / 10} 小时` : `${Math.round(value / 360) / 10}h`
 }
 const simpleHash = (input: string) => {
   let h = 2166136261
@@ -76,16 +77,17 @@ const load = async (apiKey: string, bookId: string) => {
   }
 }
 
-const render = async (book: any, data: Awaited<ReturnType<typeof load>>, template = DEFAULT_WEREAD_EXPORT_TEMPLATE) => {
+const render = async (book: any, data: Awaited<ReturnType<typeof load>>, template = getDefaultWereadExportTemplate()) => {
+  const zh = isZhLocale(), emptyText = zh ? '暂无内容' : 'No content'
   const bookId = wereadBookIdOf(book) || text(data.info.bookId)
-  const title = text(data.info.title || book?.title || book?.name) || '微信读书'
+  const title = text(data.info.title || book?.title || book?.name) || (zh ? '微信读书' : 'WeRead')
   const coverUrl = text(data.info.cover || data.info.coverUrl || book?.coverUrl || book?.cover)
   const cover = await coverMarkdown(coverUrl, bookId)
   const chapterMarkdown = data.chapters.map((item: any) => {
     const chapterId = item.chapterUid || item.chapterId || item.uid
-    const chapter = escapeMarkdown(item.title || '未命名章节')
+    const chapter = escapeMarkdown(item.title || (zh ? '未命名章节' : 'Untitled Chapter'))
     return `- [${chapter}](${getWereadChapterReadUrl(bookId, chapterId)})`
-  }).join('\n') || '暂无内容'
+  }).join('\n') || emptyText
   const markLink = (item: any, value: string) => {
     const chapterId = item.chapterUid || item.chapterId || item.uid
     const link = chapterId ? getWereadChapterReadUrl(bookId, chapterId) : getWereadReadUrl(bookId)
@@ -94,8 +96,8 @@ const render = async (book: any, data: Awaited<ReturnType<typeof load>>, templat
   const reviewLine = (item: any, indent = '  - ') => {
     const review = reviewOf(item)
     const content = escapeMarkdown(review.abstract || review.content || review.text || review.review?.content)
-    const stats = [[review.likesCount ?? review.likeCount, '赞'], [review.commentsCount ?? review.commentCount, '评']].filter(([value]) => value != null && value !== '').map(([value, label]) => `${value}${label}`).join(' · ')
-    return `${indent}想法：${content}${stats ? `（${stats}）` : ''}`
+    const stats = [[review.likesCount ?? review.likeCount, zh ? '赞' : ' likes'], [review.commentsCount ?? review.commentCount, zh ? '评' : ' comments']].filter(([value]) => value != null && value !== '').map(([value, label]) => `${value}${label}`).join(' · ')
+    return zh ? `${indent}想法：${content}${stats ? `（${stats}）` : ''}` : `${indent}Note: ${content}${stats ? ` (${stats})` : ''}`
   }
   const reviewMatches = (review: any, highlight: any) => {
     const item = reviewOf(review)
@@ -104,28 +106,24 @@ const render = async (book: any, data: Awaited<ReturnType<typeof load>>, templat
   const highlightWithReviews = sortHighlights(data.highlights, data.chapters).map(item => [
     markLink(item, escapeMarkdown(item.markText || item.text || item.content)),
     ...data.reviews.filter(review => reviewMatches(review, item)).map(review => reviewLine(review)),
-  ].join('\n')).join('\n') || '暂无内容'
+  ].join('\n')).join('\n') || emptyText
   const looseReviews = data.reviews.filter(review => !data.highlights.some(item => reviewMatches(review, item)))
-  const sections = {
-    目录: chapterMarkdown,
-    划线: highlightWithReviews,
-    划线与想法: highlightWithReviews,
-    书签: data.bookmarks.map(item => markLink(item, escapeMarkdown(item.title || item.chapterTitle || chapterTitle(data.chapters, item.chapterUid)))).join('\n') || '暂无内容',
-    想法: looseReviews.map(item => reviewLine(item, '- ')).join('\n') || '暂无内容',
-    公开想法: data.publicReviews.map(item => reviewLine(item, '- ')).join('\n') || '暂无内容',
-  }
   const progressVal = Number(data.progress?.progress || book?.readingProgress || book?.progress || 0)
   const values: Record<string, string> = {
-    书名: escapeMarkdown(title), 封面: cover, 作者: escapeMarkdown(data.info.author || data.info.authorName || '未知作者'),
-    链接: `[打开微信读书](${getWereadReadUrl(bookId)})`, 详情链接: `[打开书籍详情](https://weread.qq.com/web/bookDetail/${encodeURIComponent(bookId)})`,
+    书名: escapeMarkdown(title), 封面: cover, 作者: escapeMarkdown(data.info.author || data.info.authorName || (zh ? '未知作者' : 'Unknown Author')),
+    链接: `[${zh ? '打开微信读书' : 'Open in WeRead'}](${getWereadReadUrl(bookId)})`, 详情链接: `[${zh ? '打开书籍详情' : 'Open Book Details'}](https://weread.qq.com/web/bookDetail/${encodeURIComponent(bookId)})`,
     bookId: escapeMarkdown(bookId), ISBN: escapeMarkdown(data.info.isbn || data.info.ISBN),
     出版社: escapeMarkdown(data.info.publisher), 分类: escapeMarkdown(data.info.category),
     出版时间: escapeMarkdown(data.info.publishTime || data.info.publishDate), 字数: escapeMarkdown(data.info.totalWords),
     阅读人数: escapeMarkdown(data.info.readingCount), 评分: escapeMarkdown(data.info.newRating || data.info.rating),
-    进度: progressVal ? `${progressVal}%` : '', 阅读时长: formatDuration(Number(data.progress?.readingTime || 0)),
-    简介: escapeMarkdown(data.info.intro || data.info.description) || '暂无简介', ...sections,
+    进度: progressVal ? `${progressVal}%` : '', 阅读时长: formatDuration(Number(data.progress?.readingTime || 0), zh),
+    简介: escapeMarkdown(data.info.intro || data.info.description) || (zh ? '暂无简介' : 'No description'),
+    目录: chapterMarkdown, 划线: highlightWithReviews, 划线与想法: highlightWithReviews,
+    书签: data.bookmarks.map(item => markLink(item, escapeMarkdown(item.title || item.chapterTitle || chapterTitle(data.chapters, item.chapterUid)))).join('\n') || emptyText,
+    想法: looseReviews.map(item => reviewLine(item, '- ')).join('\n') || emptyText,
+    公开想法: data.publicReviews.map(item => reviewLine(item, '- ')).join('\n') || emptyText,
   }
-  return String(template || DEFAULT_WEREAD_EXPORT_TEMPLATE).replace(/{{\s*([^}]+?)\s*}}/g, (_, key) => values[key] ?? '')
+  return String(template || getDefaultWereadExportTemplate()).replace(/{{\s*([^}]+?)\s*}}/g, (_, key) => values[WEREAD_KEY_ALIASES[key] || key] ?? '')
 }
 
 export const syncWereadBook = async (book: any, apiKey: string, settings: ReaderSettings, parentID?: string, options?: { force?: boolean }) => {

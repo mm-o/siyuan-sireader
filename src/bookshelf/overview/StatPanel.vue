@@ -130,7 +130,7 @@
       </section>
 
       <!-- 微信 -->
-      <section class="ov-sec">
+      <section v-if="props.weread" class="ov-sec">
         <header class="ov-sec-head">
           <b>{{ t('sectionWeread', '微信读书') }}</b>
           <span>{{ (props.weread?.shelf || 0) > 0 ? `${t('cloudSuffix', '云端')} ${props.weread?.shelf} ${t('bookUnit', '本')}` : t('notConnected', '未连接') }}</span>

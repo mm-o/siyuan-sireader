@@ -135,6 +135,11 @@ Settings are persisted under `reader_settings`, mirrored to `window.__sireader_s
 
 If you add a setting, verify default value, save/load merge behavior, UI binding, runtime update behavior, and compatibility with old config shapes.
 
+- Feature module switches (`enableWeread`, `enableRss`) default to `true`; disabling them hides UI entries/templates/sources, unregisters page scripts, clears in-memory state, and skips lazy-loaded modules/fetches.
+- EPUB layout width (`layoutSettings.maxInlineSize`, default `0` = full width) passes through directly to `readest/foliate-js` native `max-inline-size` (min guard `320px`).
+- Link/WeRead templates standardize on `{{var}}` placeholders (`LINK_KEY_ALIASES` / `WEREAD_KEY_ALIASES`) and auto-localize via `localizeTemplates()` on load while staying backward compatible with legacy bare tokens.
+- `ReaderSplash.vue` is lazily loaded when `epubOpeningSplash` is enabled and shown for unread EPUB books as a click-to-enter 3D exhibition page.
+
 ## Online Sources and WeRead
 
 - HTTP source manager: [`src/utils/HttpSources.ts`](../src/utils/HttpSources.ts)

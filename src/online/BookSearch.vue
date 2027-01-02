@@ -202,12 +202,12 @@ const selectedSourceName = computed(() => !selectedSource.value ? i18n.value.all
 const toolbarMenuAction = computed(() => ({ id: 'source', icon: '#lucide-sliders-horizontal', label: selectedSourceName.value }))
 const toolbarActions = computed(() => [{ id: 'manage', icon: '#lucide-settings-2', label: TEXT.manageTitle }])
 const detailStats = computed(() => {
-  const stats = detailBook.value?.privateData?.stats
-  return stats ? [stats.progress ? `进度 ${stats.progress}%` : '', stats.chapters ? `目录 ${stats.chapters}` : '', stats.marks ? `我的划线 ${stats.marks}` : '', stats.bookmarks ? `书签 ${stats.bookmarks}` : '', stats.bestMarks ? `热门划线 ${stats.bestMarks}` : '', stats.reviews ? `想法 ${stats.reviews}` : ''].filter(Boolean) : []
+  const s = detailBook.value?.privateData?.stats, i = i18n.value
+  return s ? [s.progress && `${i.sortByProgress || '进度'} ${s.progress}%`, s.chapters && `${i.toc || '目录'} ${s.chapters}`, s.marks && `${i.wereadMyHighlights || '我的划线'} ${s.marks}`, s.bookmarks && `${i.bookmark || '书签'} ${s.bookmarks}`, s.bestMarks && `${i.wereadPopularHighlights || '热门划线'} ${s.bestMarks}`, s.reviews && `${i.wereadTabReviews || '想法'} ${s.reviews}`].filter(Boolean) : []
 })
 
 const normalizeExtensions = (value: string) => Array.from(new Set(value.split(/[,，\s]+/).map(item => item.trim().toLowerCase()).filter(Boolean)))
-const sourceDesc = (source: HttpSourceConfig) => isWebSource(source) ? '网页书源' : source.type === 'custom' ? TEXT.sourceDescCustom : source.domains?.length ? TEXT.sourceDescAnna : TEXT.sourceDescBuiltin
+const sourceDesc = (source: HttpSourceConfig) => isWebSource(source) ? (i18n.value.webSource || '网页书源') : source.type === 'custom' ? TEXT.sourceDescCustom : source.domains?.length ? TEXT.sourceDescAnna : TEXT.sourceDescBuiltin
 const shouldShowCover = (book: any) => book.coverUrl && !failedCovers.has(book.coverUrl)
 const handleCoverError = (book: any) => failedCovers.add(book.coverUrl)
 const onDetailCoverError = (event: Event) => ((event.target as HTMLImageElement).src = '/icons/book-placeholder.svg')

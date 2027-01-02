@@ -24,8 +24,6 @@ import QuickNotes from '@/marks/QuickNotes.vue'
 import { createQuickNotesWindow } from '@/marks/quickNotesWindow'
 import { initNoteInsertBridge } from '@/marks/noteInsert'
 import OnlineReader from '@/online/OnlineReader.vue'
-import RssReader from '@/rss/RssReader.vue'
-import { rssStorage } from '@/rss/storage'
 import { parseRssArticleId } from '@/rss/types'
 import ReaderToc from '@/components/ReaderToc.vue'
 import ReaderMarks from '@/marks/ReaderMarks.vue'
@@ -73,6 +71,7 @@ const findWereadBook = async (bookUrl: string, cfi = '') => {
   return books.find((book: any) => candidates.includes(normalizeWereadReaderUrl(book.url || book.path || ''))) || null
 }
 const openWereadReaderLink = async (bookUrl: string, cfi = bookUrl, id?: string) => {
+  if (settings.value.enableWeread === false) return false
   const url = cfi || bookUrl
   if (!isWereadReaderUrl(bookUrl) && !isWereadReaderUrl(url)) return false
   const afterOpen = () => window.dispatchEvent(new CustomEvent('sireader:goto', { detail: { cfi: url, id } }))
@@ -83,6 +82,8 @@ const openWereadReaderLink = async (bookUrl: string, cfi = bookUrl, id?: string)
 // ===== 思阅（整页 tab，内嵌本地书架、微信读书与 RSS 订阅） =====
 const OVERVIEW_TITLE = (plugin.i18n as any)?.overview || '思阅'
 const openOverviewTab = (source?: 'local' | 'weread' | 'rss') => {
+  if (source === 'weread' && settings.value.enableWeread === false) source = 'local'
+  if (source === 'rss' && settings.value.enableRss === false) source = 'local'
   openTab({
     app: (plugin as any).app,
     custom: { icon: READER_ICON_ID, title: OVERVIEW_TITLE, data: source ? { source } : {}, id: `${plugin.name}overview` },
@@ -266,7 +267,8 @@ const mountReader = async (el: HTMLElement, props: any) => {
   setPageScriptEnabled,
 }
 const sireaderApi = (window as any).sireader
-registerWereadPageScript(plugin.i18n)
+const syncWereadScript = (enabled: boolean) => enabled ? registerWereadPageScript(plugin.i18n) : unregisterWereadPageScript(plugin.i18n)
+watch(() => [isLoaded.value, settings.value.enableWeread !== false], ([loaded, on]) => { if (loaded) syncWereadScript(!!on) }, { immediate: true })
 registerCleanup(() => {
   unregisterWereadPageScript(plugin.i18n)
   if ((window as any).sireader === sireaderApi) delete (window as any).sireader
@@ -292,11 +294,13 @@ registerReaderTab('online_reader', tab => {
   tab._app.mount(tab.element)
 })
 registerReaderTab('rss_reader', async tab => {
+  if (settings.value.enableRss === false) return showReaderError(tab.element)
   const { url, bookInfo } = tab.data
   let article = bookInfo?.article
   let feed = bookInfo?.feed || null
   const articleId = article?.id || parseRssArticleId(url || '')
   if (!article && articleId) {
+    const { rssStorage } = await import('@/rss/storage')
     article = await rssStorage.findArticleById(articleId)
     if (article) {
       const store = await rssStorage.loadFeeds()
@@ -304,6 +308,7 @@ registerReaderTab('rss_reader', async tab => {
     }
   }
   if (!article) return showReaderError(tab.element)
+  const { default: RssReader } = await import('@/rss/RssReader.vue')
   tab.element.innerHTML = ''
   tab.element.style.cssText = 'height:100%;overflow:hidden'
   tab._app = createApp(RssReader as Component, { article, feed, jumpMarkId: bookInfo?.jumpMarkId })
@@ -340,6 +345,8 @@ const handleEbookLink = async (e: MouseEvent) => {
     if (!parsed.bookUrl) return showMessage(plugin.i18n?.invalidBookLink || 'Invalid book link', 3000, 'error')
     const rssId = parseRssArticleId(parsed.bookUrl)
     if (rssId) {
+      if (settings.value.enableRss === false) return
+      const { rssStorage } = await import('@/rss/storage')
       const article = await rssStorage.findArticleById(rssId)
       if (!article) return showMessage(plugin.i18n?.bookNotFound || 'Book not found', 3000, 'error')
       const feed = (await rssStorage.loadFeeds()).feeds.find(f => f.id === article.feedId) || null
@@ -352,7 +359,7 @@ const handleEbookLink = async (e: MouseEvent) => {
     return openOrActivateBook(plugin, book, settings.value)
   }
 
-  const wereadBookUrl = normalizeWereadReaderUrl(url)
+  const wereadBookUrl = settings.value.enableWeread === false ? '' : normalizeWereadReaderUrl(url)
   if (wereadBookUrl) {
     e.preventDefault(), e.stopPropagation()
     return openWereadReaderLink(wereadBookUrl, url)

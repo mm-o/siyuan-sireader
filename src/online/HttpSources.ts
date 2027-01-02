@@ -201,8 +201,9 @@ export class HttpSourceManager {
     window.dispatchEvent(new CustomEvent('http-sources-updated'))
   }
 
-  getSources = () => [...this.sources]
-  getEnabledSources = () => this.sources.filter(source => source.enabled)
+  private isVisible = (source: HttpSourceConfig) => source.id !== 'weread-agent' || typeof window === 'undefined' || (window as any).__sireader_settings?.enableWeread !== false
+  getSources = () => this.sources.filter(this.isVisible)
+  getEnabledSources = () => this.sources.filter(source => source.enabled && this.isVisible(source))
   getSource = (id: string) => this.sources.find(source => source.id === id)
 
   registerExtension(extension: HttpSourceExtension) {

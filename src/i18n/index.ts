@@ -8,3 +8,5 @@ export const t = (key: string, fallback = '', params?: Record<string, string | n
   const raw = (custom || dict)[key] || fallback || key
   return params ? raw.replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? `{${k}}`)) : raw
 }
+
+export const isZhLocale = (custom?: I18nDict) => /[\u4e00-\u9fff]/.test((custom || dict).cancel || '取消')

@@ -1,12 +1,12 @@
 <template>
   <div ref="containerRef" class="reader-container" tabindex="0" :style="{'--toolbar-opacity':(1-((currentSettings?.toolbarOpacity??70)/100))*.55}">
-    <ReaderSplash v-if="showOpeningSplash" ref="readerSplashRef" :book-info="props.bookInfo" :file-name="props.file?.name" :i18n="i18n" status="opening" />
-    <div v-if="loading || error" class="reader-loading"><div v-if="loading" class="spinner"></div><div>{{ error || i18n.loading || 'Loading...' }}</div></div>
+    <ReaderSplash v-if="showOpeningSplash" ref="readerSplashRef" :book-info="props.bookInfo" :file-name="props.file?.name" :loading="loading" :view="currentView" :i18n="i18n" @jump="href => reader?.goTo?.(href)" />
+    <div v-if="(loading && !showOpeningSplash) || error" class="reader-loading"><div v-if="loading && !error" class="spinner"></div><div>{{ error || i18n.loading || 'Loading...' }}</div></div>
     <div v-if="showToc&&!loading" class="reader-overlay" @click="closePanels"/>
     <EmbedPdfReader v-if="isEmbedPdfMode" ref="embedPdfReaderRef" :source="embedPdfSource" :book-url="currentBookUrl" :storage-key="embedPdfStorageKey || props.bookInfo?.dataId || currentBookUrl" :storage-aliases="embedPdfStorageAliases" :settings="currentSettings" :theme="currentSettings?.theme" :custom-theme="currentSettings?.customTheme" :i18n="i18n" :on-annotation-persisted="syncEmbedPdfEvent" class="viewer-container" @ready="handleEmbedPdfReady" @annotations-ready="handleEmbedPdfAnnotationsReady" @error="handleEmbedPdfError" @read-only="setPdfReadOnly" @detached="detachPdfView"/>
-    <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showHeader" class="reader-header" :style="{height:`${currentSettings.layoutSettings.marginTopPx??44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx??16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx??16)+8}px`}">{{ chapterTitle }}</div>
+    <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showHeader" class="reader-header" :style="headerFooterStyle('top')">{{ chapterTitle }}</div>
     <div v-if="!isEmbedPdfMode" ref="viewerContainerRef" class="viewer-container" :class="{ 'is-split-dragging': splitDragging }" :style="viewerGutter"></div>
-    <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showFooter" class="reader-footer" :style="{height:`${currentSettings.layoutSettings.marginBottomPx??44}px`,paddingLeft:`${(currentSettings.layoutSettings.marginLeftPx??16)+8}px`,paddingRight:`${(currentSettings.layoutSettings.marginRightPx??16)+8}px`}">{{ footerInfo }}</div>
+    <div v-if="!isEmbedPdfMode&&!loading&&currentSettings?.layoutSettings.showFooter" class="reader-footer" :style="headerFooterStyle('bottom')">{{ footerInfo }}</div>
     <div v-if="!isEmbedPdfMode&&!loading" class="reader-progress" aria-hidden="true"><span :style="{transform:`scaleX(${readingProgress})`}"/></div>
     <Transition name="toc-popup">
       <div v-if="showToc&&!loading" class="reader-toc-popup" @click.stop>
@@ -87,7 +87,7 @@
   <MarkPanel v-if="!isEmbedPdfMode" ref="markPanelRef" :root="containerRef" :book-url="getBookUrl()" :manager="markManager" :reader="reader" :current-view="currentView" :read-only="false" :i18n="i18n" :tts-controller="ttsController" :tts-config="currentSettings?.tts" :quick-mark-mode="quickMarkMode" :quick-mark-color="COLORS[quickMarkColor].color" :quick-mark-style="quickMarkStyle" :can="can" :show-upgrade="showUpgrade" @copy="(text,sel)=>handleCopy({text,cfi:sel?.cfi,page:sel?.page,section:sel?.section,rects:sel?.rects,textOffset:sel?.textOffset})" @dict="handleOpenDict" @copy-mark-only="handleCopyToClipboard" />
 </template>
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, defineAsyncComponent, watch, onMounted, onUnmounted, onBeforeUnmount } from 'vue'
 import MotionIcon from '@/components/ui/MotionIcon.vue'
 import { Menu, showMessage } from 'siyuan'
 import type { Plugin } from 'siyuan'
@@ -103,7 +103,7 @@ import MarkPanel from '@/marks/MarkPanel.vue'
 import ReaderToc from './ReaderToc.vue'
 import ReaderMarks from '@/marks/ReaderMarks.vue'
 import Settings from './Settings.vue'
-import ReaderSplash from './ui/ReaderSplash.vue'
+const ReaderSplash = defineAsyncComponent(() => import('./ui/ReaderSplash.vue'))
 import DockShell from './ui/DockShell.vue'
 import { gotoEPUB, pdfPageFromCfi, requestLinkJump, takeLinkJump } from '@/utils/jump'
 import { copyMark as copyMarkUtil } from '@/marks/copy'
@@ -126,14 +126,9 @@ const i18n = computed(() => props.i18n || {})
 const { can, showUpgrade } = useLicense(i18n.value)
 const currentSettings = ref(props.settings)
 const getSettings = () => currentSettings.value || props.settings
-const openingSplashKey = props.bookInfo?.url || props.url || props.file?.name || ''
-const seenOpeningSplash = openingSplashKey ? sessionStorage.getItem(`sireader-opening:${openingSplashKey}`) === '1' : false
 const isPdfBook = computed(() => props.file?.name.endsWith('.pdf') || props.url?.split('?')[0].endsWith('.pdf') || props.bookInfo?.format === 'pdf')
-const showOpeningSplash = computed(() => {
-  if (props.bookInfo?.temporary) return false
-  if (isPdfBook.value || !currentSettings.value?.epubOpeningSplash) return false
-  return !seenOpeningSplash && (!!props.file || !(props.bookInfo?.progress > 0 || props.bookInfo?.pos?.cfi || props.bookInfo?.pos?.page || props.bookInfo?.pos?.chapter))
-})
+const isUnreadBook = !props.bookInfo || props.bookInfo.status === 'unread' || (!props.bookInfo.status && !(props.bookInfo.progress > 0))
+const showOpeningSplash = computed(() => !props.bookInfo?.temporary && !isPdfBook.value && !!currentSettings.value?.epubOpeningSplash && (!!props.file || isUnreadBook))
 const tocTabs = computed(() => [
   { id: 'toc', icon: 'lucide-scroll-text', tip: i18n.value.toc || 'TOC' },
   { id: 'mark', icon: 'lucide-square-pen', tip: i18n.value.annotation || i18n.value.mark || 'Marks' },
@@ -169,6 +164,18 @@ const handleSettingsUpdate=async(e:Event)=>{
 const containerRef = ref<HTMLElement>()
 const viewerContainerRef = ref<HTMLElement>()
 /** 连续滚动时让视口给页眉页脚让位；分页模式的页边距已经留好了，不必再缩 */
+const headerFooterStyle = (edge: 'top' | 'bottom') => {
+  const layout = currentSettings.value?.layoutSettings
+  const maxInline = Number(layout?.maxInlineSize) || 0
+  const centered = maxInline >= 320 && currentSettings.value?.viewMode !== 'double'
+  return {
+    height: `${(edge === 'top' ? layout?.marginTopPx : layout?.marginBottomPx) ?? 44}px`,
+    paddingLeft: `${(layout?.marginLeftPx ?? 16) + 8}px`,
+    paddingRight: `${(layout?.marginRightPx ?? 16) + 8}px`,
+    boxSizing: 'border-box' as const,
+    ...(centered ? { maxWidth: `${maxInline}px`, margin: '0 auto' } : {}),
+  }
+}
 const viewerGutter = computed(() => {
   const layout = currentSettings.value?.layoutSettings
   if (currentSettings.value?.viewMode !== 'scroll' || !layout) return undefined
@@ -581,14 +588,13 @@ const init=async()=>{
     }
     await syncTTS()
     markPanelRef.value?.setupAnnotationListeners()
-    if (!isTemporary && openingSplashKey) sessionStorage.setItem(`sireader-opening:${openingSplashKey}`, '1')
   }catch(e){
     error.value=e instanceof Error?e.message:(i18n.value.loadError || 'Failed to load')
     markPanelRef.value?.closeAll()
     loading.value=false
   }finally{
     if(!isPdfBook.value)loading.value=false
-    setTimeout(()=>readerSplashRef.value?.dismiss(),300)
+    if(error.value)readerSplashRef.value?.dismiss()
   }
 }
 const copyReaderMark=(item:any,clipboard=false)=>{

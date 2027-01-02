@@ -1,3 +1,4 @@
+import { t } from '@/i18n'
 import type { ContentBlockNode, SDTDocument, SDTPosition, TextNode } from './sdt/schema'
 
 export interface ReflowPdfOptions {
@@ -485,7 +486,7 @@ async function renderCanvasJpeg(
   ctx.fillStyle = '#8a919e'
   ctx.font = '8.5px system-ui, sans-serif'
   ctx.textAlign = 'right'
-  ctx.fillText(`第 ${page.sourcePageIndex + 1} 页`, pageWidth - 32, pageHeight - 16)
+  ctx.fillText(t('pageNumberLabel', '第 {page} 页', { page: page.sourcePageIndex + 1 }), pageWidth - 32, pageHeight - 16)
 
   // Prefer native binary `toBlob` (avoids base64 string encode + atob decode overhead)
   if (typeof canvas.toBlob === 'function') {

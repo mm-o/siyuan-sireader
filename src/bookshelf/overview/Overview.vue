@@ -7,11 +7,12 @@
         <span class="ov-month">{{ monthLabel }} · {{ monthText }}</span>
       </div>
 
-      <div class="ov-source">
+      <div v-if="enableWeread || enableRss" class="ov-source">
         <button type="button" :class="{ on: sourceFilter === 'local' }" @click="sourceFilter = 'local'">
           {{ t('local', '本地') }}<em>{{ books.length }}</em>
         </button>
         <button
+          v-if="enableWeread"
           type="button"
           :class="{ on: sourceFilter === 'weread' }"
           :title="wereadBooks.length ? t('wereadConnected', '微信读书云端书架') : t('wereadDisconnected', '连接微信读书')"
@@ -19,7 +20,7 @@
         >
           {{ t('weread', '微信读书') }}<em v-if="wereadBooks.length">{{ wereadBooks.length }}</em>
         </button>
-        <button type="button" :class="{ on: sourceFilter === 'rss' }" @click="sourceFilter = 'rss'">
+        <button v-if="enableRss" type="button" :class="{ on: sourceFilter === 'rss' }" @click="sourceFilter = 'rss'">
           {{ t('rss', '订阅') }}<em v-if="rssUnreadCount">{{ rssUnreadCount }}</em>
         </button>
       </div>
@@ -66,7 +67,7 @@
       </template>
     </header>
 
-    <RssHub v-if="sourceFilter === 'rss'" />
+    <RssHub v-if="enableRss && sourceFilter === 'rss'" />
 
     <template v-else>
     <StatPanel
@@ -81,7 +82,7 @@
       :total-seconds="totalSeconds"
       :streak="summary.streak"
       :top-books="topBooks"
-      :weread="wereadMeta"
+      :weread="enableWeread ? wereadMeta : undefined"
       @open="openBook"
     />
 
@@ -554,7 +555,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Menu, showMessage } from 'siyuan'
 import {
   bookInGroup, bookshelfManager, bookshelfSortValue, compareBookshelfValues, FORMAT_OPTIONS, STATUS_OPTIONS, STATUS_MAP,
@@ -565,15 +566,14 @@ import { guardFeature } from '@/core/license'
 import { countIRDue, countIRToday, createDefaultIRState, getIRQueue, normalizeIRState, pickNextIRBook, startIRSession, type IRMode } from '@/core/incrementalReading'
 import { addWereadBookToLocal, fetchWereadOverview, getWereadApiKey, getWereadReadUrl, openWereadBook, saveWereadApiKey, searchWereadBooks, wereadBookIdOf } from '@/weread/agent'
 import { syncWereadBook, syncWereadBooks } from '@/weread/sync'
-import WereadDetail from './WereadDetail.vue'
+const WereadDetail = defineAsyncComponent(() => import('./WereadDetail.vue'))
 import View from '@/bookshelf/View.vue'
 import ShelfWall, { type ShelfMaterial } from './ShelfWall.vue'
 import StatPanel, { type StatsPayload } from './StatPanel.vue'
 import SheetModal from './SheetModal.vue'
 import ImportPanel from './ImportPanel.vue'
 import MotionIcon from '@/components/ui/MotionIcon.vue'
-import RssHub from '@/rss/RssHub.vue'
-import { rssStorage } from '@/rss/storage'
+const RssHub = defineAsyncComponent(() => import('@/rss/RssHub.vue'))
 
 const props = defineProps<{ i18n?: any; initialSource?: 'local' | 'weread' | 'rss' }>()
 const emit = defineEmits<{ read: [book: Book]; 'open-notes': [] }>()
@@ -604,17 +604,26 @@ const wereadTesting = ref(false)
 const wereadSearching = ref(false)
 const wereadSyncing = ref(false)
 const wereadSyncText = ref('')
-const wereadMeta = ref({
+const emptyWereadMeta = () => ({
   shelf: 0, albums: 0, archive: 0, notes: 0,
   readTime: 0, readDays: 0, monthTime: 0, weekTime: 0,
   readBooks: 0, finishedBooks: 0,
   categories: [] as Array<{ name: string; books: number; seconds: number }>,
   longest: [] as Array<{ name: string; seconds: number }>,
 })
+const wereadMeta = ref(emptyWereadMeta())
+const readFeatureFlags = () => {
+  const s = (window as any).__sireader_settings
+  return { weread: s?.enableWeread !== false, rss: s?.enableRss !== false }
+}
+const enableWeread = ref(readFeatureFlags().weread)
+const enableRss = ref(readFeatureFlags().rss)
 const sourceFilter = ref<'local' | 'weread' | 'rss'>('local')
 const rssUnreadCount = ref(0)
 const refreshRssBadge = async () => {
+  if (!enableRss.value) { rssUnreadCount.value = 0; return }
   try {
+    const { rssStorage } = await import('@/rss/storage')
     const items = await rssStorage.loadAllItems()
     rssUnreadCount.value = items.filter(i => !i.read).length
   } catch { rssUnreadCount.value = 0 }
@@ -705,7 +714,21 @@ const TARGETS = [15, 30, 60, 90]
 /* ---------- 数据 ---------- */
 
 let wereadLoaded = false
+const clearWereadState = () => {
+  wereadLoaded = false
+  wereadConnected.value = false
+  wereadBooks.value = []
+  wereadNotebooks.value = []
+  wereadRecommends.value = []
+  wereadSearchBooks.value = []
+  wereadArchives.value = []
+  wereadArchive.value = ''
+  wereadMeta.value = emptyWereadMeta()
+  if (sourceFilter.value === 'weread') sourceFilter.value = 'local'
+  if (sheet.value === 'weread-key') sheet.value = null
+}
 const loadWeread = async (force = false) => {
+  if (!enableWeread.value) return
   if (wereadLoaded && !force) return
   try {
     const res = await fetchWereadOverview()
@@ -823,7 +846,7 @@ const load = async (withWeread = false) => {
   dailyTarget.value = Number(target) || 30
   groups.value = display.groups || []
   groupCounts.value = display.counts || {}
-  if (withWeread || !wereadLoaded) void loadWeread(withWeread)
+  if (enableWeread.value && (withWeread || !wereadLoaded)) void loadWeread(withWeread)
   if (activeGroup.value && !groups.value.some(g => g.id === activeGroup.value)) activeGroup.value = ''
   if (selected.value.length) {
     const urlSet = new Set(list.map(b => b.url))
@@ -1420,17 +1443,32 @@ const scheduleReload = () => {
   }, 300)
 }
 
+const resolveAllowedSource = (next?: string): 'local' | 'weread' | 'rss' =>
+  next === 'weread' && enableWeread.value ? 'weread' : next === 'rss' && enableRss.value ? 'rss' : 'local'
 const onOverviewSource = (e: Event) => {
   const next = (e as CustomEvent).detail
-  if (next === 'local' || next === 'weread' || next === 'rss') sourceFilter.value = next
+  if (next === 'local' || next === 'weread' || next === 'rss') sourceFilter.value = resolveAllowedSource(next)
 }
-const onWereadUpdated = () => { void loadWeread(true) }
+const onWereadUpdated = () => { if (enableWeread.value) void loadWeread(true) }
+const onSettingsUpdated = () => {
+  const next = readFeatureFlags()
+  const prevWeread = enableWeread.value, prevRss = enableRss.value
+  enableWeread.value = next.weread
+  enableRss.value = next.rss
+  if (prevWeread && !next.weread) clearWereadState()
+  else if (!prevWeread && next.weread) void loadWeread(true)
+  if (prevRss && !next.rss) { rssUnreadCount.value = 0; if (sourceFilter.value === 'rss') sourceFilter.value = 'local' }
+  else if (!prevRss && next.rss) void refreshRssBadge()
+}
 
 onMounted(async () => {
+  const savedSettings = (window as any).__sireader_settings || await bookshelfManager.getSetting('reader_settings').catch(() => null)
+  enableWeread.value = savedSettings?.enableWeread !== false
+  enableRss.value = savedSettings?.enableRss !== false
   await loadUi()
-  if (props.initialSource === 'local' || props.initialSource === 'weread' || props.initialSource === 'rss') sourceFilter.value = props.initialSource
+  sourceFilter.value = resolveAllowedSource(props.initialSource || sourceFilter.value)
   void load()
-  void refreshRssBadge()
+  if (enableRss.value) void refreshRssBadge()
   if (rootRef.value) {
     visibility = new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting
@@ -1449,6 +1487,7 @@ onMounted(async () => {
   window.addEventListener('sireader:marks-updated', scheduleReload)
   window.addEventListener('sireader:overview-source', onOverviewSource)
   window.addEventListener('sireader:weread-updated', onWereadUpdated)
+  window.addEventListener('sireaderSettingsUpdated', onSettingsUpdated)
   document.addEventListener('fullscreenchange', syncFullscreen)
 })
 
@@ -1465,6 +1504,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('sireader:marks-updated', scheduleReload)
   window.removeEventListener('sireader:overview-source', onOverviewSource)
   window.removeEventListener('sireader:weread-updated', onWereadUpdated)
+  window.removeEventListener('sireaderSettingsUpdated', onSettingsUpdated)
   document.removeEventListener('fullscreenchange', syncFullscreen)
 })
 </script>

@@ -38,9 +38,10 @@ export const createQuickNotesPanel = (host: HTMLElement, plugin: Plugin, options
   const row = (id: string, name: string, level: number, content: string, group = false, selected = false) => `<li class="b3-list-item${mode === 'list' ? ' b3-list-item--hide-action' : ''}${selected ? ' b3-list-item--focus' : ''}" data-type="navigation-${group ? 'root' : 'file'}" data-${group ? 'group' : 'doc'}="${esc(id)}" data-path="${esc(id)}" data-playlist-item style="--file-toggle-width:${level * 18 + 18}px"><span class="b3-list-item__toggle b3-list-item__toggle--hl" style="padding-left:${level * 18}px">${group ? icon('iconRight', `b3-list-item__arrow${isOpen(id) ? ' b3-list-item__arrow--open' : ''}`) : '<svg class="b3-list-item__arrow bs-tree-leaf-mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /></svg>'}</span><span class="b3-list-item__text ariaLabel" data-position="parentE" aria-label="${esc(name)}" data-playlist-item>${esc(name)}</span>${content}</li>`
   const query = () => !options.header && mode === 'list' ? keyword.trim().toLocaleLowerCase() : ''
   const isOpen = (id: string) => !!query() || expanded.has(id)
+  const groupName = (group: { id: string; name: string }) => group.id === DEFAULT ? tx('quickNotesDefaultGroup', '默认分组') : group.name
   const groups = () => {
     const current = bound(), filter = query(), matches = (text: string) => text.toLocaleLowerCase().includes(filter)
-    const saved = data().groups.map(group => ({ ...group, current: false, documents: data().documents.filter(doc => doc.groupId === group.id && doc.id !== current?.id).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt) })).filter(group => group.documents.length || group.id !== DEFAULT || !current)
+    const saved = data().groups.map(group => ({ ...group, name: groupName(group), current: false, documents: data().documents.filter(doc => doc.groupId === group.id && doc.id !== current?.id).sort((a, b) => b.lastOpenedAt - a.lastOpenedAt) })).filter(group => group.documents.length || group.id !== DEFAULT || !current)
     const all = book ? [{ id: 'current-book', name: `${tx('quickNotesCurrentBook', '当前阅读')} · ${book.title}`, createdAt: 0, current: true, documents: current ? [current] : [] }, ...saved] : saved
     return !filter ? all : all.map(group => ({ ...group, documents: matches(group.name) ? group.documents : group.documents.filter(doc => matches(`${doc.name} ${doc.path}`)) })).filter(group => group.documents.length || matches(group.name))
   }
@@ -174,7 +175,7 @@ export const createQuickNotesPanel = (host: HTMLElement, plugin: Plugin, options
       items.push({ icon: 'iconFocus', label: tx('openInSiyuan', '在思源中打开'), click: () => { openTab({ app: plugin.app, doc: { id, action: ['cb-get-focus'] } }) } })
       if (book) items.push({ icon: 'iconLink', label: id === book.bindDocId ? tx('unbindDocument', '解除书籍绑定') : bindLabel(), click: () => { void bind(id === book?.bindDocId ? null : doc) } })
       if (has(id)) {
-        data().groups.filter(item => item.id !== doc.groupId).forEach(item => items.push({ icon: 'iconFolder', label: `${tx('quickNotesMoveTo', '移至')} ${item.name}`, click: () => { expanded.add(item.id); void persist(current => ({ ...current, documents: current.documents.map(value => value.id === id ? { ...value, groupId: item.id } : value) }), tx('quickNotesMoved', '已移动到分组')) } }))
+        data().groups.filter(item => item.id !== doc.groupId).forEach(item => items.push({ icon: 'iconFolder', label: `${tx('quickNotesMoveTo', '移至')} ${groupName(item)}`, click: () => { expanded.add(item.id); void persist(current => ({ ...current, documents: current.documents.map(value => value.id === id ? { ...value, groupId: item.id } : value) }), tx('quickNotesMoved', '已移动到分组')) } }))
         items.push({ icon: 'iconTrashcan', label: tx('quickNotesRemove', '从列表移除'), click: () => { void persist(current => ({ ...current, documents: current.documents.filter(value => value.id !== id), lastViewedDocId: current.lastViewedDocId === id ? '' : current.lastViewedDocId }), tx('quickNotesRemoved', '已从笔记本移除')) } })
       }
     } else {

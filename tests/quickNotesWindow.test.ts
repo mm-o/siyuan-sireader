@@ -149,3 +149,13 @@ it('synchronizes sidebar changes to an already open floating window', async () =
   await data.updateQuickNotes(current => ({ ...current, documents: [...current.documents, { ...doc, id: 'external', name: 'External' }] }))
   expect(document.querySelector('[data-doc="external"]')).not.toBeNull()
 })
+
+it('localizes the default group label using plugin i18n', async () => {
+  plugin.i18n = { quickNotesDefaultGroup: 'Default Group' }
+  try {
+    const { host } = await panel()
+    expect(host.querySelector('[data-group="default"] .b3-list-item__text')?.textContent).toBe('Default Group')
+  } finally {
+    plugin.i18n = {}
+  }
+})

@@ -7,7 +7,7 @@
 Transform SiYuan Notes into a professional eBook reader  
 Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support highlights, ink, shapes, forms, stamps, signatures, images, screenshots, search, printing, export, and backlinks, with annotation notes, selection flashcards, incremental reading, dictionary, translation, themes, and bookshelf management.
 
-[![Version](https://img.shields.io/badge/version-3.3.3-blue.svg)](https://github.com/mm-o/siyuan-sireader)
+[![Version](https://img.shields.io/badge/version-3.3.4-blue.svg)](https://github.com/mm-o/siyuan-sireader)
 [![License](https://img.shields.io/badge/license-MIT%20%2B%20AGPL-green.svg)](LICENSE)
 [![SiYuan](https://img.shields.io/badge/SiYuan-3.0+-orange.svg)](https://github.com/siyuan-note/siyuan)
 
@@ -18,6 +18,23 @@ Professional eBook reader for EPUB/PDF/MOBI/TXT/online novels. PDFs support high
 ---
 
 ## 📝 Latest Updates
+
+## v3.3.4 (2027-01-02)
+
+### Added
+
+- **Centered Reading Column Width Mode** [#77](https://github.com/mm-o/siyuan-sireader/issues/77): Added a *Reading Column Width* setting under *Settings → Layout* with quick presets (Full / Narrow 640 / Standard 760 / Wide 900) and a custom width slider. Automatically centers text horizontally while preserving paragraph alignment across single-page, two-page, and scrolled modes, and adapts seamlessly on narrow panes.
+- **Independent Toggles for WeRead & RSS Subscriptions**: Added separate switches under *Settings → Opening & Interface* to disable WeRead or RSS Subscriptions when not needed. Turning either off hides its top-bar entry, statistics card, export template, and online book source, and stops loading remote/feed data and page scripts to save memory.
+- **Redesigned "EPUB Opening" 3D Hardcover Exhibition Page**: Rebuilt the EPUB opening experience into a full-screen 3D hardcover exhibition view with cover-tinted ambient aurora, gentle floating motion, smooth pointer-tracked 3D parallax and specular lighting, and a subtle warm glow peek on hover. Displays book status, metadata, synopsis, and a clickable table-of-contents preview, then opens into the book with a 3D page-turn transition when you click the book, press "Open", or hit `Enter`. Triggers for any unread EPUB (including books marked as unread on the bookshelf) when enabled.
+
+### Improved
+
+- **Complete English Translation & Localization Coverage** [#74](https://github.com/mm-o/siyuan-sireader/issues/74): Translated remaining strings across Custom Neural TTS and offline voice model presets, Quick Notes default group, Annotation Tag Presets ("Ungrouped"), PDF reflow footers, online sources, and WeRead export templates. Switching interface languages now automatically localizes built-in templates, default group labels, and placeholders inside existing custom templates.
+- **Streamlined Inline Template Settings & Unified Placeholder Syntax**: Moved Link Format, WeRead Export Template, and Annotation Tag Presets into collapsible inline setting cards matching the rest of Settings, with one-click presets, clickable `{{variable}}` chips that insert at the cursor, and one-click reset to defaults. Unified all template placeholders to `{{variable}}` syntax while keeping full backward compatibility.
+
+### Fixed
+
+- **Fixed missing Play/Pause TTS icon in the PDF reader bottom bar**: Restored the play and pause icons for the PDF read-aloud control.
 
 ## v3.3.3 (2026-12-30)
 

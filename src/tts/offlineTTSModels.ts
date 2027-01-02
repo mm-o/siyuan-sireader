@@ -1,3 +1,5 @@
+import { t } from '@/i18n'
+
 export type OfflineTTSModelKind = 'piper-vits' | 'kokoro' | 'matcha' | 'kitten'
 
 export interface OfflineTTSModelManifest {
@@ -52,7 +54,7 @@ export const parseCustomTTSVoices = (custom?: CustomTTSConfig) => {
   const names = (custom.voice || 'alloy').split(/[,，\n]/).map(s => s.trim()).filter(Boolean)
   return [...new Set(names.length ? names : ['alloy'])].map(v => ({
     name: `custom:${v}`,
-    displayName: `自定义神经语音 · ${v}`,
+    displayName: `${t('ttsCustomNeuralVoices', '自定义神经语音')} · ${v}`,
     locale: 'custom',
     gender: 'Female' as const,
     isLocal: false,

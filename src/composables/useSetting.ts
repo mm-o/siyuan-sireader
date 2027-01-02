@@ -1,7 +1,7 @@
 // ===== 阅读器设置管理 =====
 import { computed, defineComponent, h, ref, toRaw, type Ref } from 'vue'
 import { showMessage, fetchSyncPost } from 'siyuan'
-import { t } from '@/i18n'
+import { isZhLocale, t, type I18nDict } from '@/i18n'
 import type { Plugin } from 'siyuan'
 import { createDocInfo, readDir, searchDocs as apiSearchDocs } from '@/api'
 export { createDocInfo } from '@/api'
@@ -22,13 +22,13 @@ export interface ReadTheme { name: string; color: string; bg: string; bgImg?: st
 export interface FontFileInfo { name: string; displayName: string; label?: string; source?: 'local' | 'file' }
 export interface TextSettings { fontFamily: string; fontSize: number; fontWeight: number; letterSpacing: number; overrideFont?: boolean; overrideFontSize?: boolean; overrideLetterSpacing?: boolean; overrideAlignment?: boolean; textAlign?: 'left' | 'right' | 'center' | 'justify'; customFont: { fontFamily: string; fontFile: string } }
 export interface ParagraphSettings { overrideLineHeight?: boolean; overrideParagraphSpacing?: boolean; overrideIndent?: boolean; lineHeight: number; paragraphSpacing: number; textIndent: number }
-export interface LayoutSettings { gap?: number; headerFooterMargin?: number; marginTopPx: number; marginBottomPx: number; marginLeftPx: number; marginRightPx: number; gapPercent: number; showHeader: boolean; showFooter: boolean; showRemainingTime: boolean; showProgressInfo: boolean; progressStyle: 'fraction' | 'percentage' | 'reference'; referencePageCount: number; showCurrentTime: boolean; showCurrentBatteryStatus: boolean; use24HourClock: boolean }
+export interface LayoutSettings { gap?: number; headerFooterMargin?: number; maxInlineSize?: number; marginTopPx: number; marginBottomPx: number; marginLeftPx: number; marginRightPx: number; gapPercent: number; showHeader: boolean; showFooter: boolean; showRemainingTime: boolean; showProgressInfo: boolean; progressStyle: 'fraction' | 'percentage' | 'reference'; referencePageCount: number; showCurrentTime: boolean; showCurrentBatteryStatus: boolean; use24HourClock: boolean }
 export interface VisualSettings { brightness: number; contrast: number; sepia: number; saturate: number; invert: boolean }
 export interface TTSVoice { name: string; displayName: string; locale: string; isLocal?: boolean; isCustom?: boolean; isOffline?: boolean }
 export interface TTSSettings { enabled: boolean; voice: string; rate: number; pitch: number; sentenceGap: number; paragraphGap: number; autoTurnPage: boolean; highlightText: boolean; favoriteVoices?: TTSVoice[]; customApi?: CustomTTSConfig }
 export type HoverDictKey = 'alt' | 'ctrl' | 'shift' | 'none'
 export interface TranslationSettings { engine: 'google' | 'azure' | 'transmart' | 'youdao' | 'volcengine' | 'wechat' | 'mymemory' | 'ai'; hoverDict?: boolean; hoverDictKey?: HoverDictKey; defaultDict?: string }
-export interface ReaderSettings { enabled: boolean; openMode: 'newTab' | 'rightTab' | 'bottomTab' | 'newWindow'; navPosition: NavPosition; pageAnimation: PageTurnStyle; viewMode: ViewMode; theme: string; customTheme: ReadTheme; backgroundImage?: string; notebookId?: string; parentDoc?: DocInfo; noteInsertTarget: NoteInsertTarget; noteInsertMode: NoteInsertMode; linkFormat: string; wereadExportTemplate?: string; annotationTagPresets: string; annotationSyncOnAdd: boolean; annotationSyncOnDelete: boolean; bookshelfCoverSize: number; bookshelfHiddenItems: string[]; openDocAssets: boolean; docAssetExcludeKeywords: string; docAssetExcludePaths: string; docAssetExcludeRegex: string; epubOpeningSplash: boolean; toolbarOpacity: number; pdfZoomLevel?: 'automatic' | 'fit-page' | 'fit-width' | 'fit-all' | number; pdfStageLayout?: { flow?: 'continuous' | 'paged'; layout?: 'vertical' | 'horizontal' | 'grid'; spread?: 'none' | 'odd' | 'even' }; pdfAnnotationToolDefaults?: Record<string, Record<string, any>>; pdfAnnotationKeepTool?: boolean; pdfMarkImageWithAnnotations?: boolean; pdfSidebarPanel?: 'thumbnails' | 'outline' | 'attachments'; pdfHideToolbar?: boolean; pdfRenderMaxWidth?: number;  quickSendDocs?: DocInfo[]; navItems?: NavItem[]; textSettings: TextSettings; paragraphSettings: ParagraphSettings; layoutSettings: LayoutSettings; visualSettings: VisualSettings; translation: TranslationSettings; tts?: TTSSettings }
+export interface ReaderSettings { enabled: boolean; openMode: 'newTab' | 'rightTab' | 'bottomTab' | 'newWindow'; navPosition: NavPosition; pageAnimation: PageTurnStyle; viewMode: ViewMode; theme: string; customTheme: ReadTheme; backgroundImage?: string; notebookId?: string; parentDoc?: DocInfo; noteInsertTarget: NoteInsertTarget; noteInsertMode: NoteInsertMode; linkFormat: string; wereadExportTemplate?: string; annotationTagPresets: string; annotationSyncOnAdd: boolean; annotationSyncOnDelete: boolean; bookshelfCoverSize: number; bookshelfHiddenItems: string[]; openDocAssets: boolean; docAssetExcludeKeywords: string; docAssetExcludePaths: string; docAssetExcludeRegex: string; epubOpeningSplash: boolean; enableWeread?: boolean; enableRss?: boolean; toolbarOpacity: number; pdfZoomLevel?: 'automatic' | 'fit-page' | 'fit-width' | 'fit-all' | number; pdfStageLayout?: { flow?: 'continuous' | 'paged'; layout?: 'vertical' | 'horizontal' | 'grid'; spread?: 'none' | 'odd' | 'even' }; pdfAnnotationToolDefaults?: Record<string, Record<string, any>>; pdfAnnotationKeepTool?: boolean; pdfMarkImageWithAnnotations?: boolean; pdfSidebarPanel?: 'thumbnails' | 'outline' | 'attachments'; pdfHideToolbar?: boolean; pdfRenderMaxWidth?: number;  quickSendDocs?: DocInfo[]; navItems?: NavItem[]; textSettings: TextSettings; paragraphSettings: ParagraphSettings; layoutSettings: LayoutSettings; visualSettings: VisualSettings; translation: TranslationSettings; tts?: TTSSettings }
 
 
 export const ONLINE_VOICE_FILTERS = [
@@ -117,11 +117,13 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
       const installed = installedMap.get(preset.id)
       const downloading = operation.value === `download:${preset.id}`
       const removing = operation.value === `remove:${preset.id}`
+      const presetName = i18n[`ttsOffline_${preset.id}_name`] || preset.name
+      const presetDesc = i18n[`ttsOffline_${preset.id}_desc`] || preset.desc
       if (installed) {
         return {
           key: `preset-${preset.id}`,
-          text: preset.name,
-          hint: preset.desc,
+          text: presetName,
+          hint: presetDesc,
           meta: removing ? (i18n.deleting || '正在删除…') : (i18n.installed || '已安装'),
           alwaysShowActions: true,
           actionTitle: confirmingRemoval.value === installed.id ? (i18n.confirmDeleteBtn || '确认删除') : (i18n.deleteModel || '删除模型'),
@@ -132,8 +134,8 @@ export const useTTSSettings = (settings: Ref<ReaderSettings>, { i18n, save, can,
       }
       return {
         key: `preset-${preset.id}`,
-        text: preset.name,
-        hint: preset.desc,
+        text: presetName,
+        hint: presetDesc,
         meta: downloading ? `${i18n.downloadingInstall || '下载安装中'} ${progress.value}%` : (i18n.notInstalled || '未安装'),
         alwaysShowActions: true,
         actionTitle: downloading ? `${progress.value}%` : (i18n.oneClickDownload || '一键下载'),
@@ -202,22 +204,45 @@ export const customFontUrl = (file = '') => `/public/siyuan-sireader/fonts/${enc
 export const applyTheme = (el: HTMLElement, s: ReaderSettings) => { const t = getReaderTheme(s); const img = t.bgImg; Object.assign(el.style, { color: t.color, backgroundColor: img ? 'transparent' : t.bg, backgroundImage: img ? `url("${fixUrl(img)}")` : '', backgroundSize: img ? 'cover' : '', backgroundPosition: img ? 'center' : '', backgroundRepeat: img ? 'no-repeat' : '' }); };
 
 // ===== 默认配置 =====
-export const DEFAULT_WEREAD_EXPORT_TEMPLATE = `# {{书名}}\n\n{{封面}}\n\n- 作者：{{作者}}\n- 微信读书：{{链接}}\n- 书籍详情：{{详情链接}}\n- bookId：{{bookId}}\n- ISBN：{{ISBN}}\n- 出版社：{{出版社}}\n- 分类：{{分类}}\n- 出版时间：{{出版时间}}\n- 字数：{{字数}}\n- 阅读人数：{{阅读人数}}\n- 评分：{{评分}}\n\n{{简介}}\n\n## 目录\n\n{{目录}}\n\n## 划线与想法\n\n{{划线与想法}}\n\n## 书签\n\n{{书签}}`
-const DEFAULT_SETTINGS: ReaderSettings = { enabled: true, openMode: 'newTab', navPosition: 'top', pageAnimation: 'push', viewMode: 'single', theme: 'auto', customTheme: { name: 'custom', color: '#202124', bg: '#ffffff' }, backgroundImage: '', notebookId: '', parentDoc: undefined, noteInsertTarget: 'clipboard', noteInsertMode: 'insertBlock', linkFormat: '> [!NOTE] 📑 书名\n> [章节](链接) 文本\n> 图片\n> 笔记', wereadExportTemplate: DEFAULT_WEREAD_EXPORT_TEMPLATE, annotationTagPresets: '未分组:', annotationSyncOnAdd: false, annotationSyncOnDelete: false, bookshelfCoverSize: 120, bookshelfHiddenItems: [], openDocAssets: true, docAssetExcludeKeywords: '', docAssetExcludePaths: '', docAssetExcludeRegex: '', epubOpeningSplash: false, toolbarOpacity: 70, pdfSidebarPanel: 'outline', pdfAnnotationToolDefaults: {}, quickSendDocs: [], textSettings: { fontFamily: 'serif', fontSize: 16, fontWeight: 400, letterSpacing: 0, overrideFontSize: false, overrideLetterSpacing: false, overrideAlignment: false, textAlign: 'justify', customFont: { fontFamily: '', fontFile: '' } }, paragraphSettings: { overrideLineHeight: false, overrideParagraphSpacing: false, overrideIndent: false, lineHeight: 1.6, paragraphSpacing: 1, textIndent: 2 }, layoutSettings: { marginTopPx: 44, marginBottomPx: 44, marginLeftPx: 16, marginRightPx: 16, gapPercent: 5, showHeader: true, showFooter: true, showRemainingTime: false, showProgressInfo: true, progressStyle: 'fraction', referencePageCount: 0, showCurrentTime: false, showCurrentBatteryStatus: false, use24HourClock: false }, visualSettings: { brightness: 1, contrast: 1, sepia: 0, saturate: 1, invert: false }, translation: { engine: 'azure', hoverDict: true, hoverDictKey: 'alt', defaultDict: 'auto' }, tts: { enabled: false, voice: 'zh-CN-XiaoxiaoNeural', rate: 1.0, pitch: 1.0, sentenceGap: 0, paragraphGap: 0.3, autoTurnPage: false, highlightText: true }, }
-export const LINK_FORMAT_PRESETS: Record<LinkFormatPreset, string> = {
-  simple: '[书名](链接) 文本',
-  heading: '## 书名\n- [章节](链接) 文本\n- 位置\n- 笔记\n- 图片',
-  list: '- [书名 / 章节](链接)\n- 文本\n- 笔记\n- 图片',
-  quote: '> [书名 · 章节](链接) 文本\n>\n> 笔记\n>\n> 图片',
-  code: '### 书名\n```md\n[章节](链接) 文本\n笔记\n```\n图片'
+export const LINK_KEY_ALIASES: Record<string, string> = {
+  title: '书名', author: '作者', chapter: '章节', location: '位置',
+  url: '链接', text: '文本', note: '笔记', image: '图片',
 }
-const normalizeLinkFormat = (value = '') => value.replace(/截图/g, '图片')
+export const WEREAD_KEY_ALIASES: Record<string, string> = {
+  title: '书名', cover: '封面', author: '作者', link: '链接', detailLink: '详情链接',
+  publisher: '出版社', category: '分类', publishDate: '出版时间', wordCount: '字数',
+  readers: '阅读人数', rating: '评分', progress: '进度', readingTime: '阅读时长', intro: '简介',
+  toc: '目录', highlights: '划线', highlightsAndNotes: '划线与想法', bookmarks: '书签', notes: '想法', publicNotes: '公开想法',
+}
+const invertMap = (map: Record<string, string>) => Object.fromEntries(Object.entries(map).map(([k, v]) => [v, k]))
+const LINK_ZH_TO_EN = invertMap(LINK_KEY_ALIASES)
+const WEREAD_ZH_TO_EN = invertMap(WEREAD_KEY_ALIASES)
+const swapVars = (tpl: string, map: Record<string, string>) => tpl.replace(/\{\{\s*([^}]+?)\s*\}\}/g, (m, k) => map[k] ? `{{${map[k]}}}` : m)
+export const DEFAULT_WEREAD_EXPORT_TEMPLATE = `# {{书名}}\n\n{{封面}}\n\n- 作者：{{作者}}\n- 微信读书：{{链接}}\n- 书籍详情：{{详情链接}}\n- bookId：{{bookId}}\n- ISBN：{{ISBN}}\n- 出版社：{{出版社}}\n- 分类：{{分类}}\n- 出版时间：{{出版时间}}\n- 字数：{{字数}}\n- 阅读人数：{{阅读人数}}\n- 评分：{{评分}}\n\n{{简介}}\n\n## 目录\n\n{{目录}}\n\n## 划线与想法\n\n{{划线与想法}}\n\n## 书签\n\n{{书签}}`
+const DEFAULT_WEREAD_EXPORT_TEMPLATE_EN = `# {{title}}\n\n{{cover}}\n\n- Author: {{author}}\n- WeRead: {{link}}\n- Book Details: {{detailLink}}\n- bookId: {{bookId}}\n- ISBN: {{ISBN}}\n- Publisher: {{publisher}}\n- Category: {{category}}\n- Published: {{publishDate}}\n- Word Count: {{wordCount}}\n- Readers: {{readers}}\n- Rating: {{rating}}\n\n{{intro}}\n\n## Table of Contents\n\n{{toc}}\n\n## Highlights & Notes\n\n{{highlightsAndNotes}}\n\n## Bookmarks\n\n{{bookmarks}}`
+const DEFAULT_LINK_FORMAT_ZH = '> [!NOTE] 📑 {{书名}}\n> [{{章节}}]({{链接}}) {{文本}}\n> {{图片}}\n> {{笔记}}'
+export const getDefaultLinkFormat = (custom?: I18nDict) => isZhLocale(custom) ? DEFAULT_LINK_FORMAT_ZH : swapVars(DEFAULT_LINK_FORMAT_ZH, LINK_ZH_TO_EN)
+export const getDefaultWereadExportTemplate = (custom?: I18nDict) => isZhLocale(custom) ? DEFAULT_WEREAD_EXPORT_TEMPLATE : DEFAULT_WEREAD_EXPORT_TEMPLATE_EN
+export const getDefaultAnnotationTagPresets = (custom?: I18nDict) => `${t('ungrouped', '未分组', undefined, custom)}:`
+
+const DEFAULT_SETTINGS: ReaderSettings = { enabled: true, openMode: 'newTab', navPosition: 'top', pageAnimation: 'push', viewMode: 'single', theme: 'auto', customTheme: { name: 'custom', color: '#202124', bg: '#ffffff' }, backgroundImage: '', notebookId: '', parentDoc: undefined, noteInsertTarget: 'clipboard', noteInsertMode: 'insertBlock', linkFormat: DEFAULT_LINK_FORMAT_ZH, wereadExportTemplate: DEFAULT_WEREAD_EXPORT_TEMPLATE, annotationTagPresets: '未分组:', annotationSyncOnAdd: false, annotationSyncOnDelete: false, bookshelfCoverSize: 120, bookshelfHiddenItems: [], openDocAssets: true, docAssetExcludeKeywords: '', docAssetExcludePaths: '', docAssetExcludeRegex: '', epubOpeningSplash: false, enableWeread: true, enableRss: true, toolbarOpacity: 70, pdfSidebarPanel: 'outline', pdfAnnotationToolDefaults: {}, quickSendDocs: [], textSettings: { fontFamily: 'serif', fontSize: 16, fontWeight: 400, letterSpacing: 0, overrideFontSize: false, overrideLetterSpacing: false, overrideAlignment: false, textAlign: 'justify', customFont: { fontFamily: '', fontFile: '' } }, paragraphSettings: { overrideLineHeight: false, overrideParagraphSpacing: false, overrideIndent: false, lineHeight: 1.6, paragraphSpacing: 1, textIndent: 2 }, layoutSettings: { maxInlineSize: 0, marginTopPx: 44, marginBottomPx: 44, marginLeftPx: 16, marginRightPx: 16, gapPercent: 5, showHeader: true, showFooter: true, showRemainingTime: false, showProgressInfo: true, progressStyle: 'fraction', referencePageCount: 0, showCurrentTime: false, showCurrentBatteryStatus: false, use24HourClock: false }, visualSettings: { brightness: 1, contrast: 1, sepia: 0, saturate: 1, invert: false }, translation: { engine: 'azure', hoverDict: true, hoverDictKey: 'alt', defaultDict: 'auto' }, tts: { enabled: false, voice: 'zh-CN-XiaoxiaoNeural', rate: 1.0, pitch: 1.0, sentenceGap: 0, paragraphGap: 0.3, autoTurnPage: false, highlightText: true }, }
+export const LINK_FORMAT_PRESETS: Record<LinkFormatPreset, string> = {
+  simple: '[{{书名}}]({{链接}}) {{文本}}',
+  heading: '## {{书名}}\n- [{{章节}}]({{链接}}) {{文本}}\n- {{位置}}\n- {{笔记}}\n- {{图片}}',
+  list: '- [{{书名}} / {{章节}}]({{链接}})\n- {{文本}}\n- {{笔记}}\n- {{图片}}',
+  quote: '> [{{书名}} · {{章节}}]({{链接}}) {{文本}}\n>\n> {{笔记}}\n>\n> {{图片}}',
+  code: '### {{书名}}\n```md\n[{{章节}}]({{链接}}) {{文本}}\n{{笔记}}\n```\n{{图片}}'
+}
+export const getLinkFormatPresets = (custom?: I18nDict): Record<LinkFormatPreset, string> => isZhLocale(custom)
+  ? LINK_FORMAT_PRESETS
+  : Object.fromEntries(Object.entries(LINK_FORMAT_PRESETS).map(([k, v]) => [k, swapVars(v, LINK_ZH_TO_EN)])) as Record<LinkFormatPreset, string>
+const normalizeLinkFormat = (value = '') => value.replace(/截图/g, '图片').replace(/(?<!\{\{)(?:书名|作者|章节|位置|链接|文本|笔记|图片)(?!\}\})/g, m => `{{${m}}}`)
 const splitTags = (value = '') => value.split(/[#;,\uFF1B\uFF0C\u3001\n]/).map(tag => tag.trim()).filter(Boolean)
 
 // ===== UI配置常量 =====
 const r = (k: string, min: number, max: number, step: number, unit = '') => ({ key: k, type: 'range' as const, min, max, step, unit })
 const c = (key: string) => ({ key, type: 'checkbox' as const })
-export const UI_CONFIG = { interfaceItems: [{ key: 'openMode', opts: ['newTab', 'rightTab', 'bottomTab', 'newWindow'] }, { key: 'openDocAssets', type: 'checkbox' as const }, { key: 'epubOpeningSplash', type: 'checkbox' as const }, { key: 'navPosition', opts: ['left', 'right', 'top', 'bottom'] }, { key: 'viewMode', opts: ['single', 'double', 'scroll'] }, { key: 'pageAnimation', opts: ['none', 'push', 'slide', 'curl'] }, r('bookshelfCoverSize', 80, 160, 10, 'px'), r('toolbarOpacity', 0, 100, 5, '%'), r('pdfRenderMaxWidth', 640, 3200, 640), { key: 'pdfSidebarPanel', opts: ['outline', 'thumbnails', 'attachments'], labels: ['sidebarOutline', 'tocThumbnail', 'sidebarAttachments'] }, { key: 'pdfHideToolbar', type: 'checkbox' as const }], customThemeItems: [{ key: 'color', label: 'textColor', type: 'color' }, { key: 'bg', label: 'bgColor', type: 'color' }, { key: 'bgImg', label: 'bgImage', type: 'text' }], appearanceGroups: [{ title: 'textSettings', items: [c('overrideFontSize'), r('fontSize', 12, 32, 1, 'px'), r('fontWeight', 300, 900, 100), c('overrideLetterSpacing'), r('letterSpacing', 0, 0.2, 0.01, 'em'), c('overrideAlignment'), { key: 'textAlign', opts: ['justify', 'left', 'right', 'center'], labels: ['alignJustify', 'alignLeft', 'alignRight', 'alignCenter'] }] }, { title: 'paragraphSettings', items: [c('overrideLineHeight'), r('lineHeight', 1.0, 3.0, 0.1), c('overrideParagraphSpacing'), r('paragraphSpacing', 0, 2, 0.1, 'em'), c('overrideIndent'), r('textIndent', 0, 4, 0.5, 'em')] }, { title: 'layoutSettings', items: [r('marginTopPx', 0, 144, 4, 'px'), r('marginBottomPx', 0, 144, 4, 'px'), r('marginLeftPx', 0, 144, 4, 'px'), r('marginRightPx', 0, 144, 4, 'px'), r('gapPercent', 0, 30, 1, '%'), c('showHeader'), c('showFooter'), c('showRemainingTime'), c('showProgressInfo'), { key: 'progressStyle', opts: ['fraction', 'percentage', 'reference'], labels: ['progressStyleFraction', 'progressStylePercentage', 'progressStyleReference'] }, r('referencePageCount', 0, 10000, 50), c('showCurrentTime'), c('showCurrentBatteryStatus'), c('use24HourClock')] }, { title: 'visualSettings', items: [r('brightness', 0.5, 1.5, 0.05), r('contrast', 0.5, 1.5, 0.05), r('sepia', 0, 1, 0.05), r('saturate', 0, 2, 0.1), { key: 'invert', type: 'checkbox' as const }] }], ttsItems: [{ key: 'enabled', type: 'checkbox' as const }, r('rate', 0.5, 2.0, 0.1, 'x'), r('pitch', 0.5, 1.5, 0.1), r('sentenceGap', 0, 3, 0.1, 's'), r('paragraphGap', 0, 5, 0.1, 's')], ttsOptions: [{ key: 'autoTurnPage', type: 'checkbox' as const }, { key: 'highlightText', type: 'checkbox' as const }] }
+export const UI_CONFIG = { interfaceItems: [{ key: 'openMode', opts: ['newTab', 'rightTab', 'bottomTab', 'newWindow'] }, { key: 'openDocAssets', type: 'checkbox' as const }, { key: 'epubOpeningSplash', type: 'checkbox' as const }, c('enableWeread'), c('enableRss'), { key: 'navPosition', opts: ['left', 'right', 'top', 'bottom'] }, { key: 'viewMode', opts: ['single', 'double', 'scroll'] }, { key: 'pageAnimation', opts: ['none', 'push', 'slide', 'curl'] }, r('bookshelfCoverSize', 80, 160, 10, 'px'), r('toolbarOpacity', 0, 100, 5, '%'), r('pdfRenderMaxWidth', 640, 3200, 640), { key: 'pdfSidebarPanel', opts: ['outline', 'thumbnails', 'attachments'], labels: ['sidebarOutline', 'tocThumbnail', 'sidebarAttachments'] }, { key: 'pdfHideToolbar', type: 'checkbox' as const }], customThemeItems: [{ key: 'color', label: 'textColor', type: 'color' }, { key: 'bg', label: 'bgColor', type: 'color' }, { key: 'bgImg', label: 'bgImage', type: 'text' }], appearanceGroups: [{ title: 'textSettings', items: [c('overrideFontSize'), r('fontSize', 12, 32, 1, 'px'), r('fontWeight', 300, 900, 100), c('overrideLetterSpacing'), r('letterSpacing', 0, 0.2, 0.01, 'em'), c('overrideAlignment'), { key: 'textAlign', opts: ['justify', 'left', 'right', 'center'], labels: ['alignJustify', 'alignLeft', 'alignRight', 'alignCenter'] }] }, { title: 'paragraphSettings', items: [c('overrideLineHeight'), r('lineHeight', 1.0, 3.0, 0.1), c('overrideParagraphSpacing'), r('paragraphSpacing', 0, 2, 0.1, 'em'), c('overrideIndent'), r('textIndent', 0, 4, 0.5, 'em')] }, { title: 'layoutSettings', items: [r('maxInlineSize', 0, 1200, 20, 'px'), r('marginTopPx', 0, 144, 4, 'px'), r('marginBottomPx', 0, 144, 4, 'px'), r('marginLeftPx', 0, 144, 4, 'px'), r('marginRightPx', 0, 144, 4, 'px'), r('gapPercent', 0, 30, 1, '%'), c('showHeader'), c('showFooter'), c('showRemainingTime'), c('showProgressInfo'), { key: 'progressStyle', opts: ['fraction', 'percentage', 'reference'], labels: ['progressStyleFraction', 'progressStylePercentage', 'progressStyleReference'] }, r('referencePageCount', 0, 10000, 50), c('showCurrentTime'), c('showCurrentBatteryStatus'), c('use24HourClock')] }, { title: 'visualSettings', items: [r('brightness', 0.5, 1.5, 0.05), r('contrast', 0.5, 1.5, 0.05), r('sepia', 0, 1, 0.05), r('saturate', 0, 2, 0.1), { key: 'invert', type: 'checkbox' as const }] }], ttsItems: [{ key: 'enabled', type: 'checkbox' as const }, r('rate', 0.5, 2.0, 0.1, 'x'), r('pitch', 0.5, 1.5, 0.1), r('sentenceGap', 0, 3, 0.1, 's'), r('paragraphGap', 0, 5, 0.1, 's')], ttsOptions: [{ key: 'autoTurnPage', type: 'checkbox' as const }, { key: 'highlightText', type: 'checkbox' as const }] }
 export const DEFAULT_NAV_ITEMS: NavItem[] = [
   { id: 'bookshelf', icon: 'lucide-library-big', tip: 'bookshelf', enabled: true, order: 0 },
   { id: 'search', icon: 'lucide-book-search', tip: 'search', enabled: true, order: 1 },
@@ -439,7 +464,7 @@ const buildBookHref=(bookUrl:string,cfi:string,id='')=>cfi?buildSireaderLink(boo
 // 模板原样输出：只替换占位符；一行里的占位符全为空时这行不产出（空笔记不会留下 `****` 变成分隔线），
 // 末尾多余的分隔行 `>` 也不留。
 export const formatBookLink=(u:string,t:string,a:string,c:string,f:string,x:string,fmt:string,n='',i='',id='')=>{
-  const v:Record<string,string>={'书名|{{title}}':t,'作者|{{author}}':a,'章节|{{chapter}}':c||t,'位置|{{location}}':f,'链接|{{url}}':buildBookHref(u,f,id),'文本|{{text}}':x,'笔记|{{note}}':n,'图片|{{image}}':i}
+  const v:Record<string,string>={'{{书名}}|{{title}}|书名':t,'{{作者}}|{{author}}|作者':a,'{{章节}}|{{chapter}}|章节':c||t,'{{位置}}|{{location}}|位置':f,'{{链接}}|{{url}}|链接':buildBookHref(u,f,id),'{{文本}}|{{text}}|文本':x,'{{笔记}}|{{note}}|笔记':n,'{{图片}}|{{image}}|图片':i}
   const keep=(line:string)=>{const hit=Object.keys(v).filter(aliases=>aliases.split('|').some(alias=>line.includes(alias)));return !hit.length||hit.some(alias=>v[alias])}
   return fmt.split('\n').filter(keep).map(line=>applyTpl(line,v)).join('\n').replace(/(\n>)+$/,'').trim()
 }
@@ -472,29 +497,43 @@ export const searchDocs = async (k: string) => {
 }
 export const useDocSearch = () => { const s = ref({ input: '', results: [] as any[], show: false }); return { state: s, search: async () => { const k = s.value.input.trim(); if (k) (s.value.results = await searchDocs(k), s.value.show = true) }, select: (d: any, f: (doc: DocInfo) => void) => (f(createDocInfo(d)), s.value = { input: '', results: [], show: false }), reset: () => s.value = { input: '', results: [], show: false } } }
 export const useNotebooks = () => { const n = ref<{ id: string; name: string; icon: string }[]>([]); return { notebooks: n, load: async () => !n.value.length && (n.value = await loadNotebooks()) } }
+
 export const useConfirm = (f: () => void) => { const c = ref(false); return { confirming: c, handleClick: () => c.value ? (f(), c.value = false) : (c.value = true) } }
 
 // ===== 设置管理 =====
 const merge = (d: any, s: any): any => { const r = { ...d }; for (const k in s) if (s[k] !== undefined && s[k] !== null) r[k] = typeof s[k] === 'object' && !Array.isArray(s[k]) && d[k] ? merge(d[k], s[k]) : s[k]; return r; };
 let persistedSettings: ReaderSettings | null = null
 const cloneSettings = <T>(value: T): T => JSON.parse(JSON.stringify(toRaw(value)))
+const BUILTIN_LINK_EN = new Set([DEFAULT_LINK_FORMAT_ZH, ...Object.values(LINK_FORMAT_PRESETS)].map(v => swapVars(v, LINK_ZH_TO_EN)))
+export const localizeTemplates = (v: ReaderSettings, custom?: I18nDict) => {
+  const zh = isZhLocale(custom)
+  const norm = normalizeLinkFormat(v.linkFormat || '')
+  v.linkFormat = !norm ? getDefaultLinkFormat(custom) : !zh ? swapVars(norm, LINK_ZH_TO_EN) : BUILTIN_LINK_EN.has(norm) ? swapVars(norm, LINK_KEY_ALIASES) : norm
+  const weread = (v.wereadExportTemplate || '').trim()
+  if (!weread || (!zh && weread === DEFAULT_WEREAD_EXPORT_TEMPLATE.trim()) || (zh && weread === DEFAULT_WEREAD_EXPORT_TEMPLATE_EN.trim())) v.wereadExportTemplate = getDefaultWereadExportTemplate(custom)
+  else if (!zh) v.wereadExportTemplate = swapVars(v.wereadExportTemplate!, WEREAD_ZH_TO_EN)
+  const ungrouped = t('ungrouped', '未分组', undefined, custom)
+  v.annotationTagPresets = (v.annotationTagPresets || `${ungrouped}:`).replace(/^(\s*)(?:未分组|Ungrouped)(\s*[:：])/gim, `$1${ungrouped}$2`)
+  return v
+}
 export const settingsManager = {
-  get: async (): Promise<ReaderSettings> => { const s = await bookshelfManager.getSetting('reader_settings'); const v = merge(cloneSettings(DEFAULT_SETTINGS), s || {}); if (Array.isArray(v.navItems) && v.navItems.length && !v.navItems.some((item: NavItem) => item.id === 'notes')) { const item = DEFAULT_NAV_ITEMS.find(item => item.id === 'notes')!, next = Math.max(-1, ...v.navItems.map((nav: NavItem) => Number(nav.order) || 0)) + 1; v.navItems = [...v.navItems.map(nav => nav.id === 'appearance' ? { ...nav, order: next + 1 } : nav), { ...item, order: next }] } if (!v.backgroundImage && v.customTheme?.bgImg) v.backgroundImage = v.customTheme.bgImg; const old = s?.layoutSettings?.headerFooterMargin; if (old > 0 && s.layoutSettings?.marginTopPx == null) Object.assign(v.layoutSettings, { marginTopPx: old, marginBottomPx: old, marginLeftPx: old, marginRightPx: old }); if (v.layoutSettings.gapPercent == null) v.layoutSettings.gapPercent = v.layoutSettings.gap || 5; if (v.layoutSettings.showHeader && v.layoutSettings.marginTopPx <= 0) v.layoutSettings.marginTopPx = 44; if (v.layoutSettings.showFooter && v.layoutSettings.marginBottomPx <= 0) v.layoutSettings.marginBottomPx = 44; v.linkFormat = normalizeLinkFormat(v.linkFormat); persistedSettings = cloneSettings(v); return (window as any).__sireader_settings = v; },
+  get: async (): Promise<ReaderSettings> => { const s = await bookshelfManager.getSetting('reader_settings'); const v = merge(cloneSettings(DEFAULT_SETTINGS), s || {}); if (Array.isArray(v.navItems) && v.navItems.length && !v.navItems.some((item: NavItem) => item.id === 'notes')) { const item = DEFAULT_NAV_ITEMS.find(item => item.id === 'notes')!, next = Math.max(-1, ...v.navItems.map((nav: NavItem) => Number(nav.order) || 0)) + 1; v.navItems = [...v.navItems.map(nav => nav.id === 'appearance' ? { ...nav, order: next + 1 } : nav), { ...item, order: next }] } if (!v.backgroundImage && v.customTheme?.bgImg) v.backgroundImage = v.customTheme.bgImg; const old = s?.layoutSettings?.headerFooterMargin; if (old > 0 && s.layoutSettings?.marginTopPx == null) Object.assign(v.layoutSettings, { marginTopPx: old, marginBottomPx: old, marginLeftPx: old, marginRightPx: old }); if (v.layoutSettings.gapPercent == null) v.layoutSettings.gapPercent = v.layoutSettings.gap || 5; if (v.layoutSettings.showHeader && v.layoutSettings.marginTopPx <= 0) v.layoutSettings.marginTopPx = 44; if (v.layoutSettings.showFooter && v.layoutSettings.marginBottomPx <= 0) v.layoutSettings.marginBottomPx = 44; v.linkFormat = normalizeLinkFormat(v.linkFormat); localizeTemplates(v); persistedSettings = cloneSettings(v); return (window as any).__sireader_settings = v; },
   save: async (settings: ReaderSettings) => { const v = cloneSettings(settings); const baseline = persistedSettings; const patch = (baseline ? diffLeaves(v as unknown as Record<string, unknown>, baseline as unknown as Record<string, unknown>) : v) as Record<string, unknown>; if (Object.keys(patch).length) await bookshelfManager.patchSetting('reader_settings', patch); persistedSettings = cloneSettings(merge(baseline || DEFAULT_SETTINGS, patch)); const current = merge((window as any).__sireader_settings || DEFAULT_SETTINGS, patch); (window as any).__sireader_settings = current; window.dispatchEvent(new CustomEvent('sireaderSettingsUpdated', { detail: current })); },
   patch: async (patch: Partial<ReaderSettings>) => { const value = cloneSettings(patch); await bookshelfManager.patchSetting('reader_settings', value); const v = merge((window as any).__sireader_settings || DEFAULT_SETTINGS, value); persistedSettings = cloneSettings(merge(persistedSettings || DEFAULT_SETTINGS, value)); (window as any).__sireader_settings = v; window.dispatchEvent(new CustomEvent('sireaderSettingsUpdated', { detail: v })); return v; }
 };
 export const collectAnnotationTagPresets = async (tags: unknown[] = []) => {
   const settings = (window as any).__sireader_settings as ReaderSettings
   if (!settings) return
+  const ungroupedName = t('ungrouped', '未分组')
   const input = splitTags(tags.join(','))
-  const lines = (settings.annotationTagPresets || '未分组:').split('\n')
+  const lines = (settings.annotationTagPresets || `${ungroupedName}:`).split('\n')
   const known = new Set(splitTags(lines.map(line => line.split(/[:\uFF1A]/)[1] || '').join(',')))
   const add = input.filter(tag => !known.has(tag))
   if (!add.length) return
-  let i = lines.findIndex(line => /^\s*未分组\s*[:：]/.test(line))
-  if (i < 0) i = lines.push('未分组:') - 1
+  let i = lines.findIndex(line => /^\s*(?:未分组|Ungrouped)\s*[:：]/i.test(line))
+  if (i < 0) i = lines.push(`${ungroupedName}:`) - 1
   const [name, rest = ''] = lines[i].split(/[:\uFF1A]/)
-  lines[i] = `${name || '未分组'}: ${splitTags(`${rest},${add.join(',')}`).join(', ')}`
+  lines[i] = `${name || ungroupedName}: ${splitTags(`${rest},${add.join(',')}`).join(', ')}`
   await settingsManager.save({ ...settings, annotationTagPresets: lines.join('\n') })
 }
 
@@ -510,7 +549,7 @@ let fontLoadTask: Promise<void> | null = null
 typeof window !== 'undefined' && window.addEventListener('sireaderSettingsUpdated', (e: Event) => { settings.value = (e as CustomEvent).detail || settings.value })
 export function useSetting(plugin: Plugin) { 
   const i18n = plugin.i18n as any
-  const load = () => loadTask ||= (async () => { try { settings.value = await settingsManager.get() } catch { settings.value = { ...DEFAULT_SETTINGS }; (window as any).__sireader_settings = settings.value } finally { isLoaded.value = true } })()
+  const load = () => loadTask ||= (async () => { try { settings.value = await settingsManager.get() } catch { settings.value = localizeTemplates(cloneSettings(DEFAULT_SETTINGS)); (window as any).__sireader_settings = settings.value } finally { isLoaded.value = true } })()
   const save = async () => { try { await settingsManager.save(settings.value), msg.success(i18n?.saved || '设置已保存') } catch { msg.error(i18n?.saveError || '保存失败') } };
   const loadCustomFonts = async (force = false) => {
     if (!force && customFonts.value.length) return

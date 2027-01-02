@@ -177,8 +177,9 @@ function configureView(view: FoliateView, settings: ReaderSettings) {
   const { scroll, columns, gap, margins } = getLayoutMetrics(settings)
   setAttr(view, 'flow', scroll ? 'scrolled' : 'paginated')
   setAttr(renderer, 'flow', scroll ? 'scrolled' : 'paginated')
-  // 双页沿用 foliate 原生 720px 单栏上限（宽屏双栏、窄屏自动退单栏）；单页与滚动由左右边距控制宽度，且不叠加分栏 gap
-  setAttr(renderer, 'max-inline-size', '10000px', columns === 1)
+  // 透传 Readest/foliate-js 原生 max-inline-size 实现自适应居中栏宽（0 为不限宽：单页/滚动铺满、双页沿用原生 720px 单栏上限）
+  const maxInline = Number(settings.layoutSettings?.maxInlineSize) || 0
+  setAttr(renderer, 'max-inline-size', maxInline >= 320 ? `${maxInline}px` : '10000px', maxInline >= 320 || columns === 1)
   setAttr(renderer, 'max-column-count', String(columns))
   const animated = !scroll && pageAnimation !== 'none'
   setAttr(renderer, 'animated', '', animated)
